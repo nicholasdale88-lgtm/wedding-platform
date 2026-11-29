@@ -1292,7 +1292,13 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     const decline = async (h: House) => {
       const events = Object.fromEntries(evKeys(w, h).map((k) => [k, { attending: false }]));
       let r = await call('POST /p/:slug/rsvp', 'POST', `/p/${w.slug}/rsvp`, { ip: b.ip(), body: { token: h.token, events, count: 1 } });
-      if (r.status === 403) r = await admin('/guests/:id/rsvp', 'PUT', `/guests/${h.id}/rsvp`, { events, count: 1 }, { 'If-Match': String(h.version) });
+      if (r.status === 403) {
+        // The couple's page holds the guest's latest version (a guest's own replies move it on).
+        const g = await must(admin('/guests/:id', 'GET', `/guests/${h.id}`), 200, 'guest');
+        const j = g.json<{ version?: number; guest?: { version: number } }>();
+        h.version = j.version ?? j.guest?.version ?? h.version;
+        r = await admin('/guests/:id/rsvp', 'PUT', `/guests/${h.id}/rsvp`, { events, count: 1 }, { 'If-Match': String(h.version) });
+      }
       check(r.status === 200, 'a guest on a shuttle says no (the couple records it once replies close)', () => `${r.status} ${r.text.slice(0, 150)}`);
       if (r.status !== 200) return;
       for (const k of evKeys(w, h)) h.rsvp[k] = { attending: false, count: 1 };

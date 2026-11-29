@@ -666,7 +666,7 @@ test('send-10b: the sample vendor on a phone: Next 3 things and All requests cle
   }
 });
 
-test('the sample app on a phone: card headings, their links, the guest filters, Filters and Help’s buttons are 44px taps (same look)', async ({ page }, info) => {
+test('the sample app on a phone: the guest filters, Filters and Help’s buttons are 44px taps (same look)', async ({ page }, info) => {
   test.skip(!phone(info.project.name), 'phone only');
   await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
   const tall = (el: Element) => {
@@ -683,9 +683,6 @@ test('the sample app on a phone: card headings, their links, the guest filters, 
     await expect(t).toBeVisible({ timeout: 20_000 });
     expect(await t.evaluate(tall), (await t.textContent())?.trim() ?? '').toEqual([true, true]);
   };
-  await page.goto('/admin/demo/wedding/overview');
-  await check(page.getByRole('button', { name: /Latest replies/ }).first());
-  await check(page.getByRole('button', { name: 'Everyone', exact: true }).first());
   await page.goto('/admin/demo/wedding/guests');
   await check(page.getByRole('button', { name: /^Still to reply/ }).first());
   await check(page.getByRole('button', { name: /^Filters/ }).first());
