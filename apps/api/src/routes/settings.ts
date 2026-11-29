@@ -2,7 +2,7 @@ import { displayPhone, textCostNote, TEXT_RATE, textCreditsCents, toE164 } from 
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { Env } from '../env';
-import { readJson, safeJson } from '../lib/security';
+import { afterCommit, isBusy, readJson, safeJson } from '../lib/security';
 import { allow } from '../lib/rateLimit';
 import { backUpNow, backupLink, weddingBackup } from '../lib/backup';
 import { activeLinks, setUpFolders } from '../photos/store';
@@ -163,14 +163,28 @@ export function settingsRoutes(deps: (env: Env) => EngineDeps) {
     if (b.replies !== undefined) set('sms_replies', JSON.stringify({ ...safeJson<object>(w.sms_replies, {}), ...b.replies }));
     if (b.rateX100 !== undefined) set('sms_rate_cents_x100', b.rateX100);
     const now = new Date().toISOString();
-    const r = await c.env.DB.prepare(`UPDATE wedding SET ${[...sets, 'version = version + 1', 'updated_at = ?'].join(', ')} WHERE id = ? AND version = ?`)
-      .bind(...vals, now, w.id, v)
-      .run();
-    if (!r.meta.changes) return err(c, 409, 'conflict', 'Updated elsewhere, reloaded.');
-    await c.env.DB.prepare(`INSERT INTO audit (id, wedding_id, user_id, action, target, detail, at) VALUES (?, ?, ?, 'settings.save', ?, ?, ?)`)
-      .bind(crypto.randomUUID(), w.id, c.get('user').id, w.id, JSON.stringify(Object.keys(b)), now)
-      .run();
-    return c.json(await payload(c, (await load(c))!));
+    const save = () =>
+      c.env.DB.prepare(`UPDATE wedding SET ${[...sets, 'version = version + 1', 'updated_at = ?'].join(', ')} WHERE id = ? AND version = ?`)
+        .bind(...vals, now, w.id, v)
+        .run();
+    let saved: boolean;
+    try {
+      saved = !!(await save()).meta.changes;
+    } catch (e) {
+      if (!isBusy(e)) throw e;
+      // "Busy" can come back after it saved: ours if it carries our own time. (A 503 here made the page's retry
+      // say "Updated elsewhere" for a save that had gone through, found by the stress run.)
+      const row = await afterCommit(() => c.env.DB.prepare(`SELECT updated_at FROM wedding WHERE id = ?`).bind(w.id).first<{ updated_at: string }>());
+      saved = row?.updated_at === now || !!(await afterCommit(save)).meta.changes;
+    }
+    if (!saved) return err(c, 409, 'conflict', 'Updated elsewhere, reloaded.');
+    // Saved: the rest goes through even if the database is briefly busy.
+    await afterCommit(() =>
+      c.env.DB.prepare(`INSERT INTO audit (id, wedding_id, user_id, action, target, detail, at) VALUES (?, ?, ?, 'settings.save', ?, ?, ?)`)
+        .bind(crypto.randomUUID(), w.id, c.get('user').id, w.id, JSON.stringify(Object.keys(b)), now)
+        .run(),
+    );
+    return c.json(await afterCommit(async () => payload(c, (await load(c))!)));
   });
 
   /** Everything about this wedding as one JSON file (owner only). Sessions and passcodes are never included. */

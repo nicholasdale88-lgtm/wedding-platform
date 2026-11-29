@@ -2,7 +2,7 @@ import { anyChanges, seatBaseline, seatChanges, seatStage, splitCircles, TABLE_S
 import { hasFeature, needsUpgrade } from '../lib/plan';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { readJson, safeJson } from '../lib/security';
+import { afterCommit, isBusy, readJson, safeJson } from '../lib/security';
 import { unseatEveryoneNotComing } from '../lib/seatingRules';
 import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './auth';
 import { servedAt } from '../lib/meals';
@@ -215,6 +215,22 @@ async function afterClaim(db: D1Database, weddingId: string, version: number, st
   }
 }
 
+/**
+ * Claims the wedding's version (v → v + 1) for a save. "Busy" can come back after the claim landed: it's ours if
+ * the wedding carries our own time, so the save goes ahead instead of a 503 whose retry finds the version moved.
+ */
+async function claimVersion(db: D1Database, weddingId: string, v: number, now: string) {
+  const claim = () => db.prepare(`UPDATE wedding SET version = version + 1, updated_at = ? WHERE id = ? AND version = ?`).bind(now, weddingId, v).run();
+  try {
+    return !!(await claim()).meta.changes;
+  } catch (e) {
+    if (!isBusy(e)) throw e;
+    const row = await afterCommit(() => db.prepare(`SELECT version, updated_at FROM wedding WHERE id = ?`).bind(weddingId).first<{ version: number; updated_at: string }>());
+    if (row?.updated_at === now && row.version === v + 1) return true;
+    return !!(await afterCommit(claim)).meta.changes;
+  }
+}
+
 /** Gives a claimed version back, trying a few times (it is usually still busy for a moment). */
 export async function giveBack(run: () => Promise<unknown>) {
   for (let i = 0; i < 4; i++) {
@@ -294,8 +310,7 @@ export function seatingRoutes() {
 
     // Claim the version first: a batch doesn't stop when an UPDATE matches nothing.
     const now = new Date().toISOString();
-    const claim = await db.prepare(`UPDATE wedding SET version = version + 1, updated_at = ? WHERE id = ? AND version = ?`).bind(now, wid(c), v).run();
-    if (!claim.meta.changes) return err(c, 409, 'conflict', 'Updated elsewhere, reloaded.');
+    if (!(await claimVersion(db, wid(c), v, now))) return err(c, 409, 'conflict', 'Updated elsewhere, reloaded.');
     const stmts: D1PreparedStatement[] = [
       db.prepare(`INSERT INTO seat_plan (event_id, aspect) VALUES (?1, ?2) ON CONFLICT (event_id) DO UPDATE SET aspect = ?2`).bind(ev, b.aspect),
       // Adding tables turns the plan on; it is only switched off by the couple (Setup → Details).
@@ -338,7 +353,9 @@ export function seatingRoutes() {
     );
 
     await afterClaim(db, wid(c), v, stmts);
-    return c.json(await savedView(db, wid(c), b.event));
+    // Saved: reading it back goes through even if the database is briefly busy (a 503 now would make the page's
+    // retry say "Updated elsewhere" for a save that stands, found by the stress run).
+    return c.json(await afterCommit(() => savedView(db, wid(c), b.event)));
   });
 
   /**
