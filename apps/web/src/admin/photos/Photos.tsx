@@ -134,7 +134,7 @@ export function Photos() {
 
       {data.items.length > 0 && (
         <div className="flex justify-between items-center gap-3 flex-wrap">
-          <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] max-w-full">
+          <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] max-w-full py-[6px] -my-[6px]">
             <button type="button" aria-pressed={!by} onClick={() => setBy('')} className={chipCls(!by)}>
               Everyone
             </button>

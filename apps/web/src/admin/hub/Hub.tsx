@@ -309,7 +309,7 @@ export function Card({ title, action, children }: { title: string; action?: [str
             type="button"
             aria-expanded={!folded}
             onClick={() => setFolded(!folded)}
-            className="flex items-center gap-2 p-0 border-0 bg-transparent text-left cursor-pointer min-w-0 max-w-full font-[inherit] text-[length:inherit] text-[var(--adm-ink,#33402f)]"
+            className="relative flex items-center gap-2 p-0 before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[3px] border-0 bg-transparent text-left cursor-pointer min-w-0 max-w-full font-[inherit] text-[length:inherit] text-[var(--adm-ink,#33402f)]"
           >
             <span aria-hidden className={`flex-none inline-flex items-center justify-center w-7 h-7 rounded-full border border-[var(--adm-line,#d9cdb0)] text-[12px] font-sans transition-transform ${folded ? '-rotate-90' : ''}`}>
               ▾
@@ -318,7 +318,7 @@ export function Card({ title, action, children }: { title: string; action?: [str
           </button>
         </h2>
         {action && !folded && (
-          <button type="button" onClick={action[1]} className="py-[10px] px-1 -my-[10px] border-0 bg-transparent text-[13px] font-medium underline cursor-pointer text-[var(--adm-ink,#33402f)] whitespace-nowrap">
+          <button type="button" onClick={action[1]} className="py-[12px] px-1 -my-[12px] border-0 bg-transparent text-[13px] font-medium underline cursor-pointer text-[var(--adm-ink,#33402f)] whitespace-nowrap">
             {action[0]}
           </button>
         )}

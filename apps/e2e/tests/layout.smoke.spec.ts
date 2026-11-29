@@ -665,3 +665,32 @@ test('send-10b: the sample vendor on a phone: Next 3 things and All requests cle
     expect(fits && r.x >= 0 && r.x + r.width <= vw, `${await c.textContent()} whole on screen`).toBe(true);
   }
 });
+
+test('the sample app on a phone: card headings, their links, the guest filters, Filters and Help’s buttons are 44px taps (same look)', async ({ page }, info) => {
+  test.skip(!phone(info.project.name), 'phone only');
+  await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
+  const tall = (el: Element) => {
+    el.scrollIntoView({ block: 'center', inline: 'center' });
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    return [y - 21, y + 21].map((yy) => {
+      const hit = document.elementFromPoint(x, yy);
+      return !!hit && (hit === el || el.contains(hit));
+    });
+  };
+  const check = async (t: import('@playwright/test').Locator) => {
+    await expect(t).toBeVisible({ timeout: 20_000 });
+    expect(await t.evaluate(tall), (await t.textContent())?.trim() ?? '').toEqual([true, true]);
+  };
+  await page.goto('/admin/demo/wedding/overview');
+  await check(page.getByRole('button', { name: /Latest replies/ }).first());
+  await check(page.getByRole('button', { name: 'Everyone', exact: true }).first());
+  await page.goto('/admin/demo/wedding/guests');
+  await check(page.getByRole('button', { name: /^Still to reply/ }).first());
+  await check(page.getByRole('button', { name: /^Filters/ }).first());
+  expect(await sideways(page), 'scrolls sideways').toBeLessThanOrEqual(1);
+  await page.goto('/admin/demo/account/help');
+  await check(page.getByRole('button', { name: /^Watch:/ }).first());
+  await check(page.getByRole('radio', { name: 'An idea' }));
+});

@@ -43,7 +43,7 @@ export function TellUs({ wid, page = 'help', autoFocus = false }: { wid: string;
       </p>
       <div className="flex gap-2 flex-wrap" role="radiogroup" aria-label="What is it?">
         {KINDS.map(([k, label]) => (
-          <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`py-[7px] px-4 rounded-full border text-[14px] cursor-pointer ${kind === k ? 'border-[#33402f] bg-[#33402f] text-[#fbf8f2]' : 'border-[var(--adm-line,#c6b794)] bg-white text-[var(--adm-ink,#33402f)]'}`}>
+          <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`relative py-[7px] px-4 rounded-full before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[4px] border text-[14px] cursor-pointer ${kind === k ? 'border-[#33402f] bg-[#33402f] text-[#fbf8f2]' : 'border-[var(--adm-line,#c6b794)] bg-white text-[var(--adm-ink,#33402f)]'}`}>
             {label}
           </button>
         ))}

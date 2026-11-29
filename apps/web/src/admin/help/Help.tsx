@@ -33,7 +33,7 @@ export function Help() {
             <span className="text-[16px] font-semibold">{a.title}</span>
             <span aria-hidden>{isOpen ? '▴' : '▾'}</span>
           </button>
-          <button type="button" onClick={() => setWatching([a])} aria-label={`Watch: ${a.title}`} className="flex-none mr-3 py-[6px] px-3 rounded-full border border-[var(--adm-line,#c6b794)] bg-transparent text-[13px] cursor-pointer text-[var(--adm-ink,#33402f)]">
+          <button type="button" onClick={() => setWatching([a])} aria-label={`Watch: ${a.title}`} className="relative flex-none mr-3 py-[6px] px-3 rounded-full before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[6px] border border-[var(--adm-line,#c6b794)] bg-transparent text-[13px] cursor-pointer text-[var(--adm-ink,#33402f)]">
             ▶ Watch
           </button>
         </div>
@@ -44,7 +44,7 @@ export function Help() {
                 <li key={s}>{s}</li>
               ))}
             </ol>
-            <Link to={where(a)} className="self-start py-[8px] px-4 rounded-full bg-[#33402f] text-[#fbf8f2] text-[14px] no-underline">
+            <Link to={where(a)} className="relative self-start py-[8px] px-4 rounded-full before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[4px] bg-[#33402f] text-[#fbf8f2] text-[14px] no-underline">
               Take me there
             </Link>
           </div>
