@@ -13,7 +13,7 @@ import { ManualSend } from './ManualSend';
 import { answerLabel, applyFilters, dropdowns, quickFilters, shortAnswer, type FilterState } from './guestFilters';
 import { BulkTies, TieChips, useSideLabels } from './GuestTies';
 import { useOpenParam } from './openParam';
-import { useAdmin, useSectionName } from './Shell';
+import { PhoneActions, useAdmin, useSectionName } from './Shell';
 import { Eyebrow, Pill, StatusPill, useAutoRefresh, useMedia, useToast } from './ui';
 
 const FILTER_KEYS = ['filter', 'q', 'inv', 'diet', 'seat', 'mob', 'size', 'by', 'side', 'rel', 'circle', 'sort'] as const;
@@ -305,7 +305,16 @@ export function Guests() {
           <Pill aria-pressed={picking} disabled={!guests.length} onClick={() => (picking ? stopPicking() : setPicking(true))}>
             {picking ? 'Stop selecting' : 'Select'}
           </Pill>
-          <Pill kind="primary" onClick={addGuest}>Add guest</Pill>
+          {mob ? (
+            // A phone: Add guest in the bar above the tab bar, in reach of a thumb (send-11, Job 28).
+            <PhoneActions>
+              <Pill kind="primary" onClick={addGuest} className="flex-1 min-h-[48px] text-[16px]">
+                Add guest
+              </Pill>
+            </PhoneActions>
+          ) : (
+            <Pill kind="primary" onClick={addGuest}>Add guest</Pill>
+          )}
         </div>
       </header>
 

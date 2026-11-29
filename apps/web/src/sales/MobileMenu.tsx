@@ -13,7 +13,8 @@ export interface MenuLink {
  * The header's links on a phone: a Menu button that opens a sheet with every link the computer header
  * shows. The sheet is a modal dialog: focus moves into it and stays there (Tab wraps), Escape or the
  * close button or tapping outside closes it, choosing a link closes it, and focus returns to the button.
- * Hidden from sm (640px) up, where the links sit in the header itself.
+ * Hidden from sm (640px) up, where the links sit in the header itself. The sheet rises from the bottom of the
+ * screen (send-11, Job 28: the links in reach of a thumb), clear of the phone's home bar.
  */
 export function MobileMenu({ links, ink, paper, title }: { links: MenuLink[]; ink: string; paper: string; title: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -85,9 +86,10 @@ export function MobileMenu({ links, ink, paper, title }: { links: MenuLink[]; in
               role="dialog"
               aria-modal="true"
               aria-label="Menu"
-              className="absolute top-0 left-0 right-0 flex flex-col gap-1 p-3 pb-5 rounded-b-[22px] shadow-[0_18px_40px_rgba(0,0,0,.22)]"
-              style={{ background: paper, color: ink, paddingTop: 'max(12px, env(safe-area-inset-top))' }}
+              className="absolute bottom-0 left-0 right-0 max-h-[88vh] overflow-y-auto flex flex-col gap-1 p-3 rounded-t-[22px] shadow-[0_-18px_40px_rgba(0,0,0,.22)]"
+              style={{ background: paper, color: ink, paddingBottom: 'calc(16px + env(safe-area-inset-bottom))' }}
             >
+              <span aria-hidden className="block mx-auto mb-1 w-10 h-1 rounded-full" style={{ background: `${ink}30` }} />
               <div className="flex items-center justify-between gap-3 px-1 pb-2">
                 <span className="text-[15px]">{title}</span>
                 <button type="button" onClick={() => setOpen(false)} aria-label="Close menu" className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-full border-0 bg-transparent cursor-pointer text-[26px] leading-none" style={{ color: ink }}>

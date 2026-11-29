@@ -157,8 +157,8 @@ test('the sample photo page names the couple in the browser tab (it was blank)',
 
 test('the sample vendor account: See your page and Sign out are easy taps (44px or more)', async ({ page }, info) => {
   await page.goto('/vendors/me?sample=1');
-  // On a phone they're in the account sheet (the header's menu button).
-  if (phone(info.project.name)) await page.getByRole('button', { name: 'Open the menu' }).click();
+  // On a phone they're in More (the tab bar's last tab; send-11, Job 28).
+  if (phone(info.project.name)) await page.getByRole('navigation', { name: 'Quick menu' }).getByRole('button', { name: /^More/ }).click();
   for (const el of [page.getByRole('link', { name: 'See your page' }), page.getByRole('button', { name: 'Sign out' })]) {
     await expect(el).toBeVisible({ timeout: 20_000 });
     expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
@@ -185,10 +185,11 @@ test('the sample app still answers in the browser (its answers load when it open
   expect(problems).toEqual([]);
 });
 
-test('the sample app: Help opens Help (it used to land back on the overview)', async ({ page }) => {
+test('the sample app: Help opens Help (it used to land back on the overview)', async ({ page }, info) => {
   const problems = await watch(page);
   await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
   await page.goto('/admin/demo/wedding/overview');
+  if (phone(info.project.name)) await page.getByRole('navigation', { name: 'Admin' }).getByRole('button', { name: /^More/ }).click();
   await page.getByRole('link', { name: 'Help', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Help', level: 1 })).toBeVisible({ timeout: 20_000 });
   expect(new URL(page.url()).pathname).toBe('/admin/demo/account/help');
@@ -260,18 +261,21 @@ test('the vendor account wears their look: five places down the side on a comput
     await expect(side.getByRole('button')).toHaveCount(5);
     await side.getByRole('button', { name: 'Your listing' }).click();
   } else {
+    // send-11, Job 28: the couple's tab bar: Overview, Couples, Requests, Calendar, More; no menu button at the top.
     const bar = page.getByRole('navigation', { name: 'Quick menu' });
     await expect(bar).toBeVisible();
     await expect(bar.getByRole('button')).toHaveCount(5);
-    await expect(bar.getByRole('button', { name: 'More' })).toHaveCount(0);
+    for (const [i, name] of [/^Overview/, /^Couples/, /^Requests/, /^Calendar/, /^More/].entries()) await expect(bar.getByRole('button').nth(i)).toHaveAccessibleName(name);
     for (const b of await bar.getByRole('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
-    // The header's menu button still opens the account sheet (Escape closes it).
-    await page.getByRole('button', { name: 'Open the menu' }).click();
+    await expect(page.getByRole('button', { name: 'Open the menu' })).toHaveCount(0);
+    // More opens the account sheet from the bottom (Escape closes it); Your listing is in it.
+    await bar.getByRole('button', { name: /^More/ }).click();
     const sheet = page.getByRole('dialog', { name: 'Your vendor account' });
     await expect(sheet).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
-    await bar.getByRole('button', { name: /^Listing/ }).click();
+    await bar.getByRole('button', { name: /^More/ }).click();
+    await sheet.getByRole('button', { name: /^Your listing/ }).click();
   }
   // Your look sits inside Your listing.
   await page.getByRole('navigation', { name: 'Your listing' }).getByRole('button', { name: 'Your look' }).click();
@@ -433,7 +437,7 @@ test('the sample app on a phone: Help, Preview, Group by side and the dietary + 
   };
   await page.goto('/admin/demo/wedding/guests');
   const targets = [
-    page.getByRole('link', { name: 'Help', exact: true }).first(),
+    page.getByRole('navigation', { name: 'Admin' }).getByRole('button', { name: /^More/ }),
     page.getByRole('link', { name: /^Preview .+’s invitation$/ }).first(),
     page.getByRole('button', { name: /^Group(ed)? by side/ }).first(),
   ];
@@ -538,23 +542,26 @@ test('Simplify Job 1: a signed-in couple sees five menu items (Home, Guests, Inv
     await page.goto(`/admin/${wid}`);
     // Home is the wedding's own overview.
     await expect(page).toHaveURL(new RegExp(`/admin/${wid}/wedding/overview`), { timeout: 20_000 });
-    let nav;
     if (phone(info.project.name)) {
-      await page.getByRole('button', { name: /^Menu/ }).click();
-      nav = page.getByRole('dialog', { name: 'Menu' }).getByRole('navigation', { name: 'Admin' });
-      const rows = nav.locator(':scope > div > button:first-child');
-      await expect(rows).toHaveCount(5);
-      for (const r of await rows.all()) expect((await r.boundingBox())!.height, `row at ${width}`).toBeGreaterThanOrEqual(56);
+      // send-11, Job 26: the tab bar (Home, Guests, Invitation, Plan, More); Settings & Account is in More.
+      const bar = page.getByRole('navigation', { name: 'Admin' });
+      await expect(bar.getByRole('button')).toHaveCount(5);
+      for (const [i, name] of [/^Home/, /^Guests/, /^Invitation/, /^Plan/, /^More/].entries()) await expect(bar.getByRole('button').nth(i)).toHaveAccessibleName(name);
+      await bar.getByRole('button', { name: /^More/ }).click();
+      const more = page.getByRole('dialog', { name: 'More' });
+      await expect(more.getByRole('button', { name: 'Settings & Account' })).toBeVisible();
+      // A new wedding starts with its optional tools off: none of them in More.
+      for (const name of ['Texts', 'Photos', 'Wedding party']) await expect(more.getByRole('button', { name, exact: true })).toHaveCount(0);
+      await more.getByRole('button', { name: 'Close' }).click();
     } else {
-      nav = page.getByRole('navigation', { name: 'Admin' });
+      const nav = page.getByRole('navigation', { name: 'Admin' });
       await expect(nav.locator(':scope > div > a:first-child')).toHaveCount(5);
+      for (const name of [/^Home/, /^Guests/, /^Invitation/, /^Plan/, /^Settings/]) await expect(nav.getByRole('link', { name }).first()).toBeVisible();
+      // A new wedding starts with its optional tools off: none of them in the menu.
+      for (const name of ['Texts', 'Photos', 'Wedding party']) await expect(nav.getByRole('link', { name, exact: true })).toHaveCount(0);
     }
-    for (const name of [/^Home/, /^Guests/, /^Invitation/, /^Plan/, /^Settings/]) await expect(nav.getByRole(phone(info.project.name) ? 'button' : 'link', { name }).first()).toBeVisible();
-    // A new wedding starts with its optional tools off: none of them in the menu.
-    for (const name of ['Texts', 'Photos', 'Wedding party']) await expect(nav.getByRole(phone(info.project.name) ? 'button' : 'link', { name, exact: true })).toHaveCount(0);
     await expect(page.getByText('RSVP admin')).toHaveCount(0);
     expect(await sideways(page), `sideways at ${width}`).toBeLessThanOrEqual(1);
-    if (phone(info.project.name)) await page.getByRole('button', { name: 'Close menu' }).click();
   }
 });
 
@@ -695,4 +702,96 @@ test('the sample app on a phone: the guest filters, Filters and Help’s buttons
   await check(page.getByRole('button', { name: /^Booked you/ }));
   await page.goto('/vendors/me?sample=1&tab=recommend');
   await check(page.getByRole('button', { name: 'Copy your link' }));
+});
+
+test('send-11, Jobs 26 and 27: a couple with two events: one menu (the tab bar on a phone, the sidebar on a computer), one event switcher, nothing under the bar', async ({ page }, info) => {
+  const problems = await watch(page);
+  const n = Date.now() % 1_000_000;
+  const res = await page.request.post('/api/a/signup', {
+    headers: { 'CF-Connecting-IP': `10.78.${n % 250}.${(n >> 8) % 250}` },
+    data: { firstName: 'Harriet', partnerName: 'Theo', email: `tabs-${n}@example.com`, passcode: 'tabs-passcode-1', date: '2027-03-20', guests: 80 },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+  const wid = ((await res.json()) as { weddingId: string }).weddingId;
+  // A second event on the same account ("+ Create new event").
+  const another = await page.request.post('/api/a/signup/another', { data: { name1: 'Harriet', name2: 'Theo', event: 'Engagement party', date: '2026-12-12' } });
+  expect(another.status(), await another.text()).toBe(200);
+  const wid2 = ((await another.json()) as { weddingId: string }).weddingId;
+  await page.goto(`/admin/${wid}`);
+  await expect(page).toHaveURL(new RegExp(`/admin/${wid}/wedding/overview`), { timeout: 20_000 });
+  const vh = page.viewportSize()!.height;
+  // Exactly one menu on each size of screen.
+  await expect(page.getByRole('navigation', { name: 'Admin' })).toHaveCount(1);
+  if (!phone(info.project.name)) {
+    await expect(page.locator('[data-tab-bar]')).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: /^Settings/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Event: / })).toHaveCount(1);
+    await expect(page.getByRole('combobox', { name: 'Event' })).toHaveCount(0);
+    expect(problems).toEqual([]);
+    return;
+  }
+  const bar = page.getByRole('navigation', { name: 'Admin' });
+  const box = (await bar.boundingBox())!;
+  expect(Math.round(box.height), 'the bar is 56px (no safe area here)').toBe(56);
+  expect(Math.round(box.y + box.height)).toBe(vh);
+  for (const b of await bar.getByRole('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(page.getByRole('button', { name: /^Menu/ })).toHaveCount(0);
+  await expect(page.locator('header').getByRole('link', { name: 'Help' })).toHaveCount(0);
+  // More rises from the bottom, with the one event switcher: both events listed; one tap switches.
+  await bar.getByRole('button', { name: /^More/ }).click();
+  const more = page.getByRole('dialog', { name: 'More' });
+  await expect(more).toBeVisible();
+  const sheet = (await more.boundingBox())!;
+  expect(Math.round(sheet.y + sheet.height)).toBe(vh);
+  await expect(page.getByRole('button', { name: /^Event: / })).toHaveCount(1);
+  await more.getByRole('button', { name: /^Event: / }).click();
+  const list = page.getByRole('dialog', { name: 'Your events' });
+  await expect(list.getByRole('button', { name: /Engagement party/ })).toBeVisible();
+  await list.getByRole('button', { name: /Engagement party/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/admin/${wid2}/`), { timeout: 20_000 });
+  // After switching: still one menu, and More's switcher is the only event control.
+  await expect(page.getByRole('navigation', { name: 'Admin' })).toHaveCount(1);
+  await expect(page.getByRole('combobox', { name: 'Event' })).toHaveCount(0);
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('button', { name: /^More/ }).click();
+  await expect(page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: /^Event: / })).toHaveCount(1);
+  await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Close' }).click();
+  // Guests: Add guest in the bar above the tabs; the page ends clear of both.
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('button', { name: /^Guests/ }).click();
+  const add = page.locator('[data-phone-actions]').getByRole('button', { name: 'Add guest' });
+  await expect(add).toBeVisible({ timeout: 20_000 });
+  const actions = (await page.locator('[data-phone-actions]').boundingBox())!;
+  const barTop = (await page.getByRole('navigation', { name: 'Admin' }).boundingBox())!.y;
+  expect(actions.y + actions.height).toBeLessThanOrEqual(barTop + 0.5);
+  expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(300);
+  const lastBottom = await page.evaluate(() => Math.max(...[...document.querySelectorAll('main > *')].map((e) => e.getBoundingClientRect().bottom)));
+  expect(lastBottom, 'the page ends above the action bar').toBeLessThanOrEqual(actions.y + 0.5);
+  expect(await sideways(page)).toBeLessThanOrEqual(1);
+  expect(problems).toEqual([]);
+});
+
+test('send-11, Job 28: the front page on a phone: the menu rises from the bottom; Start your wedding stays along the bottom once the hero has gone', async ({ page }, info) => {
+  test.skip(!phone(info.project.name), 'phones only');
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
+  const vh = page.viewportSize()!.height;
+  const sticky = page.getByRole('region', { name: 'Start your wedding' });
+  await expect(sticky).toHaveCount(0); // the hero's own button is on screen
+  await page.locator('#pricing').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await expect(sticky).toBeVisible();
+  const b = (await sticky.boundingBox())!;
+  expect(Math.round(b.y + b.height)).toBe(vh);
+  const go = sticky.getByRole('link', { name: 'Start your wedding' });
+  expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // The sign-up form itself on screen: the bar steps aside.
+  await page.locator('#start').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(sticky).toHaveCount(0);
+  // The menu: a sheet up from the bottom.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.locator('header').first().getByRole('button', { name: 'Menu' }).click();
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  await expect(menu).toBeVisible();
+  const m = (await menu.boundingBox())!;
+  expect(Math.round(m.y + m.height)).toBe(vh);
 });

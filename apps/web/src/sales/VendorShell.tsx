@@ -1,6 +1,7 @@
 import { DEFAULT_VENDOR_LOOK, type VendorLook, type VendorMenuKey } from '@wp/shared';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { BottomTabBar, useTabBarScrollPadding } from '../lib/BottomTabBar';
 import { ProfileSwitch } from '../lib/ProfileSwitch';
 import { BRAND } from './brand';
 
@@ -46,13 +47,16 @@ const TOP: { key: TopKey; label: string; short: string; icon: VendorPlace; opens
   { key: 'calendar', label: 'Calendar', short: 'Calendar', icon: 'calendar', opens: 'calendar', places: ['calendar'] },
   { key: 'listing', label: 'Your listing', short: 'Listing', icon: 'listing', opens: 'listing', places: ['listing', 'look', 'recommend'] },
 ];
+/** The phone's tab bar: the first four, then More (Your listing and its parts live there). */
+const BAR = TOP.slice(0, 4);
+const LISTING = TOP[4]!;
 /** Which of the five a place sits under. */
 export const topOf = (k: VendorPlace) => TOP.find((t) => t.places.includes(k))!;
 /** Places whose own page starts with its title: the bar above it shows the group only (the title stays for screen readers). */
 const OWN_TITLE: VendorPlace[] = ['home', 'couples', 'quotes', 'enquiries', 'proposals', 'recommend'];
 export const groupOf = (k: VendorPlace) => GROUPS.find((g) => g.keys.includes(k))?.name ?? '';
 
-const ICON: Record<VendorPlace | 'more' | 'out' | 'page' | 'close', ReactNode> = {
+const ICON: Record<VendorPlace | 'more' | 'dots' | 'out' | 'page' | 'close', ReactNode> = {
   home: <path d="M4 11 12 4l8 7M6 9.5V20h4.5v-5h3v5H18V9.5" />,
   couples: <path d="M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM15.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5M13.6 15.3c.6-.2 1.2-.3 1.9-.3 2.7 0 4.9 1.7 5.5 5" />,
   quotes: <path d="M7 3.5h7.5L19 8v12.5H7zM14 3.5V8h5M10 12.5h6M10 16h6" />,
@@ -63,6 +67,13 @@ const ICON: Record<VendorPlace | 'more' | 'out' | 'page' | 'close', ReactNode> =
   listing: <path d="M4 20V9l8-5 8 5v11zM9 20v-6h6v6M8.5 10.5h7" />,
   look: <path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8zM7.5 11h.01M10 7h.01M15 7.5h.01" />,
   more: <path d="M4 7h16M4 12h16M4 17h16" />,
+  dots: (
+    <>
+      <circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none" />
+    </>
+  ),
   out: <path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" />,
   page: <path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
@@ -168,14 +179,7 @@ export function VendorShell({
   children: ReactNode;
 }) {
   // Scrolled into view (a tab, a link to a part of the page) lands above the phone's tab bar, not under it.
-  useEffect(() => {
-    const root = document.documentElement;
-    const was = root.style.scrollPaddingBottom;
-    root.style.scrollPaddingBottom = 'calc(59px + env(safe-area-inset-bottom) + 16px)';
-    return () => {
-      root.style.scrollPaddingBottom = was;
-    };
-  }, []);
+  useTabBarScrollPadding(true);
   const [more, setMore] = useState(false);
   const c = coloursOf(look);
   const dark = look.side === 'dark';
@@ -253,6 +257,30 @@ export function VendorShell({
       </li>
     );
   };
+  // More's rows: each part of Your listing, one tap each (the one you're on marked).
+  const placeRow = (k: VendorPlace) => {
+    const on = place === k;
+    const n = badges[k] ?? 0;
+    return (
+      <li key={k}>
+        <button
+          type="button"
+          aria-current={on ? 'page' : undefined}
+          onClick={() => pick(k)}
+          className={`w-full flex items-center gap-3 px-3 rounded-[12px] border-0 bg-transparent text-left cursor-pointer text-[15px] ${on ? 'font-semibold' : ''}`}
+          style={{ minHeight: 48, ...(on ? { background: c.tint, color: c.side } : { color: INK }) }}
+        >
+          <Icon k={k} />
+          <span className="flex-1 min-w-0 truncate">{PLACE_LABEL[k]}</span>
+          {n > 0 && (
+            <span className="min-w-[22px] h-[22px] px-[6px] rounded-full inline-flex items-center justify-center text-[12px] font-semibold" style={{ background: '#e3c88f', color: '#2b2418' }}>
+              {n > 99 ? '99+' : n}
+            </span>
+          )}
+        </button>
+      </li>
+    );
+  };
   const footLink = 'flex items-center gap-3 px-3 min-h-[44px] rounded-[12px] no-underline text-[14px] border-0 bg-transparent cursor-pointer text-left hover:bg-[rgba(127,127,127,.12)]';
 
   return (
@@ -293,14 +321,11 @@ export function VendorShell({
               {look.tagline || status}
             </span>
           </span>
-          <button type="button" onClick={() => setMore(true)} aria-label="Open the menu" className="w-11 h-11 inline-flex items-center justify-center rounded-full border-0 cursor-pointer" style={{ background: dark ? 'rgba(255,255,255,.12)' : c.tint, color: 'inherit' }}>
-            <Icon k="more" />
-          </button>
         </header>
 
-        {/* On a phone the page ends clear of the tab bar: its height (58px and its border) plus the safe area, and
-            room to breathe; anything scrolled into view stops above it too (the scroll padding, below; send-10b). */}
-        <main className="w-full max-w-[1120px] mx-auto px-4 lg:px-10 pt-5 lg:pt-9 pb-[calc(59px+env(safe-area-inset-bottom)+40px)] lg:pb-16 min-w-0">
+        {/* On a phone the page ends clear of the tab bar: its height (56px) plus the safe area, and room to
+            breathe; anything scrolled into view stops above it too (the scroll padding, above; send-10b, send-11). */}
+        <main className="w-full max-w-[1120px] mx-auto px-4 lg:px-10 pt-5 lg:pt-9 pb-[calc(56px+env(safe-area-inset-bottom)+40px)] lg:pb-16 min-w-0">
           <div className="flex flex-col gap-1 pb-4">
             <span className="text-[12px] tracking-[.16em] uppercase font-semibold" style={{ color: c.accent }}>
               {here.label}
@@ -330,40 +355,34 @@ export function VendorShell({
           {children}
         </main>
 
-        {/* A phone: the same five along the bottom (no More). */}
-        <nav aria-label="Quick menu" className="lg:hidden fixed bottom-0 inset-x-0 z-30 grid border-t" style={{ gridTemplateColumns: `repeat(${TOP.length}, minmax(0, 1fr))`, background: '#fffdf8', borderColor: mix(c.tint, 0, 0.1), paddingBottom: 'env(safe-area-inset-bottom)', boxShadow: '0 -4px 18px rgba(0,0,0,.08)' }}>
-          {TOP.map((t) => {
-            const k = t.icon;
-            const on = here.key === t.key && !more;
-            const n = badgeOf(t);
-            return (
-              <button
-                key={t.key}
-                type="button"
-                aria-current={on ? 'page' : undefined}
-                onClick={() => pick(t.opens)}
-                className="relative flex flex-col items-center justify-center gap-[2px] min-h-[58px] px-1 border-0 bg-transparent cursor-pointer text-[11px]"
-                style={{ color: on ? c.accent : '#6b7464', fontWeight: on ? 600 : 400 }}
-              >
-                <span aria-hidden className="absolute top-0 left-1/2 -translate-x-1/2 h-[3px] w-8 rounded-b-full" style={{ background: on ? c.accent : 'transparent' }} />
-                <Icon k={k} size={22} />
-                <span className="max-w-full truncate">{t.short}</span>
-                {n > 0 && (
-                  <span className="absolute top-[6px] left-[calc(50%+6px)] min-w-[18px] h-[18px] px-[5px] rounded-full inline-flex items-center justify-center text-[10px] font-semibold" style={{ background: '#c0553f', color: '#fff' }} aria-label={`${n} waiting`}>
-                    {n > 99 ? '99+' : n}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        {/* A phone (send-11, Job 28): the couple's tab bar, in their colours: Overview, Couples, Requests,
+            Calendar, and More (Your listing, Your look, Recommend us, See your page, Sign out). No menu at the top. */}
+        <BottomTabBar
+          label="Quick menu"
+          className="lg:hidden"
+          colours={{ bg: '#fffdf8', line: mix(c.tint, 0, 0.1), on: c.accent, off: '#6b7464' }}
+          tabs={[
+            ...BAR.map((t) => ({ key: t.key, label: t.short, icon: ICON[t.icon], on: here.key === t.key && !more, badge: badgeOf(t), onClick: () => pick(t.opens) })),
+            { key: 'more', label: 'More', icon: ICON.dots, on: more || !BAR.includes(here), badge: badgeOf(LISTING), onClick: () => setMore((x) => !x), opens: { expanded: more } },
+          ]}
+        />
       </div>
-      {more && <MoreSheet listing={listing} look={look} brand={brand} groups={[{ name: 'Your account', keys: TOP.map((t) => t.icon) }]} item={(k) => item(TOP.find((t) => t.icon === k)!, pick, true)} onClose={() => setMore(false)} onSignOut={onSignOut} />}
+      {more && (
+        <MoreSheet
+          listing={listing}
+          look={look}
+          brand={brand}
+          groups={[{ name: 'Your listing', keys: LISTING.places }]}
+          item={(k) => placeRow(k)}
+          onClose={() => setMore(false)}
+          onSignOut={onSignOut}
+        />
+      )}
     </div>
   );
 }
 
-/** Everything in their account, from the phone's More (or the menu button at the top). */
+/** Everything in their account, from the phone tab bar's More. */
 function MoreSheet({
   listing,
   look,

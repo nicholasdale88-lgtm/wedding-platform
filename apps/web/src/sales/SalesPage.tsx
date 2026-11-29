@@ -237,7 +237,8 @@ export function SalesPage() {
     if (id) document.getElementById(id)?.scrollIntoView({ block: 'start' });
   }, []);
   return (
-    <div className="min-h-screen" style={{ background: CREAM, color: INK, fontFamily: sans }}>
+    // On a phone the page ends clear of the sticky Start bar (its height and the safe area).
+    <div className="min-h-screen pb-[calc(64px+env(safe-area-inset-bottom))] sm:pb-0" style={{ background: CREAM, color: INK, fontFamily: sans }}>
       <ShowcaseStyles />
       <RecommendedBy />
       {site?.banner && (
@@ -331,7 +332,7 @@ export function SalesPage() {
                 Opened like a gift on every guest’s phone. They reply in seconds, by text or a tap, and your guest list, dietary list and seating plan fill themselves in.
               </p>
               <div className="order-3 md:order-none flex flex-wrap justify-center md:justify-start gap-3 md:pt-1">
-                <a href="#start" className="inline-flex items-center min-h-[48px] py-[12px] px-4 md:py-[15px] md:px-8 rounded-full no-underline text-[15px] md:text-[17px] font-semibold shadow-[0_14px_30px_rgba(46,36,48,.25)]" style={{ background: INK, color: '#fbf1e8' }}>
+                <a id="hero-start" href="#start" className="inline-flex items-center min-h-[48px] py-[12px] px-4 md:py-[15px] md:px-8 rounded-full no-underline text-[15px] md:text-[17px] font-semibold shadow-[0_14px_30px_rgba(46,36,48,.25)]" style={{ background: INK, color: '#fbf1e8' }}>
                   Start your wedding
                 </a>
                 <a href="/try" className="inline-flex items-center min-h-[48px] py-[12px] px-4 md:py-[15px] md:px-7 rounded-full no-underline text-[15px] md:text-[17px] font-semibold border bg-white/60" style={{ color: INK, borderColor: '#dcc2b4' }}>
@@ -595,6 +596,46 @@ export function SalesPage() {
               </a>
             ))}
       </footer>
+      <StickyStart price={fromPrice} />
+    </div>
+  );
+}
+
+/**
+ * A phone (send-11, Job 28): once the hero's Start your wedding has scrolled away, the same button stays along
+ * the bottom with the price, in reach of a thumb. It steps aside while the sign-up form itself is on screen.
+ */
+function StickyStart({ price }: { price: string }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const hero = document.getElementById('hero-start');
+    const start = document.getElementById('start');
+    if (!hero || !start || typeof IntersectionObserver === 'undefined') return;
+    let heroGone = false;
+    let formIn = false;
+    const io = new IntersectionObserver((seen) => {
+      for (const e of seen) {
+        if (e.target === hero) heroGone = !e.isIntersecting && e.boundingClientRect.top < 0;
+        else formIn = e.isIntersecting;
+      }
+      setShow(heroGone && !formIn);
+    });
+    io.observe(hero);
+    io.observe(start);
+    return () => io.disconnect();
+  }, []);
+  if (!show) return null;
+  return (
+    <div role="region" aria-label="Start your wedding" className="sm:hidden fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 px-4 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] border-t border-[#ecdcd3] shadow-[0_-8px_24px_rgba(46,36,48,.12)]" style={{ background: 'rgba(255,250,245,.97)' }}>
+      <span className="text-[14px] leading-tight" style={{ color: SOFT }}>
+        <strong className="block text-[16px]" style={{ color: INK }}>
+          {price}
+        </strong>
+        paid once
+      </span>
+      <a href="#start" className="ml-auto inline-flex items-center justify-center min-h-[48px] px-5 rounded-full no-underline text-[15px] font-semibold" style={{ background: INK, color: '#fbf1e8' }}>
+        Start your wedding
+      </a>
     </div>
   );
 }

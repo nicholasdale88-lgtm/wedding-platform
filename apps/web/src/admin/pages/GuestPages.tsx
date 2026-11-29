@@ -9,7 +9,7 @@ import { initialsOf } from '../../guest/invitation/WaxSeal';
 import { ENVELOPE_PAPER_INFO, SEAL_STYLE_INFO, MOTIONS, MOTION_LABEL, type Motion, SCENES, SCENE_INFO, type Scene } from '@wp/shared';
 import { LiveEditBar } from './LiveEditBar';
 import { ApiError, pagesApi, type PageNames, type PagesData, type PagesPut } from '../../lib/api';
-import { useAdmin } from '../Shell';
+import { PhoneActions, useAdmin } from '../Shell';
 import { Eyebrow, inputCls, Label, Pill, subNavCls, tabCls, useMedia, useToast } from '../ui';
 import { Extra, ExtrasGrid } from './ExtrasGrid';
 import { Grid, Lines, Rows, Section, TextField } from './fields';
@@ -42,6 +42,7 @@ export function GuestPages() {
   const tools = overview?.tools?.on ?? ALL_TOOLS_ON;
   const [params, setParams] = useSearchParams();
   const wide = useMedia('(min-width: 1100px)');
+  const phoneSize = useMedia('(max-width: 759px)');
   const [data, setData] = useState<PagesData | null>(null);
   const [doc, setDoc] = useState<Doc | null>(null);
   const [error, setError] = useState('');
@@ -367,13 +368,22 @@ export function GuestPages() {
         // On a phone or tablet the fields fill the screen; the preview opens full screen from a button that stays in view.
         <>
           {editor}
-          <button
-            type="button"
-            onClick={() => setPreviewOpen(true)}
-            className="sticky bottom-[calc(16px+env(safe-area-inset-bottom))] z-[12] self-end flex items-center gap-2 py-3 px-5 min-h-[48px] rounded-full border-0 bg-[var(--adm-accent,#5d6b47)] text-[#fbf8f2] text-[15px] font-medium shadow-[0_8px_20px_rgba(51,64,47,.3)] cursor-pointer"
-          >
-            Preview <span aria-hidden>↗</span>
-          </button>
+          {phoneSize ? (
+            // A phone: Preview in the bar above the tab bar (send-11, Job 28).
+            <PhoneActions>
+              <button type="button" onClick={() => setPreviewOpen(true)} className="flex-1 flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full border-0 bg-[var(--adm-accent,#5d6b47)] text-[#fbf8f2] text-[16px] font-medium cursor-pointer">
+                Preview <span aria-hidden>↗</span>
+              </button>
+            </PhoneActions>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setPreviewOpen(true)}
+              className="sticky bottom-[calc(16px+env(safe-area-inset-bottom))] z-[12] self-end flex items-center gap-2 py-3 px-5 min-h-[48px] rounded-full border-0 bg-[var(--adm-accent,#5d6b47)] text-[#fbf8f2] text-[15px] font-medium shadow-[0_8px_20px_rgba(51,64,47,.3)] cursor-pointer"
+            >
+              Preview <span aria-hidden>↗</span>
+            </button>
+          )}
           {previewOpen && (
             <div role="dialog" aria-modal="true" aria-label="Preview" className="fixed inset-0 z-[40] flex flex-col bg-[var(--adm-bg,#f6f0e2)] pt-[max(12px,env(safe-area-inset-top))] pb-[env(safe-area-inset-bottom)]">
               <div className="flex items-center justify-between gap-3 px-4 pb-2 border-b border-[var(--adm-line,#e2d7bc)]">
