@@ -1254,7 +1254,8 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     const sd = (await must(admin('/planner/doc/shuttles/:ev', 'GET', `/planner/doc/shuttles/${encodeURIComponent(wk)}`), 200, 'shuttles doc')).json<{ version: number }>();
     await must(admin('/planner/doc/shuttles/:ev', 'PUT', `/planner/doc/shuttles/${encodeURIComponent(wk)}`, { list: runs }, { 'If-Match': String(sd.version) }), 200, 'shuttles save');
     const pub = (method: string, path: string, body?: unknown) => call(`${method} /p/:slug/shuttles`, method, `/p/${w.slug}/shuttles${path}`, { ip: b.ip(), ...(body !== undefined ? { body } : {}) });
-    const stillComing = (h: House) => !!h.token && w.houses.includes(h) && isInvited(w, h, wk) && answerOf(w, h, wk) !== false;
+    const removed = new Set<House>(); // while removed, their link opens nothing
+    const stillComing = (h: House) => !!h.token && w.houses.includes(h) && !removed.has(h) && isInvited(w, h, wk) && answerOf(w, h, wk) !== false;
     const coming = w.houses.filter(stillComing);
     const riders = coming.slice(0, rng.int(2, 12));
     const want = new Map<string, number>();
@@ -1287,9 +1288,21 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     check(first === sumWant(), 'every shuttle booking that was accepted is on board', () => `${first} vs ${[...want.values()].join('+')}`);
     const bookers = riders.filter((h) => want.has(h.id));
     // One says no: their seats come back.
+    // From their own link; once replies have closed (Setup's reply-by date, step 12d), the couple records it.
+    const decline = async (h: House) => {
+      const events = Object.fromEntries(evKeys(w, h).map((k) => [k, { attending: false }]));
+      let r = await call('POST /p/:slug/rsvp', 'POST', `/p/${w.slug}/rsvp`, { ip: b.ip(), body: { token: h.token, events, count: 1 } });
+      if (r.status === 403) r = await admin('/guests/:id/rsvp', 'PUT', `/guests/${h.id}/rsvp`, { events, count: 1 }, { 'If-Match': String(h.version) });
+      check(r.status === 200, 'a guest on a shuttle says no (the couple records it once replies close)', () => `${r.status} ${r.text.slice(0, 150)}`);
+      if (r.status !== 200) return;
+      for (const k of evKeys(w, h)) h.rsvp[k] = { attending: false, count: 1 };
+      const g = r.json<{ guest?: { version: number } }>().guest;
+      if (g) h.version = g.version;
+      settle(w);
+    };
     const decliner = bookers[0];
     if (decliner) {
-      await reply(decliner, { decline: true });
+      await decline(decliner);
       if (answerOf(w, decliner, wk) === false) {
         want.delete(decliner.id);
         const n = await agree('after a no');
@@ -1301,10 +1314,12 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     if (gone && (await admin('/guests/:id', 'DELETE', `/guests/${gone.id}`)).status === 200) {
       for (const e of w.events) for (const pid of gone.personIds) delete w.seats[e.key]?.[pid];
       want.delete(gone.id);
+      removed.add(gone);
       const n = await agree('after a removal');
       check(n === sumWant(), 'a removed guest gives their shuttle seats back', () => `${n} vs ${sumWant()}`);
       const back = await admin('/guests/:id/restore', 'POST', `/guests/${gone.id}/restore`, {});
       if (back.status === 200) {
+        removed.delete(gone);
         gone.version = back.json<{ guest: { version: number } }>().guest.version;
         const v = (await must(pub('GET', `?g=${gone.token}`), 200, 'shuttles (put back)')).json<GView>();
         check(v.events.flatMap((e) => e.runs).every((r) => r.mine === 0), 'a guest put back holds no shuttle seats until they book again');
