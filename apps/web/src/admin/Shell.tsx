@@ -463,8 +463,6 @@ function BackBar() {
   );
 }
 
-/** The sample's bar along the bottom of a phone (DemoBar: one row of 44px taps and its padding). */
-const DEMO_BAR_H = 60;
 /** The sticky bar of a page's main actions on a phone (a 48px button and 8px above and below). */
 const ACTIONS_H = 64;
 
@@ -509,8 +507,9 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
   const go = useNavigate();
   const demo = wid === DEMO_WID;
   const acts = actions > 0;
-  // What sits along the bottom of a phone, above the safe area: the tab bar, the sample's bar, the page's actions.
-  const below = TAB_BAR_H + (demo ? DEMO_BAR_H : 0) + (acts ? ACTIONS_H : 0);
+  // What sits along the bottom of a phone, above the safe area: the tab bar and the page's actions (the sample's
+  // bar is at the top of the page on a phone, in its flow: send-15).
+  const below = TAB_BAR_H + (acts ? ACTIONS_H : 0);
   useTabBarScrollPadding(mob, below - TAB_BAR_H);
   const unread = o?.nav.messages ?? 0;
 
@@ -540,6 +539,7 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
             {o && o.events.length > 1 && <EventSwitcher tone="dark" compact />}
           </header>
           <main className="min-w-0 pt-5 px-4" style={{ paddingBottom: `calc(${below + 40}px + env(safe-area-inset-bottom))` }}>
+            {demo && <DemoBar inline />}
             <BackBar />
             {children}
           </main>
@@ -548,9 +548,8 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
             ref={setSlot}
             data-phone-actions
             className={acts ? 'fixed inset-x-0 z-[29] flex gap-2 px-4 py-2 bg-[var(--adm-bg,#f6f0e2)] shadow-[0_-6px_16px_rgba(51,64,47,.08)] print:hidden' : 'hidden'}
-            style={{ bottom: `calc(${TAB_BAR_H + (demo ? DEMO_BAR_H : 0)}px + env(safe-area-inset-bottom))` }}
+            style={{ bottom: `calc(${TAB_BAR_H}px + env(safe-area-inset-bottom))` }}
           />
-          {demo && <DemoBar above={TAB_BAR_H} />}
           <BottomTabBar label="Admin" tabs={tabs} colours={{ bg: 'var(--adm-card,#fbf8f0)', line: 'var(--adm-line,#e2d7bc)', on: 'var(--adm-ink,#33402f)', off: 'var(--adm-muted,#5b6a52)', badge: '#a4553c' }} />
           {more && <MoreSheet onClose={() => setMore(false)} onSignOut={signOut} onFeedback={demo ? undefined : () => setFeedback(true)} />}
           {feedback && <FeedbackDialog wid={wid} onClose={() => setFeedback(false)} />}

@@ -217,6 +217,9 @@ function SectionBody({ section, tab }: { section: string; tab: string }) {
   if (wid === DEMO_WID && section === ACCOUNT) {
     // Except Help (how-to steps, nothing of the account): the header's ? opens it (it used to land back on the overview).
     if (tab === 'help') return <Help />;
+    // And Settings (send-15: More → Settings & Account, the sidebar's Settings and /admin/demo/…/settings used to
+    // land back on Home): what Settings holds, read-only; nothing of a real account.
+    if (tab === 'settings') return <DemoFeature tab="settings" />;
     if (!o?.events[0]) return <Loading />;
     return <Navigate to={path(EVENT_TABS.some((t) => t.key === tab) ? tab : 'overview', o.events[0].key) + search} replace />;
   }

@@ -20,7 +20,7 @@ import { ClosedStill, PHONE_SHADOW, PhoneFrame } from './PhoneFrame';
 import { THEME_NAMES } from '../guest/themeKit';
 import { PhoneFan, ShowcaseStyles } from './Showcase';
 import { PaperVsPhone } from './PaperVsPhone';
-import { MobileMenu } from './MobileMenu';
+import { PHONE_BAR_PAD, PhoneStartBar } from './PhoneStartBar';
 import { TOKENS } from './tokens';
 import { BRAND } from './brand';
 
@@ -238,7 +238,7 @@ export function SalesPage() {
   }, []);
   return (
     // On a phone the page ends clear of the sticky Start bar (its height and the safe area).
-    <div className="min-h-screen pb-[calc(64px+env(safe-area-inset-bottom))] min-[760px]:pb-0" style={{ background: CREAM, color: INK, fontFamily: sans }}>
+    <div className={`min-h-screen ${PHONE_BAR_PAD}`} style={{ background: CREAM, color: INK, fontFamily: sans }}>
       <ShowcaseStyles />
       <RecommendedBy />
       {site?.banner && (
@@ -264,20 +264,10 @@ export function SalesPage() {
           <Link to="/admin" className="no-underline hidden min-[760px]:inline-flex items-center min-h-[44px]" style={{ color: INK }}>
             Sign in
           </Link>
-          <a href="#start" className="inline-flex items-center min-h-[44px] px-5 rounded-full no-underline text-[14px] font-semibold whitespace-nowrap" style={{ background: INK, color: '#fbf1e8' }}>
+          {/* A phone (send-15): the header is the logo; Menu and Start your wedding are in the bar along the bottom. */}
+          <a href="#start" className="hidden min-[760px]:inline-flex items-center min-h-[44px] px-5 rounded-full no-underline text-[14px] font-semibold whitespace-nowrap" style={{ background: INK, color: '#fbf1e8' }}>
             Get started
           </a>
-          {/* On a phone, every link above is in the menu. */}
-          <MobileMenu
-            ink={INK}
-            paper={PAPER}
-            title={<Wordmark size={18} />}
-            links={[
-              { label: 'Pricing', to: '#pricing' },
-              { label: 'Sign in', to: '/admin' },
-              { label: 'Get started', to: '#start', primary: true },
-            ]}
-          />
         </nav>
       </header>
 
@@ -596,49 +586,24 @@ export function SalesPage() {
               </a>
             ))}
       </footer>
-      <StickyStart price={fromPrice} />
+      <PhoneStartBar
+        cta={{ label: 'Start your wedding', href: '#start' }}
+        formId="start"
+        price={fromPrice}
+        ink={INK}
+        paper={PAPER}
+        title={<Wordmark size={18} />}
+        menu={[
+          { label: 'Pricing', to: '#pricing' },
+          { label: 'Book a free trial', to: '/try' },
+          { label: 'Sign in', to: '/admin' },
+          { label: 'Get started', to: '#start', primary: true },
+        ]}
+      />
     </div>
   );
 }
 
-/**
- * A phone (send-11, Job 28): once the hero's Start your wedding has scrolled away, the same button stays along
- * the bottom with the price, in reach of a thumb. It steps aside while the sign-up form itself is on screen.
- */
-function StickyStart({ price }: { price: string }) {
-  const [show, setShow] = useState(false);
-  useEffect(() => {
-    const hero = document.getElementById('hero-start');
-    const start = document.getElementById('start');
-    if (!hero || !start || typeof IntersectionObserver === 'undefined') return;
-    let heroGone = false;
-    let formIn = false;
-    const io = new IntersectionObserver((seen) => {
-      for (const e of seen) {
-        if (e.target === hero) heroGone = !e.isIntersecting && e.boundingClientRect.top < 0;
-        else formIn = e.isIntersecting;
-      }
-      setShow(heroGone && !formIn);
-    });
-    io.observe(hero);
-    io.observe(start);
-    return () => io.disconnect();
-  }, []);
-  if (!show) return null;
-  return (
-    <div role="region" aria-label="Start your wedding" className="min-[760px]:hidden fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 px-4 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] border-t border-[#ecdcd3] shadow-[0_-8px_24px_rgba(46,36,48,.12)]" style={{ background: 'rgba(255,250,245,.97)' }}>
-      <span className="text-[14px] leading-tight" style={{ color: SOFT }}>
-        <strong className="block text-[16px]" style={{ color: INK }}>
-          {price}
-        </strong>
-        paid once
-      </span>
-      <a href="#start" className="ml-auto inline-flex items-center justify-center min-h-[48px] px-5 rounded-full no-underline text-[15px] font-semibold" style={{ background: INK, color: '#fbf1e8' }}>
-        Start your wedding
-      </a>
-    </div>
-  );
-}
 
 /** Sign up: the two names, an email and passcode, the date if they have it (the one plan, paid later). */
 function SignUp() {

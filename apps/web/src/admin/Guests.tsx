@@ -409,7 +409,7 @@ export function Guests() {
                 key={f.key}
                 onClick={() => set({ filter: f.key === 'all' ? '' : f.key })}
                 aria-pressed={on}
-                className="relative flex-none whitespace-nowrap py-[7px] px-[13px] min-h-[40px] sm:min-h-0 rounded-full before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[3px] border text-[13px] cursor-pointer"
+                className="relative flex-none whitespace-nowrap py-[7px] px-[13px] min-h-[44px] min-[760px]:min-h-0 rounded-full before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[3px] border text-[13px] cursor-pointer"
                 style={{ borderColor: on ? 'var(--adm-ink,#33402f)' : '#d3c6a4', background: on ? 'var(--adm-ink,#33402f)' : '#fbf8f2', color: on ? '#f3ecd6' : 'var(--adm-ink,#33402f)' }}
               >
                 {f.label} {chipGuests(guests, f)}

@@ -60,9 +60,12 @@ test('front page header: every link reachable, through a menu on a phone', async
   if (!phone(info.project.name)) {
     for (const name of ['Pricing', 'Sign in', 'Get started']) await expect(header.getByRole('link', { name, exact: true })).toBeVisible();
     await expect(header.getByRole('link', { name: 'Vendor directory' })).toHaveCount(0);
-    await expect(header.getByRole('button', { name: 'Menu' })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden();
   } else {
-    const menu = header.getByRole('button', { name: 'Menu' });
+    // send-15: the header is the logo; Menu is in the bar along the bottom (with Start your wedding).
+    await expect(header.getByRole('button', { name: 'Menu' })).toHaveCount(0);
+    await expect(header.getByRole('link', { name: 'Get started', exact: true })).toBeHidden();
+    const menu = page.getByRole('region', { name: 'Start your wedding' }).getByRole('button', { name: 'Menu' });
     await expect(menu).toBeVisible();
     expect((await menu.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
     await menu.click();
@@ -771,25 +774,24 @@ test('send-11, Jobs 26 and 27: a couple with two events: one menu (the tab bar o
   expect(problems).toEqual([]);
 });
 
-test('send-11, Job 28: the front page on a phone: the menu rises from the bottom; Start your wedding stays along the bottom once the hero has gone', async ({ page }, info) => {
+test('send-11 / send-15: the front page on a phone: one bar along the bottom (Menu and Start your wedding), the menu rises from the bottom, the bar steps aside at the sign-up form', async ({ page }, info) => {
   test.skip(!phone(info.project.name), 'phones only');
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
   const vh = page.viewportSize()!.height;
-  const sticky = page.getByRole('region', { name: 'Start your wedding' });
-  await expect(sticky).toHaveCount(0); // the hero's own button is on screen
-  await page.locator('#pricing').evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await expect(sticky).toBeVisible();
-  const b = (await sticky.boundingBox())!;
+  const bar = page.getByRole('region', { name: 'Start your wedding' });
+  await expect(bar).toBeVisible();
+  const b = (await bar.boundingBox())!;
   expect(Math.round(b.y + b.height)).toBe(vh);
-  const go = sticky.getByRole('link', { name: 'Start your wedding' });
-  expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  for (const el of [bar.getByRole('link', { name: 'Start your wedding' }), bar.getByRole('button', { name: 'Menu' })]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // Nothing else along the top: the header has no menu and no Get started.
+  await expect(page.locator('header').first().getByRole('link', { name: 'Get started', exact: true })).toBeHidden();
   // The sign-up form itself on screen: the bar steps aside.
   await page.locator('#start').evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await expect(sticky).toHaveCount(0);
+  await expect(bar).toHaveCount(0);
   // The menu: a sheet up from the bottom.
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.locator('header').first().getByRole('button', { name: 'Menu' }).click();
+  await bar.getByRole('button', { name: 'Menu' }).click();
   const menu = page.getByRole('dialog', { name: 'Menu' });
   await expect(menu).toBeVisible();
   const m = (await menu.boundingBox())!;
@@ -831,7 +833,7 @@ test('send-12: the phone menus all change at 760px; between 760 and 1024 the com
     await page.goto('/');
     const header = page.locator('header').first();
     await expect(header.getByRole('link', { name: 'Get started', exact: true })).toBeVisible({ timeout: 20_000 });
-    const menu = header.getByRole('button', { name: 'Menu' });
+    const menu = page.getByRole('region', { name: 'Start your wedding' }).getByRole('button', { name: 'Menu' });
     const pricing = header.getByRole('link', { name: 'Pricing', exact: true });
     await expect(wide ? pricing : menu, `front menu at ${width}`).toBeVisible();
     await expect(wide ? menu : pricing, `front second menu at ${width}`).toBeHidden();
@@ -843,4 +845,88 @@ test('send-12: the phone menus all change at 760px; between 760 and 1024 the com
     expect(await sideways(page), `front sideways at ${width}`).toBeLessThanOrEqual(1);
   }
   expect(problems).toEqual([]);
+});
+
+test('send-15 (1): Settings opens in the sample (More on a phone, the sidebar on a computer, the address): it never lands back on Home', async ({ page }, info) => {
+  const problems = await watch(page);
+  await page.goto('/admin/demo/wedding/settings');
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible({ timeout: 20_000 });
+  expect(new URL(page.url()).pathname).toBe('/admin/demo/account/settings');
+  await page.goto('/admin/demo/wedding/overview');
+  if (phone(info.project.name)) {
+    await page.getByRole('navigation', { name: 'Admin' }).getByRole('button', { name: /^More/ }).click();
+    await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Settings & Account' }).click();
+  } else {
+    await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: /^Settings/ }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible({ timeout: 20_000 });
+  expect(new URL(page.url()).pathname).toBe('/admin/demo/account/settings');
+  expect(problems).toEqual([]);
+});
+
+test('send-15 (2): on a phone the sample bar sits at the top of the page, in its flow, never over Next 3 things', async ({ page }, info) => {
+  test.skip(!phone(info.project.name), 'phones only');
+  await page.goto('/admin/demo/wedding/overview');
+  const demo = page.getByRole('region', { name: 'Sample wedding' });
+  await expect(demo).toBeVisible({ timeout: 20_000 });
+  expect(await demo.evaluate((el) => getComputedStyle(el).position)).not.toBe('fixed');
+  const first = page.getByRole('region', { name: 'Next 3 things' }).getByRole('button').first();
+  await first.scrollIntoViewIfNeeded();
+  const covered = await first.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !(hit && (hit === el || el.contains(hit)));
+  });
+  expect(covered, 'the first of Next 3 things is under something').toBe(false);
+  for (const b of await demo.getByRole('link').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test('send-15 (3): /try on a phone: one bar along the bottom (Menu and Book your free trial) that steps aside at the form', async ({ page }, info) => {
+  test.skip(!phone(info.project.name), 'phones only');
+  const problems = await watch(page);
+  await page.goto('/try');
+  await expect(page.getByRole('form', { name: 'Book your free trial' })).toBeVisible({ timeout: 20_000 });
+  const vh = page.viewportSize()!.height;
+  const bar = page.getByRole('region', { name: 'Book your free trial' });
+  await expect(bar).toBeVisible();
+  expect(Math.round((await bar.boundingBox())!.y + (await bar.boundingBox())!.height)).toBe(vh);
+  for (const el of [bar.getByRole('link', { name: 'Book your free trial' }), bar.getByRole('button', { name: 'Menu' })]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await bar.getByRole('button', { name: 'Menu' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Menu' });
+  await expect(sheet.getByRole('link', { name: 'Start your wedding' })).toBeVisible();
+  expect(Math.round((await sheet.boundingBox())!.y + (await sheet.boundingBox())!.height)).toBe(vh);
+  await page.keyboard.press('Escape');
+  await page.getByRole('form', { name: 'Book your free trial' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await expect(bar).toHaveCount(0);
+  expect(await sideways(page)).toBeLessThanOrEqual(1);
+  expect(problems).toEqual([]);
+});
+
+test('send-15 (4): on a phone nothing stays under the bars (Invitation Extras, the vendor Coming up, the guest filters); the guest tabs and filters are 44px', async ({ page }, info) => {
+  test.skip(!phone(info.project.name), 'phones only');
+  /** Scrolled into view as a phone does (scroll padding keeps it above the bars): fully above the topmost bottom bar. */
+  const clear = async (loc: ReturnType<typeof page.locator>, what: string) => {
+    await expect(loc).toBeVisible({ timeout: 20_000 });
+    await loc.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await page.waitForTimeout(250);
+    const r = (await loc.boundingBox())!;
+    const top = await page.evaluate(() => Math.min(...[...document.querySelectorAll('[data-tab-bar], [data-phone-actions]')].map((e) => e.getBoundingClientRect()).filter((b) => b.height > 0).map((b) => b.top)));
+    expect(r.y + r.height, `${what} clear of the bars`).toBeLessThanOrEqual(top + 0.5);
+  };
+  await page.goto('/admin/demo/wedding/pages');
+  await clear(page.getByRole('button', { name: /^\d?\s*Extras/ }).first(), 'Invitation Extras');
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(300);
+  const lastPage = await page.evaluate(() => Math.max(...[...document.querySelectorAll('main > *')].map((e) => e.getBoundingClientRect().bottom)));
+  const actionsTop = (await page.locator('[data-phone-actions]').boundingBox())!.y;
+  expect(lastPage, 'the Invitation page ends above the Preview bar').toBeLessThanOrEqual(actionsTop + 0.5);
+  await page.goto('/admin/demo/wedding/guests');
+  const chips = page.getByRole('button', { name: /^Still to reply/ });
+  await clear(chips, 'Guest filter chips');
+  expect((await chips.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  for (const t of await page.getByRole('navigation', { name: 'Guest planning' }).getByRole('link').all()) expect((await t.boundingBox())!.height, (await t.textContent()) ?? '').toBeGreaterThanOrEqual(44);
+  await page.goto('/vendors/me?sample=1');
+  const coming = page.getByRole('region', { name: 'Coming up' }).getByRole('button');
+  await expect(coming.first()).toBeVisible({ timeout: 20_000 });
+  await clear(coming.nth(1), 'the vendor Coming up second row');
 });

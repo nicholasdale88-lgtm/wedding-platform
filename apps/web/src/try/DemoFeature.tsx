@@ -44,7 +44,13 @@ const FEATURES: Record<string, { title: string; plan: 'free' | 'essentials' | 'c
   settings: {
     title: 'Settings',
     plan: 'free',
-    points: ['Add your partner or a helper, each with their own sign-in', 'How messages go: free from your own phone or by email, or texts', 'Keep it private: pages open only with each guest’s own link'],
+    points: [
+      'Profile: your names, sign-in, privacy, backups and the admin’s colours',
+      'Plan & billing: one plan, paid once',
+      'Text credits: buy texts at cost, only if you want them',
+      'Partner access: add your partner or a helper, each with their own sign-in',
+      'What you’re using: switch the optional tools on or off (nothing is deleted)',
+    ],
   },
   rehearsal: {
     title: 'Rehearse your day',

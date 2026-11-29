@@ -83,3 +83,14 @@ instead of two controls (P2).
 | V4 | Your listing (vendors other than venues) | A "Venues you work at" panel under the listing: worked at (up to 20) and would like to work at (up to 40), each a 44px chip with ×; find a venue by name or suburb; "Can't find it? Add …" with name and suburb. Hidden when venue portfolios are switched off. Photos from a venue are not built yet. | Job 10. | Awaiting sign-off |
 | V5 | Company portal → Vendors | Two folded sections under the vendor list: Venues (counts, search, All / Unclaimed / Claimed / Hidden, Hide and Show; nothing deleted) and the Remove-me list (add an email with an optional note; it is never emailed again and its listings and venues are hidden). | send-12 items 3 and 4. | Awaiting sign-off |
 | V6 | Sample (/demo, /demo/thanks, the night-before guide, the sample board) | The sample guests are Harriet & Theo (the card greets "Dear Harriet & Theo"); the sample board's guest is Grace. No Emma & Tom anywhere. The Sophie & Nicholas invitation is unchanged. | Forge send-12 small fix. | Awaiting sign-off |
+
+## 30 Nov 2026: fixes to the phone menu (send-15, Sentinel's retest of 2fca840)
+
+Phones under 760px only; a computer at 1280 is unchanged (the sample's Settings now opens there too, item F1).
+
+| # | Screen | What differs | Why | Status |
+|---|---|---|---|---|
+| F1 | Sample admin (/admin/demo) → Settings | Opens a read-only Settings card (Profile, Plan & billing, Text credits, Partner access, What you're using; nothing of a real account) instead of landing back on Home, from More on a phone, the sidebar on a computer, or any …/settings address. | Sentinel retest 1. | Awaiting sign-off |
+| F2 | Sample admin, phone | The sample's bar ("Sample, nothing is sent", Start yours) sits at the top of the page in its flow, a rounded strip under the header, not fixed along the bottom; the bottom of a phone is the tab bar's (and a page's action bar). A computer keeps it along the bottom. | Sentinel retest 2: it covered the first Next 3 things row. | Awaiting sign-off |
+| F3 | Front page and /try, phone | One bar along the bottom: Menu (44px, opens the sheet from the bottom) and the page's one button (Start your wedding with A$87 paid once; Book your free trial on /try). It shows from the first screen and steps aside while the sign-up form fills the top of the screen. The header is the logo only (no Menu, no Get started); /try keeps ← Back. Replaces P4's bar that waited for the hero to scroll away. | Sentinel retest 3. | Awaiting sign-off |
+| F4 | Couple admin, phone | The sub-page tabs (Guest list, Meals & allergies, Seating; the same tabs on Invitation, Plan and Wedding party) and the guest list's quick filters are 44px tall (were 35px and 40px). Anything scrolled into view stops above the tab bar and action bar (their height plus the safe area). | Sentinel retest 4. | Awaiting sign-off |

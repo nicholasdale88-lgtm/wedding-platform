@@ -16,7 +16,7 @@ export interface MenuLink {
  * Hidden from 760px up (send-12: the same width as the couple's and vendor's tab bars), where the links sit in the header itself. The sheet rises from the bottom of the
  * screen (send-11, Job 28: the links in reach of a thumb), clear of the phone's home bar.
  */
-export function MobileMenu({ links, ink, paper, title }: { links: MenuLink[]; ink: string; paper: string; title: ReactNode }) {
+export function MobileMenu({ links, ink, paper, title, compact = false }: { links: MenuLink[]; ink: string; paper: string; title: ReactNode; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -69,13 +69,14 @@ export function MobileMenu({ links, ink, paper, title }: { links: MenuLink[]; in
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(true)}
-        className="min-[760px]:hidden inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-3 rounded-full border bg-transparent cursor-pointer text-[15px]"
+        aria-label={compact ? 'Menu' : undefined}
+        className={`min-[760px]:hidden flex-none inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] ${compact ? 'px-0' : 'px-3'} rounded-full border bg-transparent cursor-pointer text-[15px]`}
         style={{ color: ink, borderColor: `${ink}40` }}
       >
         <svg aria-hidden width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
           <path d="M1 1h16M1 7h16M1 13h16" />
         </svg>
-        Menu
+        {!compact && 'Menu'}
       </button>
       {open &&
         createPortal(

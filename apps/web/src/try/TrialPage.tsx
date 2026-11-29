@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Wordmark } from '../sales/Art';
+import { PHONE_BAR_PAD, PhoneStartBar } from '../sales/PhoneStartBar';
 import { api } from '../lib/api';
 import { dmyToIso } from './dmy';
 
@@ -61,7 +62,7 @@ export function TrialPage() {
     }
   };
   return (
-    <div className="min-h-screen" style={{ background: 'radial-gradient(120% 90% at 85% 0%, #5e2c3c 0%, #3d2634 55%, #2a1c26 100%)', color: '#f3ecd6' }}>
+    <div className={`min-h-screen ${PHONE_BAR_PAD}`} style={{ background: 'radial-gradient(120% 90% at 85% 0%, #5e2c3c 0%, #3d2634 55%, #2a1c26 100%)', color: '#f3ecd6' }}>
       <div style={{ background: '#fffcf8' }}>
         <header className="max-w-[1100px] mx-auto px-4 py-5 flex justify-between items-center">
           <Link to="/" aria-label="The Yes List" className="no-underline inline-flex items-center min-h-[44px]">
@@ -90,7 +91,7 @@ export function TrialPage() {
               <li>✓ Australian owned and operated</li>
             </ul>
           </div>
-          <form onSubmit={submit} aria-label="Book your free trial" className="flex flex-col gap-4 p-6 md:p-8 rounded-[24px] bg-[#fffcf8] shadow-[0_24px_60px_rgba(0,0,0,.3)]" style={{ color: INK }}>
+          <form id="trial" onSubmit={submit} aria-label="Book your free trial" className="scroll-mt-4 flex flex-col gap-4 p-6 md:p-8 rounded-[24px] bg-[#fffcf8] shadow-[0_24px_60px_rgba(0,0,0,.3)]" style={{ color: INK }}>
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1 text-[14px] font-semibold">
                 Your first name
@@ -139,6 +140,20 @@ export function TrialPage() {
           </form>
         </div>
       </main>
+      {/* A phone (send-15): Menu and Book your free trial along the bottom; it steps aside at the form. */}
+      <PhoneStartBar
+        cta={{ label: 'Book your free trial', href: '#trial' }}
+        formId="trial"
+        ink={INK}
+        paper="#fffcf8"
+        title={<Wordmark size={18} />}
+        menu={[
+          { label: 'The Yes List', to: '/' },
+          { label: 'Pricing', to: '/#pricing' },
+          { label: 'Sign in', to: '/admin' },
+          { label: 'Start your wedding', to: '/#start', primary: true },
+        ]}
+      />
     </div>
   );
 }
