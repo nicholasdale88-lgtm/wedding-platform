@@ -570,18 +570,18 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
                 <a
                   href={draft(e)}
                   onClick={() => st === 'new' && void set(e, { stage: 'replied' })}
-                  className="inline-flex items-center min-h-[40px] font-semibold"
+                  className="inline-flex items-center min-h-[44px] font-semibold"
                   style={{ color: INK }}
                 >
                   Reply by email
                 </a>
                 {e.phone && (
-                  <a href={`tel:${e.phone.replace(/[^\d+]/g, '')}`} className="inline-flex items-center min-h-[40px]" style={{ color: INK }}>
+                  <a href={`tel:${e.phone.replace(/[^\d+]/g, '')}`} className="inline-flex items-center min-h-[44px]" style={{ color: INK }}>
                     Call {e.phone}
                   </a>
                 )}
                 {proposing !== e.id && (
-                  <button type="button" onClick={() => setProposing(e.id)} className="inline-flex items-center min-h-[40px] p-0 border-0 bg-transparent underline cursor-pointer text-[14px] font-semibold" style={{ color: INK }}>
+                  <button type="button" onClick={() => setProposing(e.id)} className="inline-flex items-center min-h-[44px] p-0 border-0 bg-transparent underline cursor-pointer text-[14px] font-semibold" style={{ color: INK }}>
                     Send a fee proposal
                   </button>
                 )}

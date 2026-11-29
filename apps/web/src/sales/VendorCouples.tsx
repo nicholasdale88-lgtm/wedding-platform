@@ -105,7 +105,7 @@ export function VendorCouples({ onUnread, packages = [] }: { onUnread?: (n: numb
             <div className="flex gap-2 flex-wrap items-center">
               <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a couple" aria-label="Find a couple" className="flex-[1_1_180px] py-2 px-3 rounded-full border border-[#d3c6a4] bg-white text-[15px]" />
               {chips.map(([k, label, n]) => (
-                <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={`py-[6px] px-3 rounded-full border text-[13px] cursor-pointer ${filter === k ? 'bg-[#33402f] text-[#f3ecd6] border-[#33402f]' : 'bg-white border-[#c6b794]'}`}>
+                <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={`relative py-[6px] px-3 rounded-full before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[6px] border text-[13px] cursor-pointer ${filter === k ? 'bg-[#33402f] text-[#f3ecd6] border-[#33402f]' : 'bg-white border-[#c6b794]'}`}>
                   {label} {n}
                 </button>
               ))}

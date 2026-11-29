@@ -58,7 +58,7 @@ export function VendorKit({ name, slug, code, percentOff, uses }: { name: string
     if (navigator.share) void navigator.share({ title: BRAND, text: message, url: links.home }).catch(() => undefined);
     else copy('message', message);
   };
-  const pill = 'py-2 px-4 rounded-full border border-[#c6b794] bg-white text-[14px] cursor-pointer no-underline';
+  const pill = "relative py-2 px-4 rounded-full before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[3px] border border-[#c6b794] bg-white text-[14px] cursor-pointer no-underline";
   return (
     <section aria-label="Recommend us to your couples" className="flex flex-col gap-3 p-5 rounded-[16px] border border-[#e2d7bc] bg-[#fbf8f0] self-start">
       <h2 className="m-0 text-[26px] leading-tight font-normal" style={{ fontFamily: serif, color: INK }}>

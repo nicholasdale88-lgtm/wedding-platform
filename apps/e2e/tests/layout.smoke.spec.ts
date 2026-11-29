@@ -693,4 +693,9 @@ test('the sample app on a phone: card headings, their links, the guest filters, 
   await page.goto('/admin/demo/account/help');
   await check(page.getByRole('button', { name: /^Watch:/ }).first());
   await check(page.getByRole('radio', { name: 'An idea' }));
+  // The vendor sample: the couples' filter chips and Recommend us's buttons.
+  await page.goto('/vendors/me?sample=1&tab=couples');
+  await check(page.getByRole('button', { name: /^Booked you/ }));
+  await page.goto('/vendors/me?sample=1&tab=recommend');
+  await check(page.getByRole('button', { name: 'Copy your link' }));
 });
