@@ -60,7 +60,7 @@ describe('shuttles', () => {
     expect(left!.n).toBe(0);
     expect((await guest('/shuttles', { method: 'POST', body: JSON.stringify({ token: b, shuttleId: 's1', seats: 1 }) })).status).toBe(404); // not their event any more
   });
-  it('a removed guest gives their seats back; insights count only the wedding's own runs and guests still on the list', async () => {
+  it('a removed guest gives their seats back; insights count only the wedding’s own runs and guests still on the list', async () => {
     const run = { id: 's1', time: '1:00pm', from: 'Gosford station', to: 'The ceremony', seats: 3 };
     await admin('/planner/doc/shuttles/wedding', { method: 'PUT', headers: { 'If-Match': '0' }, body: JSON.stringify({ list: [run] }) });
     await admin('/planner/doc/shuttles/30th', { method: 'PUT', headers: { 'If-Match': '0' }, body: JSON.stringify({ list: [{ ...run, id: 'b1', seats: 10 }] }) });
