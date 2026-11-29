@@ -19,3 +19,10 @@ b4524fd and `screens/mobmenu-after`) on a local build. The couple is a throwaway
 
 At 1280 the after shots match the before shots pixel for pixel, except two things that change on every run:
 the Invitation page's QR code (each run signs up a new wedding) and the front page's live sample.
+
+## send-12: the vendor's and front page's menus switch at 760px (was 1024px and 640px)
+
+Re-shot on branch `screens/mobmenu2-after` (`WIDTHS=375,390,760,1024 PARTS=vendor,sales`): `after-vendor-overview-*`
+and `after-sales-home-*`, `after-sales-scrolled-*` at 375, 390, 760 and 1024. Under 760: the tab bar (vendor) and the
+Menu sheet and Start bar (front page). At 760 and 1024: the vendor's sidebar and the front page's header links, so
+no width is left without a menu (also checked by the smoke test at 759, 760, 1023 and 1024).
