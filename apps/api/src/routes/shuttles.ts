@@ -23,8 +23,15 @@ async function runsOf(db: D1Database, weddingId: string, eventKeys: string[]) {
     .all<{ scope: string; data: string }>();
   return new Map(results.map((r) => [r.scope, Shuttles.safeParse(safeJson(r.data, {})).data?.list ?? []]));
 }
+// Seats taken on each run: removed guests' bookings don't count (the couple's list leaves them out too).
 const taken = async (db: D1Database, weddingId: string) => {
-  const { results } = await db.prepare(`SELECT shuttle_id, SUM(seats) AS n FROM shuttle_booking WHERE wedding_id = ? GROUP BY shuttle_id`).bind(weddingId).all<{ shuttle_id: string; n: number }>();
+  const { results } = await db
+    .prepare(
+      `SELECT b.shuttle_id, SUM(b.seats) AS n FROM shuttle_booking b JOIN invitation i ON i.id = b.invitation_id AND i.deleted_at IS NULL
+        WHERE b.wedding_id = ? GROUP BY b.shuttle_id`,
+    )
+    .bind(weddingId)
+    .all<{ shuttle_id: string; n: number }>();
   return new Map(results.map((r) => [r.shuttle_id, r.n]));
 };
 
@@ -90,7 +97,8 @@ export function shuttleGuestRoutes() {
       .prepare(
         `INSERT INTO shuttle_booking (wedding_id, shuttle_id, invitation_id, seats, created_at)
          SELECT ?1, ?2, ?3, ?4, ?5
-          WHERE (SELECT COALESCE(SUM(seats), 0) FROM shuttle_booking WHERE wedding_id = ?1 AND shuttle_id = ?2 AND invitation_id != ?3) + ?4 <= ?6
+          WHERE (SELECT COALESCE(SUM(b.seats), 0) FROM shuttle_booking b JOIN invitation i ON i.id = b.invitation_id AND i.deleted_at IS NULL
+                  WHERE b.wedding_id = ?1 AND b.shuttle_id = ?2 AND b.invitation_id != ?3) + ?4 <= ?6
          ON CONFLICT (shuttle_id, invitation_id) DO UPDATE SET seats = excluded.seats`,
       )
       .bind(g.w.id, run.id, g.inv.id, seats, new Date().toISOString(), run.seats)

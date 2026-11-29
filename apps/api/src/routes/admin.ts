@@ -753,6 +753,8 @@ export function adminRoutes(deps: (env: Env) => EngineDeps) {
     await afterCommit(() => c.env.DB.prepare(`UPDATE sms_out SET status = 'cancelled', error = 'Guest removed' WHERE invitation_id = ? AND status = 'queued' AND batch_key IS NULL`).bind(invId).run());
     // Their seats are free again.
     await afterCommit(() => c.env.DB.prepare(`DELETE FROM seat WHERE person_id IN (SELECT id FROM person WHERE invitation_id = ?)`).bind(invId).run());
+    // And their shuttle seats (put back, they book again: the run may have filled meanwhile).
+    await afterCommit(() => c.env.DB.prepare(`DELETE FROM shuttle_booking WHERE invitation_id = ? AND wedding_id = ?`).bind(invId, wid(c)).run());
     await afterCommit(() => audit(c, 'guest.remove', invId).run());
     return c.json({ ok: true });
   });

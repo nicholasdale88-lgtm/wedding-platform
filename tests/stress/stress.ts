@@ -1242,6 +1242,88 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     check(songs.every((s) => s.by.trim() !== '' && !/^\s*&|&\s*$|&\s*&/.test(s.by)), 'each song says who asked (no blank names)', () => songs.map((s) => s.by).join(' | '));
   }
 
+  // 12h. Shuttle seats (Planner → Transport), from guests' own links. The couple sets up one to three runs to the
+  //      wedding; guests coming book seats all at once (a small bus fills). Never more booked than a run holds;
+  //      what guests see left agrees with who the couple sees on board, and with Insights. A guest who says no
+  //      gives their seats back; a removed guest does too (and put back, holds none until they book again).
+  //      A made-up link books nothing; a run to an event a guest isn't invited to can't be booked.
+  if (rng.chance(0.5)) {
+    const wk = w.events[0]!.key; // the wedding (Insights reads its runs)
+    type GView = { party: number; events: { key: string; runs: { id: string; left: number; mine: number }[] }[] };
+    const runs = Array.from({ length: rng.int(1, 3) }, (_, k) => ({ id: `run${k}`, time: rng.pick(['1:15pm', '2:00pm', '11:30pm']), from: rng.pick(['Central station', 'The Grand Hotel', 'Ünïcode Lodge']), to: k % 2 ? 'Home' : 'The ceremony', seats: rng.int(2, 14), note: '' }));
+    const sd = (await must(admin('/planner/doc/shuttles/:ev', 'GET', `/planner/doc/shuttles/${encodeURIComponent(wk)}`), 200, 'shuttles doc')).json<{ version: number }>();
+    await must(admin('/planner/doc/shuttles/:ev', 'PUT', `/planner/doc/shuttles/${encodeURIComponent(wk)}`, { list: runs }, { 'If-Match': String(sd.version) }), 200, 'shuttles save');
+    const pub = (method: string, path: string, body?: unknown) => call(`${method} /p/:slug/shuttles`, method, `/p/${w.slug}/shuttles${path}`, { ip: b.ip(), ...(body !== undefined ? { body } : {}) });
+    const stillComing = (h: House) => !!h.token && w.houses.includes(h) && isInvited(w, h, wk) && answerOf(w, h, wk) !== false;
+    const coming = w.houses.filter(stillComing);
+    const riders = coming.slice(0, rng.int(2, 12));
+    const want = new Map<string, number>();
+    const sumWant = () => [...want.values()].reduce((a, n) => a + n, 0);
+    await waves(riders, 6, async (h) => {
+      const run = rng.pick(runs);
+      const seats = rng.int(1, Math.min(4, heldOf(h)));
+      const r = await pub('POST', '', { token: h.token, shuttleId: run.id, seats });
+      check(r.status === 200 || r.status === 409, 'a guest books shuttle seats (or is told it is full)', () => `${r.status} ${r.text.slice(0, 120)}`);
+      if (r.status === 200) want.set(h.id, seats); // never more than the invitation holds (seats <= heldOf)
+    });
+    const onBoard = async () => (await must(admin('/shuttles', 'GET', '/shuttles'), 200, 'shuttle bookings')).json<{ bookings: Record<string, { names: string; seats: number }[]> }>().bookings;
+    const agree = async (what: string) => {
+      const who = await onBoard();
+      const booked = (id: string) => (who[id] ?? []).reduce((a, x) => a + x.seats, 0);
+      check(runs.every((r) => booked(r.id) <= r.seats), `${what}: no shuttle has more booked than it holds`, () => runs.map((r) => `${booked(r.id)}/${r.seats}`).join(' '));
+      check(Object.values(who).flat().every((x) => x.names.trim() !== '' && !/^\s*&|&\s*$/.test(x.names)), `${what}: everyone on a shuttle has a name`, () => JSON.stringify(who).slice(0, 200));
+      const viewer = coming.find(stillComing);
+      if (viewer) {
+        const v = (await must(pub('GET', `?g=${viewer.token}`), 200, 'shuttles (guest)')).json<GView>();
+        const seen = v.events.find((e) => e.key === wk)?.runs ?? [];
+        check(runs.every((r) => seen.find((x) => x.id === r.id)?.left === Math.max(0, r.seats - booked(r.id))), `${what}: seats left for guests agree with who is on board`, () => runs.map((r) => `${seen.find((x) => x.id === r.id)?.left} vs ${r.seats}-${booked(r.id)}`).join(' '));
+      }
+      const ins = (await must(admin('/insights', 'GET', '/insights'), 200, 'insights')).json<{ shuttles: { runs: number; capacity: number; booked: number } }>();
+      const total = runs.reduce((a, r) => a + booked(r.id), 0);
+      check(ins.shuttles.runs === runs.length && ins.shuttles.capacity === runs.reduce((a, r) => a + r.seats, 0) && ins.shuttles.booked === total, `${what}: Insights shuttle figures agree`, () => `${JSON.stringify(ins.shuttles)} want ${runs.length} runs, ${total} booked`);
+      return total;
+    };
+    const first = await agree('shuttles booked');
+    check(first === sumWant(), 'every shuttle booking that was accepted is on board', () => `${first} vs ${[...want.values()].join('+')}`);
+    const bookers = riders.filter((h) => want.has(h.id));
+    // One says no: their seats come back.
+    const decliner = bookers[0];
+    if (decliner) {
+      await reply(decliner, { decline: true });
+      if (answerOf(w, decliner, wk) === false) {
+        want.delete(decliner.id);
+        const n = await agree('after a no');
+        check(n === sumWant(), 'a guest who says no gives their shuttle seats back', () => `${n} vs ${sumWant()}`);
+      }
+    }
+    // One is removed and put back: their seats are freed and stay free.
+    const gone = bookers[1];
+    if (gone && (await admin('/guests/:id', 'DELETE', `/guests/${gone.id}`)).status === 200) {
+      for (const e of w.events) for (const pid of gone.personIds) delete w.seats[e.key]?.[pid];
+      want.delete(gone.id);
+      const n = await agree('after a removal');
+      check(n === sumWant(), 'a removed guest gives their shuttle seats back', () => `${n} vs ${sumWant()}`);
+      const back = await admin('/guests/:id/restore', 'POST', `/guests/${gone.id}/restore`, {});
+      if (back.status === 200) {
+        gone.version = back.json<{ guest: { version: number } }>().guest.version;
+        const v = (await must(pub('GET', `?g=${gone.token}`), 200, 'shuttles (put back)')).json<GView>();
+        check(v.events.flatMap((e) => e.runs).every((r) => r.mine === 0), 'a guest put back holds no shuttle seats until they book again');
+      } else {
+        w.houses.splice(w.houses.indexOf(gone), 1);
+        for (const e of w.events) for (const pid of gone.personIds) delete w.published[e.key]?.seats[pid];
+      }
+    }
+    check((await pub('POST', '', { token: 'x'.repeat(24), shuttleId: runs[0]!.id, seats: 1 })).status === 404, 'a made-up link books no shuttle seats');
+    const other = w.events.find((e) => e.key !== wk);
+    const rider = other && w.houses.find((h) => stillComing(h) && !isInvited(w, h, other.key));
+    if (other && rider) {
+      const od = (await must(admin('/planner/doc/shuttles/:ev', 'GET', `/planner/doc/shuttles/${encodeURIComponent(other.key)}`), 200, 'other shuttles doc')).json<{ version: number }>();
+      await must(admin('/planner/doc/shuttles/:ev', 'PUT', `/planner/doc/shuttles/${encodeURIComponent(other.key)}`, { list: [{ id: 'elsewhere', time: '6:00pm', from: 'Town', to: other.name.slice(0, 100), seats: 30, note: '' }] }, { 'If-Match': String(od.version) }), 200, 'other shuttles save');
+      check((await pub('POST', '', { token: rider.token, shuttleId: 'elsewhere', seats: 1 })).status === 404, 'a guest can’t book a shuttle to an event they’re not invited to');
+      await agree('with another event’s shuttle');
+    }
+  }
+
   // 13. Everything agrees everywhere.
   await checkAll(b, w, check, guests);
   w.done = true;

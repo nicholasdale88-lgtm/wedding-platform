@@ -60,4 +60,27 @@ describe('shuttles', () => {
     expect(left!.n).toBe(0);
     expect((await guest('/shuttles', { method: 'POST', body: JSON.stringify({ token: b, shuttleId: 's1', seats: 1 }) })).status).toBe(404); // not their event any more
   });
+  it('a removed guest gives their seats back; insights count only the wedding's own runs and guests still on the list', async () => {
+    const run = { id: 's1', time: '1:00pm', from: 'Gosford station', to: 'The ceremony', seats: 3 };
+    await admin('/planner/doc/shuttles/wedding', { method: 'PUT', headers: { 'If-Match': '0' }, body: JSON.stringify({ list: [run] }) });
+    await admin('/planner/doc/shuttles/30th', { method: 'PUT', headers: { 'If-Match': '0' }, body: JSON.stringify({ list: [{ ...run, id: 'b1', seats: 10 }] }) });
+    const a = await tokenOf('Margaret Bloor');
+    const b = await tokenOf('Ella Thompson');
+    expect((await guest('/shuttles', { method: 'POST', body: JSON.stringify({ token: a, shuttleId: 's1', seats: 2 }) })).status).toBe(200);
+    // A booking on the 30th's bus: not the wedding's, so not in the wedding's figures.
+    const aId = (await t.db.prepare(`SELECT id, wedding_id FROM invitation WHERE token = ?`).bind(a).first<{ id: string; wedding_id: string }>())!;
+    await t.db.prepare(`INSERT INTO shuttle_booking (wedding_id, shuttle_id, invitation_id, seats, created_at) VALUES (?, 'b1', ?, 5, '2026-01-01')`).bind(aId.wedding_id, aId.id).run();
+    const ins1 = (await (await admin('/insights')).json()) as { shuttles: { capacity: number; booked: number } };
+    expect(ins1.shuttles).toMatchObject({ capacity: 3, booked: 2 });
+    // Margaret is removed: her seats are free for Ella, and nobody counts them.
+    expect((await admin(`/guests/${aId.id}`, { method: 'DELETE' })).status).toBe(200);
+    const view = (await (await guest(`/shuttles?g=${b}`)).json()) as { events: { runs: { left: number }[] }[] };
+    expect(view.events[0]!.runs[0]!.left).toBe(3);
+    const ins2 = (await (await admin('/insights')).json()) as { shuttles: { booked: number } };
+    expect(ins2.shuttles.booked).toBe(0);
+    // A removed guest's old booking (from before this fix) never holds seats either.
+    await t.db.prepare(`INSERT INTO shuttle_booking (wedding_id, shuttle_id, invitation_id, seats, created_at) VALUES (?, 's1', ?, 2, '2026-01-01')`).bind(aId.wedding_id, aId.id).run();
+    await t.db.prepare(`UPDATE invitation SET seats_held = 3 WHERE token = ?`).bind(b).run();
+    expect((await guest('/shuttles', { method: 'POST', body: JSON.stringify({ token: b, shuttleId: 's1', seats: 3 }) })).status).toBe(200);
+  });
 });

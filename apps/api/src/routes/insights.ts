@@ -83,7 +83,13 @@ export function insightsRoutes() {
           db.prepare(`SELECT COUNT(*) AS tables, COALESCE(SUM(seats), 0) AS seats FROM seat_table WHERE event_id = ? AND deleted_at IS NULL`).bind(firstEv.id),
           db.prepare(`SELECT COUNT(*) AS n FROM seat WHERE event_id = ?`).bind(firstEv.id),
           db.prepare(`SELECT data FROM planner_doc WHERE wedding_id = ? AND kind = 'shuttles' AND scope = ?`).bind(w, firstEv.key),
-          db.prepare(`SELECT COALESCE(SUM(seats), 0) AS n FROM shuttle_booking WHERE wedding_id = ?`).bind(w),
+          // Booked on the wedding's own runs (the capacity beside it is theirs), by guests still on the list.
+          db.prepare(
+            `SELECT COALESCE(SUM(b.seats), 0) AS n FROM shuttle_booking b JOIN invitation i ON i.id = b.invitation_id AND i.deleted_at IS NULL
+              WHERE b.wedding_id = ?1 AND b.shuttle_id IN (
+                SELECT json_extract(j.value, '$.id') FROM planner_doc pd JOIN json_each(pd.data, '$.list') j
+                 WHERE pd.wedding_id = ?1 AND pd.kind = 'shuttles' AND pd.scope = ?2)`,
+          ).bind(w, firstEv.key),
           db.prepare(`SELECT content FROM wedding WHERE id = ?`).bind(w),
           // Still to reply to the wedding: who's opened their invitation, who hasn't, and whether we can text them.
           db.prepare(
