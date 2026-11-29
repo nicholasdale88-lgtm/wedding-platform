@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AskAnywhere } from './AskAnywhere';
 import { DemoBar } from '../try/DemoBar';
 import { DEMO_WID } from '../try/demoMode';
@@ -8,6 +9,7 @@ import { api, ApiError, type Me, type Overview } from '../lib/api';
 import { resetMeCache } from '../lib/ProfileSwitch';
 import { rememberPlace } from '../lib/places';
 import { coupleName } from '../lib/remember';
+import { BottomTabBar, TAB_BAR_H, useTabBarScrollPadding, type Tab } from '../lib/BottomTabBar';
 import { DEFAULT_LOOK, lookVars } from './AdminLook';
 import { confirmLeave, LeaveGuard } from './leave';
 import { TellUs } from './TellUs';
@@ -461,7 +463,35 @@ function BackBar() {
   );
 }
 
-/** design/RSVP Admin.dc.html shell: 236px sidebar #33402f; under 760px a sticky top bar and a menu sheet. */
+/** The sample's bar along the bottom of a phone (DemoBar: one row of 44px taps and its padding). */
+const DEMO_BAR_H = 60;
+/** The sticky bar of a page's main actions on a phone (a 48px button and 8px above and below). */
+const ACTIONS_H = 64;
+
+/**
+ * A page's main actions on a phone (send-11, Job 28: Add guest, Preview): in a bar of their own just above the
+ * tab bar, in reach of a thumb, instead of at the top of the page. Elsewhere (a computer, or outside the
+ * admin) they stay where the page puts them.
+ */
+const ActionsCtx = createContext<{ slot: HTMLElement | null; add: (n: number) => void } | null>(null);
+export function PhoneActions({ children }: { children: ReactNode }) {
+  const ctx = useContext(ActionsCtx);
+  const add = ctx?.add;
+  useEffect(() => {
+    if (!add) return;
+    add(1);
+    return () => add(-1);
+  }, [add]);
+  if (!ctx) return <>{children}</>;
+  return ctx.slot ? createPortal(children, ctx.slot) : null;
+}
+
+/**
+ * design/RSVP Admin.dc.html shell: 236px sidebar #33402f. Under 760px (send-11, Job 26): a slim header (seal,
+ * names, the event chip when there's more than one event) and a tab bar along the bottom: Home, Guests,
+ * Invitation, Plan, More. More opens a sheet with the event switcher, the switched-on tools, Settings &
+ * Account, Help, Feedback & ideas and Sign out. One menu on each size of screen, never two.
+ */
 export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut: () => void }) {
   const { wid, overview: o, event, path } = useAdmin();
   const mob = useMedia('(max-width: 759px)');
@@ -470,44 +500,63 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
     if (confirmLeave()) onSignOut();
   };
   const [more, setMore] = useState(false);
+  const [feedback, setFeedback] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [actions, setActions] = useState(0);
+  const add = useCallback((n: number) => setActions((c) => c + n), []);
+  const actionsCtx = useMemo(() => ({ slot, add }), [slot, add]);
+  const { items } = useMenu();
+  const go = useNavigate();
+  const demo = wid === DEMO_WID;
+  const acts = actions > 0;
+  // What sits along the bottom of a phone, above the safe area: the tab bar, the sample's bar, the page's actions.
+  const below = TAB_BAR_H + (demo ? DEMO_BAR_H : 0) + (acts ? ACTIONS_H : 0);
+  useTabBarScrollPadding(mob, below - TAB_BAR_H);
   const unread = o?.nav.messages ?? 0;
 
   if (mob) {
-    // Phones: a sticky header (seal, names, the event chip when there's more than one event, Help, Menu) and a
-    // menu sheet of the five items. Nothing at the bottom, nothing twice.
+    const icons: Record<string, ReactNode> = { home: ICON.overview, guests: ICON.guests, invitation: ICON.pages, plan: ICON.planner };
+    const tabs: Tab[] = items
+      .filter((m) => m.key !== 'settings')
+      .map((m) => ({
+        key: m.key,
+        label: m.label,
+        icon: icons[m.key],
+        on: m.on && !more,
+        onClick: () => {
+          if (!confirmLeave()) return;
+          setMore(false);
+          go(m.to);
+        },
+      }));
+    tabs.push({ key: 'more', label: 'More', icon: ICON.more, on: more || items.some((m) => m.key === 'settings' && m.on), badge: unread, onClick: () => setMore((x) => !x), opens: { expanded: more } });
     return (
-      <div style={{ ...looks(o, event), backgroundImage: 'radial-gradient(1200px 420px at 70% -120px, var(--adm-tint,#f3ecd6), transparent 70%)' }} className="adm min-h-screen bg-[var(--adm-bg,#f6f0e2)] text-[14px] text-[var(--adm-ink,#33402f)] transition-colors duration-300">
-        <LeaveGuard />
-        <header style={{ backgroundImage: SIDE }} className="sticky top-0 z-[15] bg-[var(--adm-ink,#33402f)] text-[#f3ecd6] transition-colors duration-300 px-4 pt-[max(10px,env(safe-area-inset-top))] pb-[10px] flex items-center justify-between gap-2 border-b border-[rgba(214,183,128,.45)] shadow-[0_6px_20px_rgba(30,10,20,.18)]">
-          <HeaderSeal o={o} px={44} path={path} />
-          <div className="font-script text-[24px] leading-[1.15] min-w-0 truncate flex-1">{name}</div>
-          {o && o.events.length > 1 && <EventSwitcher tone="dark" compact />}
-          <Link
-            to={path('help', ALL_EVENTS)}
-            aria-label="Help"
-            className="relative flex-none w-11 h-11 rounded-full border border-[rgba(243,236,214,.35)] flex items-center justify-center text-[16px] font-semibold no-underline !text-[#f3ecd6]"
-          >
-            ?
-          </Link>
-          <button
-            type="button"
-            onClick={() => setMore((x) => !x)}
-            aria-expanded={more}
-            aria-label={`Menu${unread ? `, ${unread} unread messages` : ''}`}
-            className="relative flex-none w-11 h-11 flex items-center justify-center rounded-full border border-[rgba(243,236,214,.35)] bg-[rgba(243,236,214,.1)] text-[#f3ecd6] text-[18px] cursor-pointer"
-          >
-            <span aria-hidden>☰</span>
-            {unread > 0 && <span aria-hidden className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#a4553c] text-[#fbf8f2] text-[11px] leading-[18px] text-center">{unread}</span>}
-          </button>
-        </header>
-        <main className={`min-w-0 pt-5 px-4 ${wid === DEMO_WID ? 'pb-[120px]' : 'pb-[calc(40px+env(safe-area-inset-bottom))]'}`}>
-          <BackBar />
-          {children}
-        </main>
-        {more && <MoreSheet onClose={() => setMore(false)} onSignOut={signOut} />}
-        {wid === DEMO_WID ? <DemoBar /> : <FeedbackButton wid={wid} />}
-        <AskAnywhere lift={wid === DEMO_WID} />
-      </div>
+      <ActionsCtx.Provider value={actionsCtx}>
+        <div style={{ ...looks(o, event), backgroundImage: 'radial-gradient(1200px 420px at 70% -120px, var(--adm-tint,#f3ecd6), transparent 70%)' }} className="adm min-h-screen bg-[var(--adm-bg,#f6f0e2)] text-[14px] text-[var(--adm-ink,#33402f)] transition-colors duration-300">
+          <LeaveGuard />
+          <header style={{ backgroundImage: SIDE }} className="sticky top-0 z-[15] bg-[var(--adm-ink,#33402f)] text-[#f3ecd6] transition-colors duration-300 px-4 pt-[max(10px,env(safe-area-inset-top))] pb-[10px] flex items-center justify-between gap-2 border-b border-[rgba(214,183,128,.45)] shadow-[0_6px_20px_rgba(30,10,20,.18)]">
+            <HeaderSeal o={o} px={44} path={path} />
+            <div className="font-script text-[24px] leading-[1.15] min-w-0 truncate flex-1">{name}</div>
+            {o && o.events.length > 1 && <EventSwitcher tone="dark" compact />}
+          </header>
+          <main className="min-w-0 pt-5 px-4" style={{ paddingBottom: `calc(${below + 40}px + env(safe-area-inset-bottom))` }}>
+            <BackBar />
+            {children}
+          </main>
+          {/* The page's main actions (PhoneActions), just above the tab bar (and the sample's bar). */}
+          <div
+            ref={setSlot}
+            data-phone-actions
+            className={acts ? 'fixed inset-x-0 z-[29] flex gap-2 px-4 py-2 bg-[var(--adm-bg,#f6f0e2)] shadow-[0_-6px_16px_rgba(51,64,47,.08)] print:hidden' : 'hidden'}
+            style={{ bottom: `calc(${TAB_BAR_H + (demo ? DEMO_BAR_H : 0)}px + env(safe-area-inset-bottom))` }}
+          />
+          {demo && <DemoBar above={TAB_BAR_H} />}
+          <BottomTabBar label="Admin" tabs={tabs} colours={{ bg: 'var(--adm-card,#fbf8f0)', line: 'var(--adm-line,#e2d7bc)', on: 'var(--adm-ink,#33402f)', off: 'var(--adm-muted,#5b6a52)', badge: '#a4553c' }} />
+          {more && <MoreSheet onClose={() => setMore(false)} onSignOut={signOut} onFeedback={demo ? undefined : () => setFeedback(true)} />}
+          {feedback && <FeedbackDialog wid={wid} onClose={() => setFeedback(false)} />}
+          <AskAnywhere bottom={below + 12} />
+        </div>
+      </ActionsCtx.Provider>
     );
   }
 
@@ -549,7 +598,8 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
 
 /**
  * "Feedback & ideas", on every admin page: opens Tell us (an idea, a problem, a love note) without leaving
- * the page. It goes to the company portal's Feedback tab, marked with the page it came from.
+ * the page. It goes to the company portal's Feedback tab, marked with the page it came from. A computer: a
+ * button at the bottom right; a phone: a row in More (nothing floating over the tab bar).
  */
 function FeedbackButton({ wid }: { wid: string }) {
   const { tab = 'overview' } = useParams();
@@ -565,21 +615,26 @@ function FeedbackButton({ wid }: { wid: string }) {
       >
         Feedback &amp; ideas
       </button>
-      {open && (
-        <div role="dialog" aria-modal="true" aria-label="Feedback and ideas" className="fixed inset-0 z-[40] flex items-end sm:items-center justify-center bg-[rgba(27,34,24,.45)] p-3" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
-          <div className="w-full max-w-[520px] max-h-[90vh] overflow-auto rounded-[18px] bg-[var(--adm-card,#fbf8f0)] relative">
-            <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="absolute top-2 right-3 border-0 bg-transparent text-[22px] leading-none cursor-pointer text-[var(--adm-ink,#33402f)]">
-              ×
-            </button>
-            <TellUs wid={wid} page={tab} autoFocus />
-          </div>
-        </div>
-      )}
+      {open && <FeedbackDialog wid={wid} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-/** Line icons for the More sheet's tiles (24px, drawn with the text colour). */
+function FeedbackDialog({ wid, onClose }: { wid: string; onClose: () => void }) {
+  const { tab = 'overview' } = useParams();
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Feedback and ideas" className="fixed inset-0 z-[40] flex items-end sm:items-center justify-center bg-[rgba(27,34,24,.45)] p-3" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="w-full max-w-[520px] max-h-[90vh] overflow-auto rounded-[18px] bg-[var(--adm-card,#fbf8f0)] relative">
+        <button type="button" onClick={onClose} aria-label="Close" className="absolute top-2 right-3 border-0 bg-transparent text-[22px] leading-none cursor-pointer text-[var(--adm-ink,#33402f)]">
+          ×
+        </button>
+        <TellUs wid={wid} page={tab} autoFocus />
+      </div>
+    </div>
+  );
+}
+
+/** Line icons for the tab bar and the More sheet (24px, drawn with the text colour). */
 const ICON: Record<string, ReactNode> = {
   overview: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />,
   guests: (
@@ -634,21 +689,32 @@ const ICON: Record<string, ReactNode> = {
     </>
   ),
   look: <path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8zM7.5 11h.01M10 7h.01M15 7.5h.01" />,
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none" />
+    </>
+  ),
 };
 
 /**
- * Phones: the menu sheet. The event switcher at the top (tap your event to change it), then the five items as
- * rows (56px), the current one marked, each tool nested under its place; a full-width Sign out at the foot.
+ * Phones: More (send-11, Job 26), a sheet up from the bottom. The event switcher at the top (tap your event to
+ * change it), then the switched-on tools that live inside the four places (Messages, Texts, Photos, Wedding
+ * party), then Settings & Account, Help, Feedback & ideas and a full-width Sign out. Escape, the close button
+ * or a tap above it closes it.
  */
-function MoreSheet({ onClose, onSignOut }: { onClose: () => void; onSignOut: () => void }) {
-  const { overview: o, event } = useAdmin();
-  const { items } = useMenu();
+function MoreSheet({ onClose, onSignOut, onFeedback }: { onClose: () => void; onSignOut: () => void; onFeedback?: () => void }) {
+  const { overview: o, event, path } = useAdmin();
+  const { items, tab } = useMenu();
   const go = useNavigate();
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     document.addEventListener('keydown', key);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    panel.current?.focus();
     return () => {
       document.removeEventListener('keydown', key);
       document.body.style.overflow = prev;
@@ -659,47 +725,77 @@ function MoreSheet({ onClose, onSignOut }: { onClose: () => void; onSignOut: () 
     onClose();
     go(where);
   };
+  const tools = items.flatMap((m) => m.children);
+  const row = (on: boolean) =>
+    `flex items-center gap-3 w-full min-h-[52px] px-4 rounded-[14px] border text-left text-[16px] cursor-pointer no-underline !text-[var(--adm-ink,#33402f)] ${on ? 'border-[var(--adm-ink,#33402f)] bg-[var(--adm-tint,#f3ecd6)] font-semibold' : 'border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)]'}`;
+  const icon = (k: string) => (
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="flex-none">
+      {ICON[k] ?? ICON.list}
+    </svg>
+  );
+  const settingsOn = items.some((m) => m.key === 'settings' && m.on) && tab !== 'help';
   return (
-    <div style={{ ...looks(o, event), zoom: 1 }} className="fixed inset-0 z-[30] flex flex-col justify-start">
+    <div style={{ ...looks(o, event), zoom: 1 }} className="fixed inset-0 z-[35] flex flex-col justify-end">
       <div onClick={onClose} className="absolute inset-0 bg-[rgba(51,64,47,.35)]" />
-      <div role="dialog" aria-modal="true" aria-label="Menu" className="relative max-h-[92vh] overflow-y-auto rounded-b-[22px] bg-[var(--adm-bg,#f6f0e2)] text-[var(--adm-ink,#33402f)] transition-colors duration-300 px-4 pt-[max(14px,env(safe-area-inset-top))] pb-5 flex flex-col gap-4 shadow-[0_12px_32px_rgba(51,64,47,.25)]">
-        <div className="flex items-center justify-between gap-3">
+      <div
+        ref={panel}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="More"
+        className="relative max-h-[88vh] overflow-y-auto rounded-t-[22px] bg-[var(--adm-bg,#f6f0e2)] text-[var(--adm-ink,#33402f)] transition-colors duration-300 px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))] flex flex-col gap-3 shadow-[0_-12px_32px_rgba(51,64,47,.25)] outline-none"
+      >
+        <span aria-hidden className="block mx-auto w-10 h-1 rounded-full bg-[var(--adm-line,#d8ceb6)]" />
+        <div className="flex items-start justify-between gap-3">
           <div className="flex-1 min-w-0">
-            <EventSwitcher tone="light" onDone={onClose} />
+            <EventSwitcher tone="light" inline onDone={onClose} />
           </div>
-          <button type="button" aria-label="Close menu" onClick={onClose} className="flex-none w-11 h-11 rounded-full border border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f0)] text-[20px] cursor-pointer">
+          <button type="button" aria-label="Close" onClick={onClose} className="flex-none w-11 h-11 rounded-full border border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f0)] text-[20px] cursor-pointer">
             ×
           </button>
         </div>
-        <nav aria-label="Admin" className="flex flex-col gap-1">
-          {items.map((m) => (
-            <div key={m.key} className="flex flex-col gap-1">
-              <button
-                type="button"
-                aria-current={m.on ? 'page' : undefined}
-                onClick={() => to(m.to)}
-                className={`flex items-center gap-3 min-h-[56px] px-4 rounded-[14px] border text-left text-[17px] cursor-pointer text-[var(--adm-ink,#33402f)] ${m.on ? 'border-[var(--adm-ink,#33402f)] bg-[var(--adm-tint,#f3ecd6)] font-semibold' : 'border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)]'}`}
-              >
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  {ICON[m.icon] ?? ICON.list}
-                </svg>
-                <span className="flex-1">{m.label}</span>
-                {m.badge && <span className="text-[13px] tabular-nums text-[var(--adm-muted,#5b6a52)]">{m.badge}</span>}
+        {tools.length > 0 && (
+          <nav aria-label="Tools" className="flex flex-col gap-1">
+            {tools.map((s) => (
+              <button key={s.key} type="button" aria-current={s.on ? 'page' : undefined} onClick={() => to(s.to)} className={row(s.on)}>
+                {icon(s.key)}
+                <span className="flex-1">{s.label}</span>
+                {s.badge && <span className="text-[13px] tabular-nums text-[var(--adm-muted,#5b6a52)]">{s.badge}</span>}
               </button>
-              {m.children.map((s) => (
-                <button
-                  key={s.key}
-                  type="button"
-                  aria-current={s.on ? 'page' : undefined}
-                  onClick={() => to(s.to)}
-                  className={`flex items-center justify-between gap-3 min-h-[44px] ml-8 px-4 rounded-[12px] border-0 text-left text-[15px] cursor-pointer text-[var(--adm-ink,#33402f)] ${s.on ? 'bg-[var(--adm-tint,#f3ecd6)] font-semibold' : 'bg-transparent'}`}
-                >
-                  <span>{s.label}</span>
-                  {s.badge && <span className="text-[13px] tabular-nums">{s.badge}</span>}
-                </button>
-              ))}
-            </div>
-          ))}
+            ))}
+          </nav>
+        )}
+        <nav aria-label="Account" className="flex flex-col gap-1">
+          <button type="button" aria-current={settingsOn ? 'page' : undefined} onClick={() => to(path('settings', ALL_EVENTS))} className={row(settingsOn)}>
+            {icon('settings')}
+            <span className="flex-1">Settings &amp; Account</span>
+          </button>
+          <Link
+            to={path('help', ALL_EVENTS)}
+            aria-current={tab === 'help' ? 'page' : undefined}
+            onClick={(e) => {
+              if (!confirmLeave()) return e.preventDefault();
+              onClose();
+            }}
+            className={row(tab === 'help')}
+          >
+            {icon('help')}
+            <span className="flex-1">Help</span>
+          </Link>
+          {onFeedback && tab !== 'help' && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => {
+                onClose();
+                onFeedback();
+              }}
+              className={row(false)}
+            >
+              {icon('idea')}
+              <span className="flex-1">Feedback &amp; ideas</span>
+            </button>
+          )}
         </nav>
         <Pill onClick={onSignOut} className="self-stretch min-h-[48px]">
           Sign out

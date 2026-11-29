@@ -30,7 +30,8 @@ const STARTERS: Record<string, string[]> = {
 };
 const ANY = ['What should we be doing this month?', 'What do we need for the Notice of Intended Marriage?'];
 
-export function AskAnywhere({ lift = false }: { lift?: boolean } = {}) {
+/** `bottom`: on a phone, how far up it sits (px, above the safe area): clear of the tab bar and any bar above it. */
+export function AskAnywhere({ lift = false, bottom }: { lift?: boolean; bottom?: number } = {}) {
   const { wid, overview: o, path, event } = useAdmin();
   const { tab = 'overview' } = useParams();
   const [params] = useSearchParams();
@@ -118,7 +119,8 @@ export function AskAnywhere({ lift = false }: { lift?: boolean } = {}) {
         onClick={() => setOpen((x) => !x)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className={`fixed z-[12] right-4 ${lift ? 'bottom-[calc(96px+env(safe-area-inset-bottom))]' : 'bottom-[calc(68px+env(safe-area-inset-bottom))]'} flex items-center gap-2 py-[10px] px-4 min-h-[44px] rounded-full border-0 bg-[var(--adm-ink,#33402f)] text-[#f3ecd6] text-[14px] font-semibold shadow-[0_10px_24px_rgba(30,20,10,.28)] cursor-pointer print:hidden`}
+        style={bottom !== undefined ? { bottom: `calc(${bottom}px + env(safe-area-inset-bottom))` } : undefined}
+        className={`fixed z-[12] right-4 ${bottom !== undefined ? '' : lift ? 'bottom-[calc(96px+env(safe-area-inset-bottom))]' : 'bottom-[calc(68px+env(safe-area-inset-bottom))]'} flex items-center gap-2 py-[10px] px-4 min-h-[44px] rounded-full border-0 bg-[var(--adm-ink,#33402f)] text-[#f3ecd6] text-[14px] font-semibold shadow-[0_10px_24px_rgba(30,20,10,.28)] cursor-pointer print:hidden`}
       >
         <span aria-hidden className="text-[16px] leading-none">✦</span> Ask
       </button>

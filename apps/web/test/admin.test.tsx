@@ -113,54 +113,82 @@ describe('addresses', () => {
   });
 });
 
-describe('phone menu', () => {
+describe('phone menu (send-11, Jobs 26 and 27)', () => {
   const phone = () => vi.stubGlobal('matchMedia', (q: string) => ({ matches: /max-width/.test(q), media: q, addEventListener: () => {}, removeEventListener: () => {} }));
-  const openMenu = async () => {
-    await userEvent.click(await screen.findByRole('button', { name: /^Menu/ }));
-    return screen.getByRole('dialog', { name: 'Menu' });
+  const openMore = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /^More/ }));
+    return screen.getByRole('dialog', { name: 'More' });
   };
 
-  it('one menu, at the top: no bar at the bottom and no page strip', async () => {
+  it('one menu, at the bottom: Home, Guests, Invitation, Plan, More; no menu button at the top', async () => {
     phone();
     mockApi();
     renderAt('/admin/w1/wedding/overview');
-    await screen.findByRole('button', { name: /^Menu/ });
-    expect(screen.queryByRole('navigation', { name: 'Quick links' })).toBeNull();
-    expect(screen.queryByRole('navigation', { name: 'Admin' })).toBeNull();
-    // Help (?) and the menu button sit together at the right of the header.
-    const help = screen.getByRole('link', { name: 'Help' });
-    expect(screen.getByRole('button', { name: /^Menu/ }).compareDocumentPosition(help) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    const bar = await screen.findByRole('navigation', { name: 'Admin' });
+    const tabs = within(bar).getAllByRole('button');
+    expect(tabs.map((b) => (b.textContent ?? '').replace(/\d+ waiting$/, ''))).toEqual(['Home', 'Guests', 'Invitation', 'Plan', 'More']);
+    expect(within(bar).getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+    for (const b of tabs) expect(b.className).toMatch(/h-\[56px\]/);
+    expect(screen.getAllByRole('navigation', { name: 'Admin' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /^Menu/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Help' })).toBeNull(); // Help is in More now
+    // Two events: one compact event chip in the header (no second event control anywhere).
+    expect(await screen.findByRole('button', { name: 'Event: The wedding. Change event' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Event' })).toBeNull();
   });
 
-  it('the menu: five items, no Account or Events groups; tools nested in their place; a switcher for the other event', async () => {
+  it('More: the event switcher, the tools in their places, Settings & Account, Help, Feedback, Sign out', async () => {
     phone();
     mockApi();
     renderAt('/admin/w1/wedding/overview');
-    const menu = await openMenu();
-    const nav = within(menu).getByRole('navigation', { name: 'Admin' });
-    for (const name of [/^Home/, /^Guests/, /^Invitation/, /^Plan/, /^Settings/]) expect(within(nav).getAllByRole('button', { name })).toHaveLength(1);
-    expect(within(menu).queryByRole('group', { name: 'Account' })).toBeNull();
-    expect(within(menu).queryByRole('group', { name: 'Events' })).toBeNull();
-    expect(within(nav).queryByRole('button', { name: /planner/i })).toBeNull();
-    // Switched-on tools sit inside their place (this wedding is from before the switches: everything on).
-    expect(within(nav).getByRole('button', { name: 'Wedding party' })).toBeInTheDocument();
-    for (const b of within(nav).getAllByRole('button')) expect(b.className).toMatch(/min-h-\[(44|56)px\]/);
-    await userEvent.click(within(nav).getByRole('button', { name: 'Texts' }));
+    const more = await openMore();
+    expect(within(more).getByRole('button', { name: /^Event: / })).toBeInTheDocument();
+    const tools = within(more).getByRole('navigation', { name: 'Tools' });
+    // Switched-on tools (this wedding is from before the switches: everything on).
+    for (const name of [/^Messages/, /^Texts/, /^Photos/, /^Wedding party/]) expect(within(tools).getByRole('button', { name })).toBeInTheDocument();
+    const account = within(more).getByRole('navigation', { name: 'Account' });
+    expect(within(account).getByRole('button', { name: 'Settings & Account' })).toBeInTheDocument();
+    expect(within(account).getByRole('link', { name: 'Help' })).toHaveAttribute('href', '/admin/w1/account/help');
+    expect(within(account).getByRole('button', { name: 'Feedback & ideas' })).toBeInTheDocument();
+    expect(within(more).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    await userEvent.click(within(tools).getByRole('button', { name: 'Texts' }));
     expect(location).toBe('/admin/w1/wedding/texts');
-    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Event: The wedding. Change event' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull();
   });
 
-  it('a tool switched off is not in the menu, and its page offers to switch it on', async () => {
+  it('switching event from the header chip keeps the page, and the one switcher names the new event', async () => {
+    phone();
+    mockApi();
+    renderAt('/admin/w1/wedding/guests');
+    await userEvent.click(await screen.findByRole('button', { name: 'Event: The wedding. Change event' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Your events' })).getByRole('button', { name: /^Recovery brunch/ }));
+    await waitFor(() => expect(location).toBe('/admin/w1/brunch/guests'));
+    expect(await screen.findByRole('button', { name: 'Event: Recovery brunch. Change event' })).toBeInTheDocument();
+    // More's switcher says the same (before send-11 it named the first event: two event menus that disagreed).
+    const more = await openMore();
+    expect(within(more).getByRole('button', { name: 'Event: Recovery brunch. Change event' })).toBeInTheDocument();
+  });
+
+  it('Add guest sits in the bar above the tabs on a phone, once', async () => {
+    phone();
+    mockApi();
+    renderAt('/admin/w1/wedding/guests');
+    await screen.findByText('Robin Hart');
+    const add = await screen.findByRole('button', { name: 'Add guest' });
+    expect(add.closest('[data-phone-actions]')).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Add guest' })).toHaveLength(1);
+  });
+
+  it('a tool switched off is not in More, and its page offers to switch it on', async () => {
     phone();
     const off = { texts: false, photos: false, party: false, seating: false, extraEvent: false, nightBefore: false, thankYou: false };
     mockApi({ '/api/a/w/w1/overview': () => json(200, { ...overviewFixture, tools: { chosen: off, on: off, textsBought: false, credits: 0 } }) });
     renderAt('/admin/w1/wedding/photos');
     expect(await screen.findByRole('region', { name: 'Photos and the live wall is switched off' })).toBeInTheDocument();
-    const menu = await openMenu();
-    const nav = within(menu).getByRole('navigation', { name: 'Admin' });
-    for (const name of ['Texts', 'Photos', 'Wedding party']) expect(within(nav).queryByRole('button', { name })).toBeNull();
-    expect(within(nav).getByRole('button', { name: /^Messages/ })).toBeInTheDocument();
+    const more = await openMore();
+    const tools = within(more).getByRole('navigation', { name: 'Tools' });
+    for (const name of ['Texts', 'Photos', 'Wedding party']) expect(within(tools).queryByRole('button', { name })).toBeNull();
+    expect(within(tools).getByRole('button', { name: /^Messages/ })).toBeInTheDocument();
   });
 });
 
