@@ -14,3 +14,7 @@ tests/stress/stress-report/
 # Local-only secrets (QA test accounts and the like): never committed.
 *.local.json
 __pycache__/
+
+# Venue and vendor research lists: they hold contact emails, never committed (tools/venues/build_seed.py)
+vendors/*.csv
+vendors/*.xlsx
