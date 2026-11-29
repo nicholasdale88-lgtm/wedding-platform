@@ -6,14 +6,14 @@ import { MUSIC_BOX } from '../guest/musicBox';
  * The sample wedding behind /demo and the phone on the front page: the real invitation a guest sees, fed with
  * made-up details (no server, nothing saved). The wording is the starting wording every new wedding gets,
  * with its [placeholders] filled in for this couple (where to stay included, with made-up businesses), their own
- * questions answered, our own music, and a dietary need already noted (Tom, vegetarian) so the reply shows where it
+ * questions answered, our own music, and a dietary need already noted (Theo, vegetarian) so the reply shows where it
  * goes. The registry, which would still show a placeholder, is switched off, the way a couple can switch it off.
  */
 export const SAMPLE = {
   couple: 'Harriet & Theo',
   venue: 'Larkwood Estate',
   region: 'Hunter Valley, NSW',
-  guests: 'Emma & Tom',
+  guests: 'Harriet & Theo', // the sample card greets the couple's own names (send-12: no Emma & Tom anywhere)
   date: 'Saturday 20 March 2027',
 } as const;
 
@@ -175,8 +175,8 @@ export const SAMPLE_INVITE: InvitePayload = {
   invitation: {
     token: 'sample-olivia-and-james',
     people: [
-      { idx: 0, name: 'Emma', diet: '' },
-      { idx: 1, name: 'Tom', diet: 'Vegetarian' },
+      { idx: 0, name: 'Harriet', diet: '' },
+      { idx: 1, name: 'Theo', diet: 'Vegetarian' },
     ],
     seatsHeld: 2,
     invited: ['wedding'],

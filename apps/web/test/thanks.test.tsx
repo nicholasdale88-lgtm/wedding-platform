@@ -60,7 +60,7 @@ describe('the thank-you page', () => {
         </Routes>
       </MemoryRouter>,
     );
-    expect(await screen.findByText(/Dear Emma & Tom/)).toBeInTheDocument();
+    expect(await screen.findByText(/Dear Harriet & Theo/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Add your photos from the day' })).toHaveAttribute('href', '/demo/photos');
     expect(fetchSpy).not.toHaveBeenCalled();
   });

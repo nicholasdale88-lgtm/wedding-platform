@@ -19,11 +19,11 @@ const start = () => [
 export const sampleBoard = {
   board: async (): Promise<BoardPayload> => {
     if (!posts.length) posts = start();
-    return { on: true, theme: 'Cream & Sage', approve: false, couple: COUPLE, me: 'Emma', posts: structuredClone(posts) };
+    return { on: true, theme: 'Cream & Sage', approve: false, couple: COUPLE, me: 'Grace', posts: structuredClone(posts) };
   },
   boardPost: async (...a: [slug: string, token: string, body: string, parent?: string]) => {
     const [, , body, parent] = a;
-    const mine = p(`m${Date.now()}`, 'Emma', body, 0, { mine: true, parentId: parent ?? null });
+    const mine = p(`m${Date.now()}`, 'Grace', body, 0, { mine: true, parentId: parent ?? null });
     posts = parent ? posts.map((x) => (x.id === parent ? { ...x, replies: [...x.replies, mine] } : x)) : [mine, ...posts];
     return { ok: true as const, pending: false };
   },

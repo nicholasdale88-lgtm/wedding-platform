@@ -32,12 +32,17 @@ def passcode():
 
 
 def post(path, body):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode(), headers={'content-type': 'application/json'}, method='POST')
+    # Its own User-Agent: Cloudflare refuses Python's default one (error 1010).
+    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode(), headers={'content-type': 'application/json', 'user-agent': 'yes-list-qa-setup/1.0'}, method='POST')
     try:
         with urllib.request.urlopen(req) as r:
             return r.status, json.loads(r.read() or b'{}')
     except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b'{}')
+        raw = e.read()
+        try:
+            return e.code, json.loads(raw or b'{}')
+        except ValueError:
+            return e.code, {'error': {'message': raw[:120].decode('utf-8', 'replace').strip()}}
 
 
 if os.path.exists(OUT):

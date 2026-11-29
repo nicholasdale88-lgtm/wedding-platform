@@ -134,7 +134,7 @@ describe('sample invitation (/demo)', () => {
         <DemoPage />
       </MemoryRouter>,
     );
-    expect(await screen.findByText('Dear Emma & Tom')).toBeInTheDocument();
+    expect(await screen.findByText('Dear Harriet & Theo')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open invitation' })).toBeInTheDocument();
     expect(screen.getAllByText('Larkwood Estate').length).toBeGreaterThan(0);
     expect(screen.queryByText('[Ceremony venue]')).toBeNull();
@@ -147,13 +147,13 @@ describe('sample invitation (/demo)', () => {
         <DemoPage />
       </MemoryRouter>,
     );
-    await screen.findByText('Dear Emma & Tom');
+    await screen.findByText('Dear Harriet & Theo');
     // The questions section is on, with the couple's own answers (no placeholders).
     expect(screen.getByText('Can I tell you about my dietary needs?')).toBeInTheDocument();
     expect(screen.getByText('What should I wear?')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\[your mobile\]|\[the venue/);
     // A dietary need already noted, so the reply shows where it goes.
-    expect(SAMPLE_INVITE.invitation!.people.find((p) => p.name === 'Tom')!.diet).toBe('Vegetarian');
+    expect(SAMPLE_INVITE.invitation!.people.find((p) => p.name === 'Theo')!.diet).toBe('Vegetarian');
     // Our own music, never someone else's recording.
     expect(SAMPLE_INVITE.content.audioUrl).toBe(MUSIC_BOX);
   });
@@ -169,7 +169,7 @@ describe('sample invitation (/demo)', () => {
         <DemoPage />
       </MemoryRouter>,
     );
-    await screen.findByText('Dear Emma & Tom');
+    await screen.findByText('Dear Harriet & Theo');
     expect(document.body.textContent).not.toContain('[');
   });
 });

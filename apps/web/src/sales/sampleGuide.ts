@@ -6,7 +6,7 @@ import { readDemoPages } from '../try/demoMode';
 import { fillSample, SAMPLE, SAMPLE_INVITE } from './sample';
 
 /**
- * The sample wedding's night-before guide (/demo/tomorrow): what Emma and Tom open the evening before, with
+ * The sample wedding's night-before guide (/demo/tomorrow): what Harriet and Theo open the evening before, with
  * made-up details for Harriet and Theo's day (no server, nothing saved). In the sample app, Setup changes it
  * in this tab, and ?mine=1 shows those changes (the preview beside Setup).
  */
@@ -58,7 +58,7 @@ export function sampleThanks(mine = false): ThanksPayload {
   const w = SAMPLE_INVITE.wedding;
   return {
     wedding: { slug: w.slug, name1: w.name1, name2: w.name2, monogram: w.monogram, theme: own?.theme ?? w.theme },
-    guest: 'Emma & Tom',
+    guest: 'Harriet & Theo',
     heading: t.heading ?? '',
     message: t.message ?? 'Thank you for celebrating with us among the vines. Having you there made our day, and we’ll remember it always. The photos are back, and we love them: have a look below.',
     signoff: t.signoff ?? '',
@@ -80,7 +80,7 @@ export function samplePhotos(): PhotoPagePayload {
     events: [ev],
     event: ev,
     images: {},
-    name: 'Emma',
+    name: 'Harriet',
     linked: true,
     open: true,
     album: false,
@@ -91,7 +91,7 @@ export function samplePhotos(): PhotoPagePayload {
 
 const texts = Object.fromEntries(Object.entries(fillSample({ ...(generic as Record<string, string>), ...(dynamic as Record<string, string>) })).filter(([k]) => k.startsWith('gd.')));
 
-/** The guide as Emma and Tom see it; `mine`: with the sample app's Setup changes (this tab only). */
+/** The guide as Harriet and Theo see it; `mine`: with the sample app's Setup changes (this tab only). */
 export function sampleGuide(mine = false): GuidePayload {
   const own = mine ? readDemoPages() : null;
   const w = SAMPLE_INVITE.wedding;
@@ -107,8 +107,8 @@ export function sampleGuide(mine = false): GuidePayload {
       attending: true,
       answers: {},
       people: [
-        { idx: 0, name: 'Emma Walsh', diet: '', tableId: 't3', seat: 4, meals: { e: '', m: 'Lamb', d: '' } },
-        { idx: 1, name: 'Tom Walsh', diet: 'Vegetarian', tableId: 't3', seat: 5, meals: { e: 'Burrata', m: 'Risotto', d: '' } },
+        { idx: 0, name: 'Harriet Walsh', diet: '', tableId: 't3', seat: 4, meals: { e: '', m: 'Lamb', d: '' } },
+        { idx: 1, name: 'Theo Walsh', diet: 'Vegetarian', tableId: 't3', seat: 5, meals: { e: 'Burrata', m: 'Risotto', d: '' } },
       ],
     },
     seating: {
