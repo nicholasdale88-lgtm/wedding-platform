@@ -116,7 +116,7 @@ describe('addresses', () => {
 describe('phone menu (send-11, Jobs 26 and 27)', () => {
   const phone = () => vi.stubGlobal('matchMedia', (q: string) => ({ matches: /max-width/.test(q), media: q, addEventListener: () => {}, removeEventListener: () => {} }));
   const openMore = async () => {
-    await userEvent.click(await screen.findByRole('button', { name: /^More/ }));
+    await userEvent.click(within(await screen.findByRole('navigation', { name: 'Admin' })).getByRole('button', { name: /^More/ }));
     return screen.getByRole('dialog', { name: 'More' });
   };
 
@@ -573,7 +573,7 @@ describe('guest pages tab', () => {
     mockApi({ '/api/a/w/w1/pages': () => json(200, pages) });
     renderAt('/admin/w1/wedding/pages');
     expect(await screen.findByRole('heading', { name: 'Your invitation' })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Event' })).toHaveValue('wedding'));
+    expect(await screen.findByRole('button', { name: 'Event: The wedding. Change event' })).toBeInTheDocument();
     for (const name of ['Invitation', 'Details', 'Timeline', 'Night-before page', 'Photo page']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
     // On a phone (and in tests) the preview opens full screen from its own button.
     await userEvent.click(screen.getByRole('button', { name: /^Preview/ }));
@@ -583,8 +583,9 @@ describe('guest pages tab', () => {
     expect(screen.getByRole('radio', { name: 'Laptop' })).toHaveAttribute('aria-checked', 'true');
     await userEvent.click(screen.getByRole('button', { name: 'Photo page' }));
     expect(screen.getByTitle('Guest page preview')).toHaveAttribute('src', '/w/alex-and-blair/photos/wedding?preview=1');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Event' }), 'brunch');
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Event' })).toHaveValue('brunch'));
+    await userEvent.click(screen.getByRole('button', { name: /^Event: / }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Your events' })).getByRole('button', { name: /^Recovery brunch/ }));
+    expect(await screen.findByRole('button', { name: 'Event: Recovery brunch. Change event' })).toBeInTheDocument();
     expect(await screen.findByText('Recovery brunch · Invitation')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Invitation' })).toBeNull();
     await userEvent.click(await screen.findByRole('button', { name: 'Night-before page' }));
