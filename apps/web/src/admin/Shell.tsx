@@ -264,42 +264,6 @@ function SideNav() {
   );
 }
 
-/**
- * More than one event in this wedding (the wedding and welcome drinks): a compact switcher in the header, the
- * same page in the other event. One event: nothing (the menu never doubles).
- */
-function EventPicker({ tone }: { tone: 'dark' | 'light' }) {
-  const { overview: o, path } = useAdmin();
-  const { ev, tab } = useMenu();
-  const go = useNavigate();
-  if (!o || o.events.length < 2) return null;
-  const dark = tone === 'dark';
-  return (
-    <label className="relative inline-flex items-center min-w-0">
-      <span className="sr-only">Event</span>
-      <select
-        value={ev}
-        onChange={(e) => {
-          if (!confirmLeave()) return;
-          const to = e.target.value;
-          const keep = ['guests', 'dietary', 'seating', 'messages', 'texts', 'pages', 'photos'].includes(tab) ? tab : 'overview';
-          go(path(keep, to));
-        }}
-        className={`max-w-[46vw] min-h-[44px] py-[6px] pl-3 pr-7 rounded-full border text-[13px] font-semibold cursor-pointer appearance-none truncate ${dark ? 'border-[rgba(243,236,214,.35)] bg-[rgba(243,236,214,.1)] text-[#f3ecd6]' : 'border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f0)] text-[var(--adm-ink,#33402f)]'}`}
-      >
-        {o.events.map((e) => (
-          <option key={e.key} value={e.key} className="text-[#33402f]">
-            {e.name}
-          </option>
-        ))}
-      </select>
-      <span aria-hidden className={`pointer-events-none absolute right-3 text-[11px] ${dark ? 'text-[#f3ecd6]' : ''}`}>
-        ▾
-      </span>
-    </label>
-  );
-}
-
 /** "Sat 20 Mar 2027" from an event's start, in the wedding's own time zone. */
 function dayOf(iso: string | null | undefined, tz?: string) {
   if (!iso) return 'Date to be set';
@@ -311,14 +275,22 @@ function dayOf(iso: string | null | undefined, tz?: string) {
 }
 const ROLE_WORD: Record<string, string> = { owner: 'Owner', editor: 'Can edit', viewer: 'Can view' };
 
+/** Pages that exist in every event: switching event keeps you on them (anything else opens that event's Home). */
+const KEEP_ON_SWITCH = ['guests', 'dietary', 'seating', 'messages', 'texts', 'pages', 'photos'];
+
 /**
- * The event switcher (Job 9): at the top of the menu (the sidebar's header; the phone menu's top). The current
- * event's name and date; tapped, every event on this account (name, date, role), the current one ticked.
- * One tap switches to that event's Home (remembered as the last used); "+ Create new event" makes another,
- * with its own plan, tools and text credits. Escape closes it.
+ * The event switcher (Job 9; one switcher since send-11, Job 27). The event you're looking at (name and date);
+ * tapped, every event you can open: this wedding's own events (the wedding, the 30th: the same page in the
+ * other one) and your other weddings on this account (name, date, role), the current one ticked, then
+ * "+ Create new event" (its own plan, tools and text credits). Escape or a tap elsewhere closes it.
+ * It used to be two controls (this, always naming the first event, and a separate event dropdown), so a
+ * couple with two events saw two event menus that disagreed after switching (Job 27).
+ * `compact`: the phone header's chip (the event's name only, the list opening under it at the right);
+ * `inline`: inside the phone's More sheet (the list opens in place, not over the sheet).
  */
-function EventSwitcher({ tone, onDone }: { tone: 'dark' | 'light'; onDone?: () => void }) {
-  const { wid, overview: o } = useAdmin();
+function EventSwitcher({ tone, onDone, compact = false, inline = false }: { tone: 'dark' | 'light'; onDone?: () => void; compact?: boolean; inline?: boolean }) {
+  const { wid, overview: o, path } = useAdmin();
+  const { ev, tab } = useMenu();
   const go = useNavigate();
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<Me['weddings']>([]);
@@ -345,6 +317,8 @@ function EventSwitcher({ tone, onDone }: { tone: 'dark' | 'light'; onDone?: () =
   }, [open]);
   if (wid === DEMO_WID || !o) return null;
   const first = o.events[0];
+  const here = o.events.find((e) => e.key === ev) ?? first;
+  const several = o.events.length > 1;
   const dark = tone === 'dark';
   const pick = (id: string) => {
     if (!confirmLeave()) return;
@@ -359,6 +333,14 @@ function EventSwitcher({ tone, onDone }: { tone: 'dark' | 'light'; onDone?: () =
     rememberPlace(`w:${id}`);
     go(`/admin/${id}`);
   };
+  // One of this wedding's own events: the same page there (or its Home).
+  const pickEvent = (key: string) => {
+    if (!confirmLeave()) return;
+    setOpen(false);
+    onDone?.();
+    if (key === ev) return;
+    go(path(KEEP_ON_SWITCH.includes(tab) ? tab : 'overview', key));
+  };
   const make = async () => {
     setProblem('');
     try {
@@ -372,24 +354,52 @@ function EventSwitcher({ tone, onDone }: { tone: 'dark' | 'light'; onDone?: () =
     }
   };
   const row = 'flex items-center justify-between gap-3 min-h-[44px] py-2 px-3 rounded-[10px] text-left';
+  const others = several ? list.filter((w) => w.id !== wid) : list;
+  const where = compact
+    ? 'absolute right-0 top-[calc(100%+6px)] w-[min(320px,calc(100vw-32px))] shadow-[0_10px_28px_rgba(0,0,0,.2)]'
+    : inline
+      ? 'mt-2'
+      : 'absolute left-0 right-0 top-[calc(100%+6px)] min-w-[260px] shadow-[0_10px_28px_rgba(0,0,0,.2)]';
   return (
-    <div ref={box} className="relative">
+    <div ref={box} className="relative min-w-0">
       <button
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-label={`Event: ${here?.name ?? 'Your event'}. Change event`}
         onClick={() => setOpen((x) => !x)}
-        className={`w-full flex items-center justify-between gap-2 min-h-[44px] py-[6px] px-3 rounded-[12px] border text-left cursor-pointer ${dark ? 'border-[rgba(243,236,214,.3)] bg-[rgba(243,236,214,.06)] text-[#f3ecd6]' : 'border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f0)] text-[var(--adm-ink,#33402f)]'}`}
+        className={
+          compact
+            ? `max-w-[40vw] flex items-center gap-1 min-h-[44px] py-[6px] pl-3 pr-[10px] rounded-full border text-[13px] font-semibold cursor-pointer ${dark ? 'border-[rgba(243,236,214,.35)] bg-[rgba(243,236,214,.1)] text-[#f3ecd6]' : 'border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f0)] text-[var(--adm-ink,#33402f)]'}`
+            : `w-full flex items-center justify-between gap-2 min-h-[44px] py-[6px] px-3 rounded-[12px] border text-left cursor-pointer ${dark ? 'border-[rgba(243,236,214,.3)] bg-[rgba(243,236,214,.06)] text-[#f3ecd6]' : 'border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f0)] text-[var(--adm-ink,#33402f)]'}`
+        }
       >
-        <span className="flex flex-col min-w-0">
-          <span className="text-[14px] font-semibold truncate">{first?.name ?? 'Your event'}</span>
-          <span className={`text-[12px] truncate ${dark ? 'text-[#cfd8bb]' : 'text-[var(--adm-muted,#5b6a52)]'}`}>{dayOf(first?.startsAt, o.wedding.timezone)}</span>
+        {compact ? (
+          <span className="truncate">{here?.name ?? 'Your event'}</span>
+        ) : (
+          <span className="flex flex-col min-w-0">
+            <span className="text-[14px] font-semibold truncate">{here?.name ?? 'Your event'}</span>
+            <span className={`text-[12px] truncate ${dark ? 'text-[#cfd8bb]' : 'text-[var(--adm-muted,#5b6a52)]'}`}>{dayOf(here?.startsAt, o.wedding.timezone)}</span>
+          </span>
+        )}
+        <span aria-hidden className="flex-none">
+          {open ? '▴' : '▾'}
         </span>
-        <span aria-hidden>{open ? '▴' : '▾'}</span>
       </button>
       {open && (
-        <div role="dialog" aria-label="Your events" className="absolute left-0 right-0 top-[calc(100%+6px)] z-[40] min-w-[260px] flex flex-col p-2 rounded-[14px] bg-[#fbf8f2] border border-[#e2d7bc] shadow-[0_10px_28px_rgba(0,0,0,.2)] text-[#33402f]">
-          {list.map((w) => (
+        <div role="dialog" aria-label="Your events" className={`${where} z-[40] flex flex-col p-2 rounded-[14px] bg-[#fbf8f2] border border-[#e2d7bc] text-[#33402f]`}>
+          {several &&
+            o.events.map((e) => (
+              <button key={e.key} type="button" onClick={() => pickEvent(e.key)} aria-current={e.key === ev ? 'true' : undefined} className={`${row} border-0 bg-transparent cursor-pointer hover:bg-[#efe7d3]`}>
+                <span className="flex flex-col min-w-0">
+                  <span className="text-[15px] font-semibold truncate">{e.name}</span>
+                  <span className="text-[12px] text-[#5b6a52]">{dayOf(e.startsAt, o.wedding.timezone)}</span>
+                </span>
+                {e.key === ev && <span aria-label="Current">✓</span>}
+              </button>
+            ))}
+          {several && others.length > 0 && <span aria-hidden className="block my-1 border-t border-[#e2d7bc]" />}
+          {others.map((w) => (
             <button key={w.id} type="button" onClick={() => pick(w.id)} aria-current={w.id === wid ? 'true' : undefined} className={`${row} border-0 bg-transparent cursor-pointer hover:bg-[#efe7d3]`}>
               <span className="flex flex-col min-w-0">
                 <span className="text-[15px] font-semibold truncate">
@@ -463,7 +473,7 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
   const unread = o?.nav.messages ?? 0;
 
   if (mob) {
-    // Phones: a sticky header (seal, names, the event switcher when there's more than one, Help, Menu) and a
+    // Phones: a sticky header (seal, names, the event chip when there's more than one event, Help, Menu) and a
     // menu sheet of the five items. Nothing at the bottom, nothing twice.
     return (
       <div style={{ ...looks(o, event), backgroundImage: 'radial-gradient(1200px 420px at 70% -120px, var(--adm-tint,#f3ecd6), transparent 70%)' }} className="adm min-h-screen bg-[var(--adm-bg,#f6f0e2)] text-[14px] text-[var(--adm-ink,#33402f)] transition-colors duration-300">
@@ -471,7 +481,7 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
         <header style={{ backgroundImage: SIDE }} className="sticky top-0 z-[15] bg-[var(--adm-ink,#33402f)] text-[#f3ecd6] transition-colors duration-300 px-4 pt-[max(10px,env(safe-area-inset-top))] pb-[10px] flex items-center justify-between gap-2 border-b border-[rgba(214,183,128,.45)] shadow-[0_6px_20px_rgba(30,10,20,.18)]">
           <HeaderSeal o={o} px={44} path={path} />
           <div className="font-script text-[24px] leading-[1.15] min-w-0 truncate flex-1">{name}</div>
-          <EventPicker tone="dark" />
+          {o && o.events.length > 1 && <EventSwitcher tone="dark" compact />}
           <Link
             to={path('help', ALL_EVENTS)}
             aria-label="Help"
@@ -511,7 +521,6 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
           </div>
           <div className="font-script text-[30px] leading-[1.15] min-h-[35px]">{name}</div>
           <EventSwitcher tone="dark" />
-          <EventPicker tone="dark" />
         </div>
         <SideNav />
         <div className="mt-auto flex flex-col gap-[14px] py-4 px-3 border-t border-[rgba(243,236,214,.18)]">

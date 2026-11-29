@@ -64,7 +64,13 @@ describe('admin shell', () => {
     for (const name of [/^Home/, /^Guests/, /^Invitation/, /^Plan/, /^Settings/]) expect(within(nav).getByRole('link', { name })).toBeInTheDocument();
     expect(within(nav).queryByRole('link', { name: /^Overview/ })).toBeNull();
     expect(screen.queryByText('RSVP admin')).toBeNull();
-    expect(screen.getAllByText('Recovery brunch').length).toBeGreaterThan(0); // the event switcher
+    // One event switcher (send-11, Job 27): it names the event you're in, and lists both of this wedding's.
+    const switcher = screen.getByRole('button', { name: 'Event: The wedding. Change event' });
+    expect(screen.queryByRole('combobox', { name: 'Event' })).toBeNull();
+    await userEvent.click(switcher);
+    const list = await screen.findByRole('dialog', { name: 'Your events' });
+    expect(within(list).getByRole('button', { name: /^The wedding/ })).toHaveAttribute('aria-current', 'true');
+    expect(within(list).getByRole('button', { name: /^Recovery brunch/ })).toBeInTheDocument();
     expect(screen.getByText('138 days to go')).toBeInTheDocument();
     await waitFor(() => expect(location).toBe('/admin/w1/wedding/overview'));
   });
@@ -96,12 +102,13 @@ describe('addresses', () => {
     mockApi();
     const router = renderAt('/admin/w1/wedding/guests?show=all');
     await screen.findByText('Robin Hart');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Event' }), 'brunch');
+    await userEvent.click(screen.getByRole('button', { name: /^Event: / }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Your events' })).getByRole('button', { name: /^Recovery brunch/ }));
     await waitFor(() => expect(location).toBe('/admin/w1/brunch/guests'));
-    expect(screen.getByRole('combobox', { name: 'Event' })).toHaveValue('brunch');
+    expect(await screen.findByRole('button', { name: 'Event: Recovery brunch. Change event' })).toBeInTheDocument();
     await act(() => router.navigate(-1));
     await waitFor(() => expect(location).toBe('/admin/w1/wedding/guests?show=all'));
-    expect(screen.getByRole('combobox', { name: 'Event' })).toHaveValue('wedding');
+    expect(await screen.findByRole('button', { name: 'Event: The wedding. Change event' })).toBeInTheDocument();
     expect(localStorage.getItem('wp.admin.event.w1')).toBe('wedding'); // only for /admin/w1
   });
 });
@@ -141,7 +148,7 @@ describe('phone menu', () => {
     await userEvent.click(within(nav).getByRole('button', { name: 'Texts' }));
     expect(location).toBe('/admin/w1/wedding/texts');
     expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
-    expect(screen.getByRole('combobox', { name: 'Event' })).toHaveValue('wedding');
+    expect(screen.getByRole('button', { name: 'Event: The wedding. Change event' })).toBeInTheDocument();
   });
 
   it('a tool switched off is not in the menu, and its page offers to switch it on', async () => {
