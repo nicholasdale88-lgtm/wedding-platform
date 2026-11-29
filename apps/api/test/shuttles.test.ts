@@ -83,4 +83,14 @@ describe('shuttles', () => {
     await t.db.prepare(`UPDATE invitation SET seats_held = 3 WHERE token = ?`).bind(b).run();
     expect((await guest('/shuttles', { method: 'POST', body: JSON.stringify({ token: b, shuttleId: 's1', seats: 3 }) })).status).toBe(200);
   });
+  it('the couple sees who is on board by name, never " & Sam" when a first name is blank', async () => {
+    const run = { id: 's1', time: '1:00pm', from: 'Gosford station', to: 'The ceremony', seats: 6 };
+    await admin('/planner/doc/shuttles/wedding', { method: 'PUT', headers: { 'If-Match': '0' }, body: JSON.stringify({ list: [run] }) });
+    const a = await tokenOf('Margaret Bloor'); // two people
+    const second = (await t.db.prepare(`SELECT p.name FROM person p JOIN invitation i ON i.id = p.invitation_id WHERE i.token = ? AND p.idx = 1`).bind(a).first<{ name: string }>())!.name;
+    await t.db.prepare(`UPDATE person SET name = '  ' WHERE idx = 0 AND invitation_id = (SELECT id FROM invitation WHERE token = ?)`).bind(a).run();
+    expect((await guest('/shuttles', { method: 'POST', body: JSON.stringify({ token: a, shuttleId: 's1', seats: 2 }) })).status).toBe(200);
+    const who = (await (await admin('/shuttles')).json()) as { bookings: Record<string, { names: string }[]> };
+    expect(who.bookings.s1).toEqual([{ names: second, seats: 2 }]);
+  });
 });

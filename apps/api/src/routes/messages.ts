@@ -64,7 +64,7 @@ export function messageRoutes(deps: (env: Env) => EngineDeps) {
       db.prepare(`SELECT r.invitation_id, r.message AS body, r.updated_at AS created_at FROM rsvp r JOIN invitation i ON i.id = r.invitation_id WHERE i.wedding_id = ? AND r.message <> ''`).bind(w),
       db.prepare(`SELECT invitation_id, body, received_at AS created_at, action, handled FROM sms_in WHERE wedding_id = ? AND invitation_id IS NOT NULL AND type = 'inbound'`).bind(w),
       db.prepare(
-        `SELECT i.id, i.phone, (SELECT GROUP_CONCAT(name, ' & ') FROM (SELECT name FROM person WHERE invitation_id = i.id AND deleted_at IS NULL ORDER BY idx)) AS names
+        `SELECT i.id, i.phone, (SELECT GROUP_CONCAT(name, ' & ') FROM (SELECT name FROM person WHERE invitation_id = i.id AND deleted_at IS NULL AND trim(name) <> '' ORDER BY idx)) AS names
            FROM invitation i WHERE i.wedding_id = ? AND i.deleted_at IS NULL`,
       ).bind(w),
       // Which events each guest is invited to: an event's Messages shows its own guests' conversations.
@@ -98,7 +98,7 @@ export function messageRoutes(deps: (env: Env) => EngineDeps) {
     const db = c.env.DB;
     const inv = await db
       .prepare(
-        `SELECT i.id, i.phone, (SELECT GROUP_CONCAT(name, ' & ') FROM (SELECT name FROM person WHERE invitation_id = i.id AND deleted_at IS NULL ORDER BY idx)) AS names,
+        `SELECT i.id, i.phone, (SELECT GROUP_CONCAT(name, ' & ') FROM (SELECT name FROM person WHERE invitation_id = i.id AND deleted_at IS NULL AND trim(name) <> '' ORDER BY idx)) AS names,
                 EXISTS (SELECT 1 FROM opt_out o WHERE o.phone = i.phone) AS opted_out
            FROM invitation i WHERE i.id = ? AND i.wedding_id = ? AND i.deleted_at IS NULL`,
       )

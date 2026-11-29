@@ -116,7 +116,7 @@ export function shuttleAdminRoutes() {
   /** Who's booked on each run (names and seats). */
   app.get('/', async (c: C) => {
     const { results } = await c.env.DB.prepare(
-      `SELECT b.shuttle_id, b.seats, (SELECT GROUP_CONCAT(name, ' & ') FROM (SELECT name FROM person WHERE invitation_id = b.invitation_id AND deleted_at IS NULL ORDER BY idx)) AS names
+      `SELECT b.shuttle_id, b.seats, (SELECT GROUP_CONCAT(name, ' & ') FROM (SELECT name FROM person WHERE invitation_id = b.invitation_id AND deleted_at IS NULL AND trim(name) <> '' ORDER BY idx)) AS names
          FROM shuttle_booking b JOIN invitation i ON i.id = b.invitation_id AND i.deleted_at IS NULL
         WHERE b.wedding_id = ? ORDER BY b.created_at`,
     )

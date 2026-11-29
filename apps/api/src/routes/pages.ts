@@ -64,7 +64,7 @@ export function pagesRoutes() {
       db.prepare(`SELECT key, name, starts_at, venue, address FROM event WHERE wedding_id = ? AND deleted_at IS NULL ORDER BY sort`).bind(w.id),
       db.prepare(
         `SELECT i.token,
-                (SELECT GROUP_CONCAT(name, ' & ') FROM (SELECT name FROM person WHERE invitation_id = i.id AND deleted_at IS NULL ORDER BY idx)) AS names,
+                (SELECT GROUP_CONCAT(name, ' & ') FROM (SELECT name FROM person WHERE invitation_id = i.id AND deleted_at IS NULL AND trim(name) <> '' ORDER BY idx)) AS names,
                 (SELECT GROUP_CONCAT(e.key) FROM invite_event ie JOIN event e ON e.id = ie.event_id WHERE ie.invitation_id = i.id) AS invited
            FROM invitation i
           WHERE i.wedding_id = ? AND i.deleted_at IS NULL
@@ -89,9 +89,9 @@ export function pagesRoutes() {
       // The starting wording's placeholders as guests see them, filled from the events (the date, the venue).
       filled: fillsFor({ tz: w.timezone, events: content.dateToBeSet ? rows.map((e) => ({ ...e, starts_at: '' })) : rows, rsvpClose: inv.success ? inv.data.rsvpClose : undefined }),
       // Previewing as a real guest uses their link: owners and editors only.
-      samples: (c.get('role') === 'viewer' ? [] : (people!.results as { token: string; names: string; invited: string | null }[])).map((r) => ({
+      samples: (c.get('role') === 'viewer' ? [] : (people!.results as { token: string; names: string | null; invited: string | null }[])).map((r) => ({
         token: r.token,
-        label: r.names,
+        label: r.names || 'A guest',
         invited: (r.invited ?? '').split(',').filter(Boolean),
       })),
     };

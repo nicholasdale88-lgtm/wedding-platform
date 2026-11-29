@@ -59,7 +59,7 @@ export function songAdminRoutes() {
   const list = async (c: C) => {
     const { results } = await c.env.DB.prepare(
       `SELECT s.id, s.title, s.artist, s.note, s.status, s.created_at, s.invitation_id,
-              (SELECT GROUP_CONCAT(name, ' & ') FROM (SELECT name FROM person WHERE invitation_id = s.invitation_id AND deleted_at IS NULL ORDER BY idx)) AS who
+              (SELECT GROUP_CONCAT(name, ' & ') FROM (SELECT name FROM person WHERE invitation_id = s.invitation_id AND deleted_at IS NULL AND trim(name) <> '' ORDER BY idx)) AS who
          FROM song_request s WHERE s.wedding_id = ? AND s.deleted_at IS NULL ORDER BY s.created_at DESC LIMIT 500`,
     )
       .bind(wid(c))
