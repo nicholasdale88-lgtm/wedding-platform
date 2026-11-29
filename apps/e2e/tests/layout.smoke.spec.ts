@@ -835,7 +835,8 @@ test('send-12: the phone menus all change at 760px; between 760 and 1024 the com
     const pricing = header.getByRole('link', { name: 'Pricing', exact: true });
     await expect(wide ? pricing : menu, `front menu at ${width}`).toBeVisible();
     await expect(wide ? menu : pricing, `front second menu at ${width}`).toBeHidden();
-    await page.locator('#pricing').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    // Halfway down (the hero gone, the sign-up form not yet on screen: the Start bar steps aside there).
+    await page.locator('section[aria-labelledby="paper-or-phone"]').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     const sticky = page.getByRole('region', { name: 'Start your wedding' });
     if (wide) await expect(sticky).toBeHidden();
     else await expect(sticky).toBeVisible();
