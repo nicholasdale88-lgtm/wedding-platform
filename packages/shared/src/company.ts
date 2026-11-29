@@ -25,6 +25,12 @@ export const SiteSettings = z.object({
   madeWith: z.boolean().default(true),
   /** Payment links (Stripe Payment Links, say) the portal emails a couple who asked for a plan. Company-only. */
   paymentLinks: z.object({ essentials: url, complete: url, event: url }).default({}),
+  /**
+   * Venue portfolios (build-specs-02, Jobs 10 to 17): the shared venue list, vendors' "worked at" and "happy to
+   * work at" venues, and venues' "Vendors who've worked here". On by default; off hides the picker, its APIs and
+   * the venue sections (nothing is deleted).
+   */
+  venuePortfolio: z.boolean().default(true),
 });
 export type SiteSettings = z.infer<typeof SiteSettings>;
 

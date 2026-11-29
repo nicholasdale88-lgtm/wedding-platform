@@ -7,7 +7,7 @@ import { Login } from '../admin/Login';
 import { ProfileSwitch } from '../lib/ProfileSwitch';
 import { LogoMark } from '../sales/Art';
 import { chargeCents, COST_GUIDE, type CostKind, PERM_INFO, staffPermsOf, planOf, STAFF_INFO, STAFF_PERMS, STAFF_ROLES, type StaffAccess, type StaffPerm, STAFF_ABILITIES, STAFF_ABILITY_KEYS, type StaffAbility } from '@wp/shared';
-import { api, companyApi, staffJoinApi, type VendorProspect, type CompanyActivity, type CompanyRole, type CompanyTodo, type CompanyAccountRow, type CompanyMoney, type CompanyFeedback, type CompanyListing, type CompanyPromo, type CompanySettings, type CompanyStaff, type CompanyWedding, type CompanyTraffic } from '../lib/api';
+import { api, companyApi, staffJoinApi, type VendorProspect, type CompanyActivity, type CompanyRole, type CompanyTodo, type CompanyAccountRow, type CompanyMoney, type CompanyFeedback, type CompanyListing, type CompanyPromo, type CompanySuppression, type CompanyVenue, type CompanyVenues, type CompanySettings, type CompanyStaff, type CompanyWedding, type CompanyTraffic } from '../lib/api';
 import { PreviewTab } from './PreviewTab';
 
 /**
@@ -1101,7 +1101,144 @@ function Vendors({ onNote }: { onNote: (s: string) => void }) {
           ))}
         </ul>
       )}
+      <VenueList onNote={onNote} />
+      <RemoveMe onNote={onNote} />
     </section>
+  );
+}
+
+/**
+ * The shared venue list (send-12): the imported venues (unclaimed until the venue joins), venues vendors
+ * added and venues that joined. Folded away; search, then hide or show one. Nothing is ever deleted.
+ */
+function VenueList({ onNote }: { onNote: (s: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [show, setShow] = useState<'all' | 'unclaimed' | 'claimed' | 'hidden'>('all');
+  const [data, setData] = useState<CompanyVenues | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    const t = setTimeout(() => void companyApi.venues(q, show).then((d) => live && setData(d), (e: Error) => onNote(e.message)), 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [open, q, show, onNote]);
+  const toggle = async (v: CompanyVenue) => {
+    try {
+      await companyApi.hideVenue(v.id, !v.hidden_at);
+      setData((d) => d && { ...d, venues: d.venues.map((x) => (x.id === v.id ? { ...x, hidden_at: v.hidden_at ? null : new Date().toISOString() } : x)) });
+      onNote(`${v.name} ${v.hidden_at ? 'shown' : 'hidden'}`);
+    } catch (e) {
+      onNote((e as Error).message);
+    }
+  };
+  const c = data?.counts;
+  return (
+    <details className="rounded-[14px] border border-[#ecdcd2] bg-white" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer min-h-[44px] flex items-center px-4 text-[15px] font-semibold">Venues{c ? `: ${c.total.toLocaleString('en-AU')} (${c.unclaimed.toLocaleString('en-AU')} unclaimed, ${c.claimed} claimed, ${c.hidden} hidden)` : ''}</summary>
+      <div className="flex flex-col gap-3 px-4 pb-4">
+        <p className="m-0 text-[13px] text-[#6e6068]">
+          The shared venue list vendors tag and couples search. Imported venues stay unclaimed until the venue joins: a sign-up that matches one (by email, ABN, phone, website or name) takes it over. Hiding takes a venue out of search; nothing is deleted.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <input aria-label="Search venues" placeholder="Name, suburb or area" value={q} onChange={(e) => setQ(e.target.value)} className="flex-1 min-w-[200px] min-h-[44px] px-3 rounded-[10px] border border-[#d9c7bd] text-[15px]" />
+          <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value as typeof show)} className="min-h-[44px] px-3 rounded-[10px] border border-[#d9c7bd] text-[15px] bg-white">
+            <option value="all">All</option>
+            <option value="unclaimed">Unclaimed</option>
+            <option value="claimed">Claimed</option>
+            <option value="hidden">Hidden</option>
+          </select>
+        </div>
+        {!data ? (
+          <p className="m-0 text-[#6e6068]">Loading…</p>
+        ) : !data.venues.length ? (
+          <p className="m-0 text-[#6e6068]">No venues match.</p>
+        ) : (
+          <ul className="m-0 p-0 list-none flex flex-col gap-2">
+            {data.venues.map((v) => (
+              <li key={v.id} className={`flex flex-wrap items-center gap-3 p-3 rounded-[12px] border ${v.hidden_at ? 'border-[#e8d6cf] bg-[#f6ece8]' : 'border-[#ecdcd2]'}`}>
+                <span className="flex-1 min-w-[200px]">
+                  <strong className="block text-[15px]">{v.name}</strong>
+                  <span className="text-[13px] text-[#6e6068]">
+                    {[v.suburb, v.area, v.state].filter(Boolean).join(', ')} · {v.listing_id ? `claimed (${v.claimed_by}) by ${v.listing_name ?? 'a listing'}` : 'unclaimed'} · from {v.source.replace(/^seed:/, '')}, {v.source_date}
+                    {v.hidden_at ? ` · hidden: ${v.hidden_reason || 'by the company'}` : ''}
+                  </span>
+                </span>
+                {v.listing_slug && (
+                  <a href={`/vendors/${encodeURIComponent(v.listing_slug)}`} target="_blank" rel="noopener" className="text-[13px] !text-[#3a2532]">
+                    View
+                  </a>
+                )}
+                <button type="button" className={btn} onClick={() => void toggle(v)}>
+                  {v.hidden_at ? 'Show' : 'Hide'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {data && data.venues.length === 100 && <p className="m-0 text-[13px] text-[#6e6068]">Showing the first 100: search to narrow it down.</p>}
+      </div>
+    </details>
+  );
+}
+
+/**
+ * The remove-me list (one for the whole platform): an address added here is never emailed by us again, and any
+ * listing or venue carrying it is hidden. Add one whenever someone asks to be removed.
+ */
+function RemoveMe({ onNote }: { onNote: (s: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<CompanySuppression[] | null>(null);
+  const [email, setEmail] = useState('');
+  const [note, setNoteText] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (open && !list) void companyApi.suppression().then((d) => setList(d.entries), (e: Error) => onNote(e.message));
+  }, [open, list, onNote]);
+  const add = async () => {
+    setBusy(true);
+    try {
+      const r = await companyApi.suppress(email, note);
+      onNote(`${email} won’t be emailed${r.venuesHidden || r.listingsHidden ? `; hid ${r.venuesHidden} venue${r.venuesHidden === 1 ? '' : 's'} and ${r.listingsHidden} listing${r.listingsHidden === 1 ? '' : 's'}` : ''}`);
+      setEmail('');
+      setNoteText('');
+      setList(null);
+    } catch (e) {
+      onNote((e as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <details className="rounded-[14px] border border-[#ecdcd2] bg-white" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer min-h-[44px] flex items-center px-4 text-[15px] font-semibold">Remove-me list{list ? `: ${list.length}` : ''}</summary>
+      <div className="flex flex-col gap-3 px-4 pb-4">
+        <p className="m-0 text-[13px] text-[#6e6068]">Someone asked not to hear from us? Add their email: nothing is ever emailed to it again, and any listing or venue with it is hidden.</p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void add();
+          }}
+          className="flex flex-wrap gap-2"
+        >
+          <input required type="email" aria-label="Email to remove" placeholder="name@business.com.au" value={email} onChange={(e) => setEmail(e.target.value)} className="flex-1 min-w-[200px] min-h-[44px] px-3 rounded-[10px] border border-[#d9c7bd] text-[15px]" />
+          <input aria-label="Note (optional)" placeholder="Note (optional)" value={note} maxLength={300} onChange={(e) => setNoteText(e.target.value)} className="flex-1 min-w-[160px] min-h-[44px] px-3 rounded-[10px] border border-[#d9c7bd] text-[15px]" />
+          <button type="submit" className={btn} disabled={busy || !email}>
+            {busy ? 'Adding…' : 'Add to the list'}
+          </button>
+        </form>
+        {list && list.length > 0 && (
+          <ul className="m-0 p-0 list-none flex flex-col gap-1 text-[14px]">
+            {list.map((x) => (
+              <li key={x.email}>
+                <strong>{x.email}</strong> <span className="text-[#6e6068]">· {x.reason.replace('_', ' ')} · {day(x.created_at)}{x.note ? ` · ${x.note}` : ''}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </details>
   );
 }
 

@@ -601,6 +601,95 @@ export const vendorListing = sqliteTable('vendor_listing', {
   /** migration 0058: their account's look (colours, menu), JSON; when their logo last changed. */
   look: text('look').notNull().default('{}'),
   logoAt: text('logo_at'),
+  /** migration 0060: ABN (private); a venue's address, suburb and capacity. */
+  abn: text('abn').notNull().default(''),
+  address: text('address').notNull().default(''),
+  suburb: text('suburb').notNull().default(''),
+  capacityCeremony: integer('capacity_ceremony').notNull().default(0),
+  capacityReception: integer('capacity_reception').notNull().default(0),
+});
+
+/** The shared venue list (migrations/0060, lib/venues.ts): public venues (the seed, vendor-added, joined) and couples' private ones. */
+export const venues = sqliteTable('venues', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  nameKey: text('name_key').notNull(),
+  suburb: text('suburb').notNull().default(''),
+  suburbKey: text('suburb_key').notNull().default(''),
+  state: text('state').notNull().default(''),
+  postcode: text('postcode').notNull().default(''),
+  address: text('address').notNull().default(''),
+  region: text('region').notNull().default(''),
+  area: text('area').notNull().default(''),
+  kind: text('kind').notNull().default(''),
+  lat: real('lat'),
+  lon: real('lon'),
+  approx: integer('approx').notNull().default(1),
+  website: text('website').notNull().default(''),
+  webKey: text('web_key').notNull().default(''),
+  emailHash: text('email_hash').notNull().default(''),
+  phoneKey: text('phone_key').notNull().default(''),
+  abn: text('abn').notNull().default(''),
+  visibility: text('visibility').notNull().default('public'),
+  weddingId: text('wedding_id'),
+  slug: text('slug'),
+  listingId: text('listing_id'),
+  claimedAt: text('claimed_at'),
+  claimedBy: text('claimed_by').notNull().default(''),
+  source: text('source').notNull().default(''),
+  sourceUrl: text('source_url').notNull().default(''),
+  sourceDate: text('source_date').notNull().default(''),
+  hiddenAt: text('hidden_at'),
+  hiddenReason: text('hidden_reason').notNull().default(''),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+/** Venues a vendor has worked at (migrations/0060). */
+export const vendorVenues = sqliteTable(
+  'vendor_venues',
+  {
+    listingId: text('listing_id').notNull(),
+    venueId: text('venue_id').notNull(),
+    note: text('note').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.listingId, t.venueId] }) }),
+);
+
+/** Photos from a venue a vendor has worked at; the files are in R2 (migrations/0060). */
+export const vendorVenuePhotos = sqliteTable('vendor_venue_photos', {
+  id: text('id').primaryKey(),
+  listingId: text('listing_id').notNull(),
+  venueId: text('venue_id').notNull(),
+  r2Key: text('r2_key').notNull(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  sort: integer('sort').notNull().default(0),
+  createdAt: text('created_at').notNull(),
+});
+
+/** Venues a vendor would like to work at (migrations/0060). */
+export const vendorVenueInterests = sqliteTable(
+  'vendor_venue_interests',
+  {
+    listingId: text('listing_id').notNull(),
+    venueId: text('venue_id').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.listingId, t.venueId] }) }),
+);
+
+/** The remove-me list, one for the platform (migrations/0060, lib/suppression.ts). */
+export const emailSuppression = sqliteTable('email_suppression', {
+  email: text('email').primaryKey(),
+  emailHash: text('email_hash').notNull(),
+  scope: text('scope').notNull().default('all'),
+  reason: text('reason').notNull().default('remove_me'),
+  source: text('source').notNull().default(''),
+  note: text('note').notNull().default(''),
+  createdBy: text('created_by').notNull().default(''),
+  createdAt: text('created_at').notNull(),
 });
 
 /** Idempotency-Key results, kept 24 hours (migrations/0059, lib/idempotency.ts). */

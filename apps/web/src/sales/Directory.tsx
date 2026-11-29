@@ -1,8 +1,8 @@
-import { DEFAULT_VENDOR_LOOK, PACKAGE_UNITS, regionOf, REGIONS, VENDOR_MENU, VENDOR_SEARCH, type Listing, type ListingCard, type ListingFields, type ListingPackage, type VendorLook } from '@wp/shared';
+import { DEFAULT_VENDOR_LOOK, PACKAGE_UNITS, regionOf, REGIONS, VENDOR_MENU, VENDOR_SEARCH, VENUE_CATEGORY, type Listing, type ListingCard, type ListingFields, type ListingPackage, type VendorLook, type VenueHit } from '@wp/shared';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ProfileSwitch } from '../lib/ProfileSwitch';
-import { api, ApiError, directoryApi, proposalsApi, vendorCouplesApi, type MyListing, type VendorCouple } from '../lib/api';
+import { api, ApiError, directoryApi, proposalsApi, vendorCouplesApi, venuesApi, type MyListing, type VendorCouple } from '../lib/api';
 import { EnquiryPipeline, VendorCalendar, VendorOverview } from './VendorDesk';
 import { BRAND } from './brand';
 import { VendorCouples } from './VendorCouples';
@@ -257,10 +257,17 @@ export function ListingPage() {
             </div>
           )}
           {v.about && <p className="m-0 text-[16px] leading-[1.6] whitespace-pre-line">{v.about}</p>}
-          {v.regions.length > 0 && (
+          {v.category === VENUE_CATEGORY ? (
             <p className="m-0 text-[15px]" style={{ color: SOFT }}>
-              Also travels to {v.regions.map(where).join(', ')}.
+              {[v.address, v.suburb].filter(Boolean).join(', ')}
+              {(v.capacityCeremony || v.capacityReception) ? `${v.address || v.suburb ? ' · ' : ''}${[v.capacityCeremony ? `ceremony ${v.capacityCeremony}` : '', v.capacityReception ? `reception ${v.capacityReception}` : ''].filter(Boolean).join(', ')} guests` : ''}
             </p>
+          ) : (
+            v.regions.length > 0 && (
+              <p className="m-0 text-[15px]" style={{ color: SOFT }}>
+                Also travels to {v.regions.map(where).join(', ')}.
+              </p>
+            )
           )}
           <Packages list={v.packages ?? []} />
           <div className="flex gap-3 flex-wrap">
@@ -283,7 +290,41 @@ export function ListingPage() {
         </section>
         <EnquiryForm slug={v.slug} name={v.name} />
       </div>
+      {v.workedHere && (
+        <section aria-labelledby="worked-here" className="pt-10 flex flex-col gap-3">
+          <h2 id="worked-here" className="m-0 text-[26px] font-normal" style={{ fontFamily: serif }}>
+            Vendors who’ve worked here
+          </h2>
+          {v.workedHere.length ? <VendorCards list={v.workedHere} /> : <p className="m-0 text-[15px]" style={{ color: SOFT }}>Vendors who work here can add photos from this venue.</p>}
+        </section>
+      )}
+      {!!v.happyHere?.length && (
+        <section aria-labelledby="happy-here" className="pt-8 flex flex-col gap-3">
+          <h2 id="happy-here" className="m-0 text-[20px] font-normal" style={{ fontFamily: serif, color: SOFT }}>
+            Happy to work here
+          </h2>
+          <VendorCards list={v.happyHere} />
+        </section>
+      )}
     </Frame>
+  );
+}
+
+/** Vendors as small cards linking to their pages (a venue's "worked here" lists). */
+function VendorCards({ list }: { list: ListingCard[] }) {
+  return (
+    <ul className="m-0 p-0 list-none grid gap-2 sm:grid-cols-2">
+      {list.map((c) => (
+        <li key={c.slug}>
+          <Link to={`/vendors/${encodeURIComponent(c.slug)}`} className="flex flex-col justify-center min-h-[56px] py-2 px-4 rounded-[14px] border border-[#e2d7bc] bg-white no-underline" style={{ color: INK }}>
+            <strong className="font-semibold">{c.name}</strong>
+            <span className="text-[13px]" style={{ color: SOFT }}>
+              {what(c.category)} · {where(c.region)}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -403,7 +444,7 @@ function EnquiryForm({ slug, name }: { slug: string; name: string }) {
 
 // ------------------------------------------------------------------------------------------- the listing form
 
-const BLANK: ListingFields = { name: '', category: '', region: '', regions: [], contactName: '', phone: '', website: '', instagram: '', about: '', priceFrom: 0, photos: [], packages: [] };
+const BLANK: ListingFields = { name: '', category: '', region: '', regions: [], contactName: '', phone: '', website: '', instagram: '', about: '', priceFrom: 0, photos: [], packages: [], abn: '', address: '', suburb: '', capacityCeremony: 0, capacityReception: 0 };
 const MAX_PACKAGES = 8;
 /** Before saving: blank "included" lines dropped. */
 const tidy = (f: ListingFields): ListingFields => ({ ...f, packages: f.packages.map((p) => ({ ...p, includes: p.includes.map((x) => x.trim()).filter(Boolean) })) });
@@ -512,6 +553,9 @@ function PackagesEditor({ value, onChange }: { value: ListingPackage[]; onChange
 function ListingForm({ value, onChange }: { value: ListingFields; onChange: (v: ListingFields) => void }) {
   const set = <K extends keyof ListingFields>(k: K, v: ListingFields[K]) => onChange({ ...value, [k]: v });
   const [photos, setPhotos] = useState(value.photos.join('\n'));
+  // A venue (Job 14): where it is and how many it holds; it doesn't travel.
+  const venue = value.category === VENUE_CATEGORY;
+  const count = (v: string) => Math.max(0, Math.min(5000, Math.round(Number(v) || 0)));
   return (
     <>
       <label className="flex flex-col gap-1 text-[14px]">
@@ -533,11 +577,32 @@ function ListingForm({ value, onChange }: { value: ListingFields; onChange: (v: 
           </select>
         </label>
         <label className="flex flex-col gap-1 text-[14px]">
-          Where you’re based
+          {venue ? 'Region' : 'Where you’re based'}
           <RegionSelect value={value.region} onChange={(v) => set('region', v)} any="Choose…" />
         </label>
       </div>
-      <details className="rounded-[10px] border border-[#d3c6a4] bg-white">
+      {venue && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-[14px] sm:col-span-2">
+            Street address
+            <input value={value.address} maxLength={160} autoComplete="street-address" onChange={(e) => set('address', e.target.value)} className={field} />
+          </label>
+          <label className="flex flex-col gap-1 text-[14px]">
+            Suburb or town
+            <input required value={value.suburb} maxLength={80} onChange={(e) => set('suburb', e.target.value)} className={field} />
+          </label>
+          <span aria-hidden className="hidden sm:block" />
+          <label className="flex flex-col gap-1 text-[14px]">
+            Ceremony guests (optional)
+            <input type="number" min={0} max={5000} inputMode="numeric" value={value.capacityCeremony || ''} onChange={(e) => set('capacityCeremony', count(e.target.value))} className={field} />
+          </label>
+          <label className="flex flex-col gap-1 text-[14px]">
+            Reception guests (optional)
+            <input type="number" min={0} max={5000} inputMode="numeric" value={value.capacityReception || ''} onChange={(e) => set('capacityReception', count(e.target.value))} className={field} />
+          </label>
+        </div>
+      )}
+      <details className={`rounded-[10px] border border-[#d3c6a4] bg-white ${venue ? 'hidden' : ''}`}>
         <summary className="cursor-pointer min-h-[44px] flex items-center py-[10px] px-3 text-[14px]">Also travel to{value.regions.length ? `: ${value.regions.map(where).join(', ')}` : ' (optional)'}</summary>
         <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2 px-3 pb-3">
           {REGIONS.filter((r) => r.slug !== value.region).map((r) => (
@@ -572,7 +637,7 @@ function ListingForm({ value, onChange }: { value: ListingFields; onChange: (v: 
         </label>
       </div>
       <label className="flex flex-col gap-1 text-[14px]">
-        Prices start from ($, optional)
+        {venue ? 'Hire from ($, optional)' : 'Prices start from ($, optional)'}
         <input type="number" min={0} max={1000000} value={value.priceFrom || ''} onChange={(e) => set('priceFrom', Math.max(0, Math.min(1_000_000, Math.round(Number(e.target.value) || 0))))} className={field} />
       </label>
       <label className="flex flex-col gap-1 text-[14px]">
@@ -599,7 +664,148 @@ function ListingForm({ value, onChange }: { value: ListingFields; onChange: (v: 
         />
       </label>
       <PackagesEditor value={value.packages} onChange={(v) => set('packages', v)} />
+      <label className="flex flex-col gap-1 text-[14px]">
+        ABN (optional, never shown)
+        <input value={value.abn} maxLength={14} inputMode="numeric" placeholder="11 digits" onChange={(e) => set('abn', e.target.value)} className={field} />
+      </label>
     </>
+  );
+}
+
+/**
+ * Venues a vendor works at (Job 10): the ones they've worked at (up to 20, shown on that venue's page) and,
+ * quieter, ones they'd like to (up to 40). Type to find a venue in the shared list; not there, add it (name
+ * and suburb). Saved as they're added; nothing here is ever shown with a couple's own venue.
+ */
+function VenuesPicker({ region }: { region: string }) {
+  const [mine, setMine] = useState<{ worked: VenueHit[]; interests: VenueHit[]; max: { worked: number; interests: number } } | null>(null);
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState<VenueHit[]>([]);
+  const [adding, setAdding] = useState<{ name: string; suburb: string } | null>(null);
+  const [problem, setProblem] = useState('');
+  const [off, setOff] = useState(false);
+  useEffect(() => {
+    venuesApi.mine().then(setMine, () => setOff(true));
+  }, []);
+  useEffect(() => {
+    if (q.trim().length < 2) return setHits([]);
+    const t = setTimeout(() => void venuesApi.search(q).then((r) => setHits(r.results), () => setHits([])), 250);
+    return () => clearTimeout(t);
+  }, [q]);
+  if (off) return null;
+  const add = async (b: { list: 'worked' | 'interest'; venueId?: string; name?: string; suburb?: string; region?: string }) => {
+    setProblem('');
+    try {
+      await venuesApi.add(b);
+      setMine(await venuesApi.mine());
+      setQ('');
+      setAdding(null);
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  };
+  const remove = async (v: VenueHit, list: 'worked' | 'interest') => {
+    await venuesApi.remove(v.id, list).catch((e: Error) => setProblem(e.message));
+    setMine(await venuesApi.mine());
+  };
+  const place = (v: VenueHit) => [v.suburb, v.area, v.state].filter(Boolean).join(', ');
+  const on = new Set([...(mine?.worked ?? []), ...(mine?.interests ?? [])].map((v) => v.id));
+  const chip = 'inline-flex items-center gap-2 min-h-[44px] pl-4 pr-1 rounded-full border border-[#d3c6a4] bg-white text-[14px]';
+  const x = 'w-9 h-9 inline-flex items-center justify-center rounded-full border-0 bg-transparent cursor-pointer text-[18px]';
+  return (
+    <section aria-label="Venues you work at" className="flex flex-col gap-3 p-5 rounded-[16px] bg-[#fbf8f0] border border-[#e2d7bc]">
+      <h2 className="m-0 text-[22px] font-normal" style={{ fontFamily: serif }}>
+        Venues you work at
+      </h2>
+      <p className="m-0 text-[14px]" style={{ color: SOFT }}>
+        Venues you’ve worked at show you on that venue’s page, under “Vendors who’ve worked here”. Add venues you’d like to work at too.
+      </p>
+      {(['worked', 'interest'] as const).map((list) => {
+        const items = (list === 'worked' ? mine?.worked : mine?.interests) ?? [];
+        return (
+          <div key={list} className="flex flex-col gap-2">
+            <strong className="text-[14px]">
+              {list === 'worked' ? 'Worked at' : 'Would like to work at'}{' '}
+              <span className="font-normal" style={{ color: SOFT }}>
+                ({items.length} of {list === 'worked' ? (mine?.max.worked ?? 20) : (mine?.max.interests ?? 40)})
+              </span>
+            </strong>
+            {items.length ? (
+              <ul className="m-0 p-0 list-none flex flex-wrap gap-2">
+                {items.map((v) => (
+                  <li key={v.id} className={chip}>
+                    <span>
+                      {v.name} <span style={{ color: SOFT }}>· {place(v)}</span>
+                    </span>
+                    <button type="button" aria-label={`Take ${v.name} off`} onClick={() => void remove(v, list)} className={x}>
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span className="text-[14px]" style={{ color: SOFT }}>
+                None yet.
+              </span>
+            )}
+          </div>
+        );
+      })}
+      <label className="flex flex-col gap-1 text-[14px]">
+        Find a venue
+        <input type="search" value={q} maxLength={60} placeholder="Name or suburb, like Larkwood or Lovedale" onChange={(e) => setQ(e.target.value)} className={field} />
+      </label>
+      {hits.length > 0 && (
+        <ul className="m-0 p-0 list-none flex flex-col gap-1">
+          {hits.map((v) => (
+            <li key={v.id} className="flex flex-wrap items-center gap-2 py-1">
+              <span className="flex-1 min-w-[180px] text-[15px]">
+                {v.name} <span style={{ color: SOFT }}>· {place(v)}</span>
+              </span>
+              {on.has(v.id) ? (
+                <span className="text-[13px]" style={{ color: SOFT }}>
+                  On your list
+                </span>
+              ) : (
+                <>
+                  <button type="button" onClick={() => void add({ list: 'worked', venueId: v.id })} className={`${btn} min-h-[44px] !py-2 !px-4 !text-[14px]`} style={{ background: INK, color: '#fbf8f2' }}>
+                    Worked here
+                  </button>
+                  <button type="button" onClick={() => void add({ list: 'interest', venueId: v.id })} className={`${btn} min-h-[44px] !py-2 !px-4 !text-[14px] border`} style={{ borderColor: INK, color: INK }}>
+                    Would like to
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {q.trim().length >= 2 && !adding && (
+        <button type="button" onClick={() => setAdding({ name: q.trim(), suburb: '' })} className="self-start min-h-[44px] p-0 border-0 bg-transparent underline cursor-pointer text-[14px]" style={{ color: INK }}>
+          Can’t find it? Add “{q.trim()}”
+        </button>
+      )}
+      {adding && (
+        <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] items-end">
+          <label className="flex flex-col gap-1 text-[14px]">
+            Venue name
+            <input value={adding.name} maxLength={100} onChange={(e) => setAdding({ ...adding, name: e.target.value })} className={field} />
+          </label>
+          <label className="flex flex-col gap-1 text-[14px]">
+            Suburb or town
+            <input value={adding.suburb} maxLength={80} onChange={(e) => setAdding({ ...adding, suburb: e.target.value })} className={field} />
+          </label>
+          <button type="button" disabled={adding.name.trim().length < 2 || adding.suburb.trim().length < 2} onClick={() => void add({ list: 'worked', name: adding.name, suburb: adding.suburb, region })} className={`${btn} min-h-[44px]`} style={{ background: INK, color: '#fbf8f2' }}>
+            Add, worked here
+          </button>
+        </div>
+      )}
+      {problem && (
+        <p role="alert" className="m-0 text-[14px] text-[#7a4a37]">
+          {problem}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -724,7 +930,10 @@ export function VendorHomePage() {
         const l = d.listing;
         setLook({ ...DEFAULT_VENDOR_LOOK, ...l.look });
         setLogo(l.logo);
-        setF({ name: l.name, category: l.category, region: l.region, regions: l.regions, contactName: l.contactName, phone: l.phone, website: l.website, instagram: l.instagram, about: l.about, priceFrom: l.priceFrom, photos: l.photos, packages: l.packages ?? [] });
+        setF({
+          name: l.name, category: l.category, region: l.region, regions: l.regions, contactName: l.contactName, phone: l.phone, website: l.website, instagram: l.instagram, about: l.about, priceFrom: l.priceFrom, photos: l.photos, packages: l.packages ?? [],
+          abn: l.abn ?? '', address: l.address ?? '', suburb: l.suburb ?? '', capacityCeremony: l.capacityCeremony ?? 0, capacityReception: l.capacityReception ?? 0,
+        });
         setDirty(false);
         setState('ready');
       })
@@ -884,6 +1093,7 @@ export function VendorHomePage() {
           </button>
         </section>
         )}
+        {tab === 'listing' && f.category && f.category !== VENUE_CATEGORY && <VenuesPicker region={f.region} />}
       </div>
     </VendorShell>
   );

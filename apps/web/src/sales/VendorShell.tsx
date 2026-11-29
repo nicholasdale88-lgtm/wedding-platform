@@ -6,7 +6,7 @@ import { ProfileSwitch } from '../lib/ProfileSwitch';
 import { BRAND } from './brand';
 
 /**
- * A vendor's own account, in their colours with their logo: five places (Overview, Couples, Requests, Calendar,
+ * A vendor's own account, in their colours with their logo: five places (Overview, Couples, Enquiries, Calendar,
  * Your listing) down the side on a computer and along the bottom on a phone, their logo at the top. The look is theirs to set under Your look (colours, a dark or light menu, roomy or
  * compact, the logo's shape, a line under their name, which places show).
  */
@@ -35,7 +35,7 @@ const GROUPS: { name: string; keys: VendorPlace[] }[] = [
 ];
 
 /**
- * The vendor's menu (launch simplification, Job 8): five places, the same on a phone and a computer. Requests
+ * The vendor's menu (launch simplification, Job 8): five places, the same on a phone and a computer. Enquiries
  * holds enquiries, quotes and proposals (a place is kept for documents later); Your listing holds Your look
  * and Recommend us. Every old place is still there, opened under its own.
  */
@@ -43,7 +43,7 @@ type TopKey = 'home' | 'couples' | 'requests' | 'calendar' | 'listing';
 const TOP: { key: TopKey; label: string; short: string; icon: VendorPlace; opens: VendorPlace; places: VendorPlace[] }[] = [
   { key: 'home', label: 'Overview', short: 'Overview', icon: 'home', opens: 'home', places: ['home'] },
   { key: 'couples', label: 'Couples', short: 'Couples', icon: 'couples', opens: 'couples', places: ['couples'] },
-  { key: 'requests', label: 'Requests', short: 'Requests', icon: 'enquiries', opens: 'enquiries', places: ['enquiries', 'quotes', 'proposals'] },
+  { key: 'requests', label: 'Enquiries', short: 'Enquiries', icon: 'enquiries', opens: 'enquiries', places: ['enquiries', 'quotes', 'proposals'] },
   { key: 'calendar', label: 'Calendar', short: 'Calendar', icon: 'calendar', opens: 'calendar', places: ['calendar'] },
   { key: 'listing', label: 'Your listing', short: 'Listing', icon: 'listing', opens: 'listing', places: ['listing', 'look', 'recommend'] },
 ];
@@ -191,7 +191,7 @@ export function VendorShell({
     window.scrollTo({ top: 0 });
   }, [place]);
   const here = topOf(place);
-  // Requests' badge: everything waiting there, together.
+  // Enquiries' badge: everything waiting there, together.
   const badgeOf = (t: (typeof TOP)[number]) => t.places.reduce((n, p) => n + (badges[p] ?? 0), 0);
   const status = listing.pending ? 'Under review' : listing.hidden ? 'Hidden by the site' : 'Live in the directory';
   const pick = (k: VendorPlace) => {
@@ -334,7 +334,7 @@ export function VendorShell({
               {title}
             </h1>
           </div>
-          {/* Inside Requests and Your listing: their parts, one tap each. */}
+          {/* Inside Enquiries and Your listing: their parts, one tap each. */}
           {here.places.length > 1 && (
             <nav aria-label={here.label} className="flex gap-2 flex-wrap pb-4">
               {here.places.map((p) => (
@@ -355,7 +355,7 @@ export function VendorShell({
           {children}
         </main>
 
-        {/* A phone (send-11, Job 28): the couple's tab bar, in their colours: Overview, Couples, Requests,
+        {/* A phone (send-11, Job 28): the couple's tab bar, in their colours: Overview, Couples, Enquiries,
             Calendar, and More (Your listing, Your look, Recommend us, See your page, Sign out). No menu at the top. */}
         <BottomTabBar
           label="Quick menu"

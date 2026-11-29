@@ -17,6 +17,7 @@ import { CRON_WEDDINGS } from '../sms/engine';
 import { recordError, recordHit, traffic } from '../lib/stats';
 import { readDoc } from './planner';
 import { vendorHubKey } from './vendorHub';
+import { suppress } from '../lib/venues';
 
 /**
  * The company portal (/api/a/company): for the people who run the app (staff), each route gated by what
@@ -1042,6 +1043,78 @@ export function companyRoutes() {
     if (!r!.meta.changes) return err(c, 404, 'not_found', 'Listing not found.');
     await logCompany(c, 'approve' in b.data ? 'company.vendor.approve' : hidden ? 'company.vendor.hide' : 'company.vendor.show', id, {});
     return c.json({ ok: true });
+  });
+
+  /**
+   * The shared venue list (send-12): the imported unclaimed venues, venues vendors added, venues that joined.
+   * Search by name, suburb or area; filter by unclaimed, claimed or hidden; hide or show one (never deleted).
+   */
+  app.get('/venues', can('vendors'), async (c) => {
+    const q = (c.req.query('q') ?? '').trim().toLowerCase().slice(0, 60);
+    const show = c.req.query('show') ?? 'all';
+    const where = [`v.visibility = 'public'`];
+    const args: string[] = [];
+    if (q) {
+      where.push(`(LOWER(v.name) LIKE ?1 OR LOWER(v.suburb) LIKE ?1 OR LOWER(v.area) LIKE ?1)`);
+      args.push(`%${q}%`);
+    }
+    if (show === 'unclaimed') where.push('v.listing_id IS NULL AND v.hidden_at IS NULL');
+    if (show === 'claimed') where.push('v.listing_id IS NOT NULL');
+    if (show === 'hidden') where.push('v.hidden_at IS NOT NULL');
+    const db = c.env.DB;
+    const [{ results }, counts] = await Promise.all([
+      db
+        .prepare(
+          `SELECT v.id, v.name, v.suburb, v.state, v.area, v.region, v.kind, v.website, v.source, v.source_date, v.listing_id, v.claimed_by, v.claimed_at, v.hidden_at, v.hidden_reason,
+                  l.slug AS listing_slug, l.name AS listing_name
+             FROM venues v LEFT JOIN vendor_listing l ON l.id = v.listing_id WHERE ${where.join(' AND ')} ORDER BY v.name_key LIMIT 100`,
+        )
+        .bind(...args)
+        .all(),
+      db
+        .prepare(
+          `SELECT COUNT(*) AS total, SUM(listing_id IS NULL AND hidden_at IS NULL) AS unclaimed, SUM(listing_id IS NOT NULL) AS claimed, SUM(hidden_at IS NOT NULL) AS hidden,
+                  SUM(source LIKE 'seed:%') AS seeded FROM venues WHERE visibility = 'public'`,
+        )
+        .first<{ total: number; unclaimed: number; claimed: number; hidden: number; seeded: number }>(),
+    ]);
+    return c.json({ venues: results, counts: { total: counts?.total ?? 0, unclaimed: counts?.unclaimed ?? 0, claimed: counts?.claimed ?? 0, hidden: counts?.hidden ?? 0, seeded: counts?.seeded ?? 0 } });
+  });
+  /** Hide a venue from the shared list (search, the tag picker), or show it again. Nothing is deleted. */
+  app.put('/venues/:id', can('vendors'), async (c) => {
+    const b = z.object({ hidden: z.boolean(), reason: z.string().trim().max(200).default('') }).strict().safeParse(await readJson(c.req.raw));
+    if (!b.success) return err(c, 400, 'invalid', 'Hidden or not?');
+    const now = new Date().toISOString();
+    const r = await c.env.DB.prepare(`UPDATE venues SET hidden_at = ?, hidden_reason = ?, updated_at = ? WHERE id = ? AND visibility = 'public'`)
+      .bind(b.data.hidden ? now : null, b.data.hidden ? b.data.reason || 'Hidden by the company' : '', now, c.req.param('id'))
+      .run();
+    if (!r.meta.changes) return err(c, 404, 'not_found', 'Venue not found.');
+    await logCompany(c, b.data.hidden ? 'company.venue.hide' : 'company.venue.show', c.req.param('id'), { reason: b.data.reason });
+    return c.json({ ok: true });
+  });
+
+  /**
+   * The remove-me list (one table for the platform, email_suppression): an address on it is never emailed by
+   * us, and the listings and venues carrying it are hidden. Adding is safe to repeat.
+   */
+  app.get('/suppression', can('vendors'), async (c) => {
+    const { results } = await c.env.DB.prepare(`SELECT email, scope, reason, source, note, created_by, created_at FROM email_suppression ORDER BY created_at DESC LIMIT 500`).all();
+    return c.json({ entries: results });
+  });
+  app.post('/suppression', can('vendors'), async (c) => {
+    const b = z
+      .object({
+        email: z.string().trim().toLowerCase().email('Check the email address.').max(200),
+        reason: z.enum(['remove_me', 'bounce', 'complaint', 'admin']).default('remove_me'),
+        scope: z.string().trim().max(30).regex(/^[a-z_]+$/).default('all'),
+        note: z.string().trim().max(300).default(''),
+      })
+      .strict()
+      .safeParse(await readJson(c.req.raw));
+    if (!b.success) return err(c, 400, 'invalid', b.error.issues[0]?.message ?? 'Check the email address.');
+    const hidden = await suppress(c.env.DB, b.data.email, { ...b.data, source: 'company', by: c.get('user').email });
+    await logCompany(c, 'company.suppress', b.data.email, { reason: b.data.reason, scope: b.data.scope, ...hidden });
+    return c.json({ ok: true, ...hidden });
   });
 
   app.get('/settings', can('settings', 'promote'), async (c) => c.json(await readSetting(c.env.DB, 'site', SiteSettings)));

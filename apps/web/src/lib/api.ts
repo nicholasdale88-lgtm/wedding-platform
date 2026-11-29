@@ -634,7 +634,7 @@ export interface MyListing {
   /** Their partner code: their couples get this much off The Yes List; how many have used it. */
   partner?: { code: string; percentOff: number; uses: number } | null;
   /** pending: waiting for the site to approve it (not in the directory yet). */
-  listing: Listing & { email: string; hidden: boolean; pending?: boolean; look?: VendorLook };
+  listing: Listing & { email: string; abn?: string; hidden: boolean; pending?: boolean; look?: VendorLook };
   enquiries: { id: string; name: string; email: string; phone: string; date: string; guests: number; message: string; read: boolean; at: string; stage?: EnquiryStage; note?: string }[];
   /** Days they've marked unavailable (yyyy-mm-dd). */
   busy?: { date: string; note: string }[];
@@ -646,7 +646,7 @@ export const directoryApi = {
     request<{ results: ListingCard[] }>(`/directory?${new URLSearchParams(Object.entries(p).filter(([, v]) => !!v) as [string, string][]).toString()}`),
   listing: (slug: string) => request<Listing>(`/directory/v/${encodeURIComponent(slug)}`),
   enquire: (slug: string, e: Enquiry) => send<{ ok: true }>('POST', `/directory/v/${encodeURIComponent(slug)}/enquire`, e),
-  join: (f: ListingFields & { email: string; passcode: string; company: string }) => send<{ slug: string }>('POST', '/directory/join', f),
+  join: (f: ListingFields & { email: string; passcode: string; company: string }) => send<{ slug: string; venue?: { id: string; name: string; matched: string } }>('POST', '/directory/join', f),
   mine: () => request<MyListing>('/a/vendor'),
   save: (f: ListingFields) => send<{ ok: true; slug: string }>('PUT', '/a/vendor', f),
   read: (id: string) => send<{ ok: true }>('POST', `/a/vendor/enquiries/${encodeURIComponent(id)}/read`),
@@ -659,6 +659,14 @@ export const directoryApi = {
   /** Their logo (base64), already made small. */
   setLogo: (type: string, data: string) => send<{ ok: true; logo: string }>('PUT', '/a/vendor/logo', { type, data }),
   removeLogo: () => send<{ ok: true }>('POST', '/a/vendor/logo/remove', {}),
+};
+
+/** The shared venue list (Job 10): search, and a vendor's own venue lists. */
+export const venuesApi = {
+  search: (q: string) => request<{ results: VenueHit[] }>(`/directory/venues?q=${encodeURIComponent(q)}`),
+  mine: () => request<{ worked: VenueHit[]; interests: VenueHit[]; max: { worked: number; interests: number } }>('/a/vendor/venues'),
+  add: (b: { list: 'worked' | 'interest'; venueId?: string; name?: string; suburb?: string; region?: string }) => send<{ ok: true; venue: VenueHit }>('POST', '/a/vendor/venues', b),
+  remove: (id: string, list: 'worked' | 'interest') => send<{ ok: true }>('DELETE', `/a/vendor/venues/${encodeURIComponent(id)}?list=${list}`),
 };
 
 /** A message between a vendor and a couple. */
@@ -1274,6 +1282,34 @@ export interface CompanyCapacity {
 }
 /** The Ads bot (Promote → Ads). */
 export type CompanyAds = AdsState & { images: { id: string; file: string; label: string }[]; connected: boolean; missing: string[]; canSpend: boolean };
+/** One venue in the shared list, as the company portal sees it. */
+export interface CompanyVenue {
+  id: string;
+  name: string;
+  suburb: string;
+  state: string;
+  area: string;
+  source: string;
+  source_date: string;
+  listing_id: string | null;
+  listing_slug: string | null;
+  listing_name: string | null;
+  claimed_by: string;
+  hidden_at: string | null;
+  hidden_reason: string;
+}
+export interface CompanyVenues {
+  venues: CompanyVenue[];
+  counts: { total: number; unclaimed: number; claimed: number; hidden: number; seeded: number };
+}
+export interface CompanySuppression {
+  email: string;
+  scope: string;
+  reason: string;
+  note: string;
+  created_at: string;
+}
+
 export const companyApi = {
   capacity: () => request<CompanyCapacity>('/a/company/capacity'),
   accounts: () => request<{ list: CompanyAccountRow[] }>('/a/company/accounts'),
@@ -1298,6 +1334,10 @@ export const companyApi = {
   portals: (slug: string) => request<{ names: string; groups: { title: string; links: { name: string; what: string; url: string }[] }[] }>(`/a/company/weddings/${encodeURIComponent(slug)}/portals`),
   setPlan: (slug: string, body: { plan?: 'free' | 'basic' | 'essentials' | 'complete'; extraEvents?: number }) => send<{ ok: true }>('PUT', `/a/company/weddings/${encodeURIComponent(slug)}/plan`, body),
   listings: () => request<{ listings: CompanyListing[] }>('/a/company/listings'),
+  venues: (q: string, show: string) => request<CompanyVenues>(`/a/company/venues?${new URLSearchParams({ q, show }).toString()}`),
+  hideVenue: (id: string, hidden: boolean) => send<{ ok: true }>('PUT', `/a/company/venues/${encodeURIComponent(id)}`, { hidden }),
+  suppression: () => request<{ entries: CompanySuppression[] }>('/a/company/suppression'),
+  suppress: (email: string, note: string) => send<{ ok: true; venuesHidden: number; listingsHidden: number }>('POST', '/a/company/suppression', { email, note }),
   hideListing: (id: string, hidden: boolean) => send<{ ok: true }>('PUT', `/a/company/listings/${encodeURIComponent(id)}`, { hidden }),
   approveListing: (id: string) => send<{ ok: true }>('PUT', `/a/company/listings/${encodeURIComponent(id)}`, { approve: true }),
   settings: () => request<CompanySettings>('/a/company/settings'),

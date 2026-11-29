@@ -1,5 +1,6 @@
 import type { Env } from '../env';
 import { sendSes } from './ses';
+import { isSuppressed } from './suppression';
 
 /**
  * Email, through Resend (resend.com; free for 3,000 a month) or, with EMAIL_PROVIDER=ses, Amazon SES (the
@@ -60,6 +61,8 @@ export async function sendEmail(
   m: { to: string; subject: string; text: string; html: string; replyTo?: string[]; from?: string; headers?: Record<string, string> },
 ): Promise<boolean> {
   if (!emailReady(env)) return false;
+  // Never to an address on the remove-me list (send-12). A database without the list yet: send as before.
+  if (env.DB && (await isSuppressed(env.DB, m.to).catch(() => false))) return false;
   try {
     if (emailProvider(env) === 'ses') {
       return await sendSes(

@@ -144,7 +144,7 @@ export function VendorOverview({ data, couples, unread, quotesOpen, changes = []
         </p>
       </div>
 
-      {/* On a phone the four figures come after Next 3 things, so all three and "All requests" are on the first
+      {/* On a phone the four figures come after Next 3 things, so all three and "All enquiries" are on the first
           screen above the tab bar (send-10b); a computer keeps them first. */}
       <div className="order-3 lg:order-none grid gap-3 grid-cols-2 lg:grid-cols-4">
         {stats.map(([k, v, to, sub]) => (
@@ -188,7 +188,7 @@ export function VendorOverview({ data, couples, unread, quotesOpen, changes = []
           ))}
           {requests > 0 && (
             <button type="button" onClick={() => go('enquiries')} className="self-start inline-flex items-center min-h-[44px] p-0 border-0 bg-transparent underline cursor-pointer text-[14px]" style={{ color: INK }}>
-              All requests ({requests})
+              All enquiries ({requests})
             </button>
           )}
         </section>

@@ -88,8 +88,52 @@ export const ListingFields = z.object({
   photos: z.array(link.refine((u) => !!u, 'Add a link')).max(6).default([]),
   /** Their packages (a price list), up to eight. */
   packages: z.array(ListingPackage).max(8, 'Up to eight packages.').default([]),
+  /** Their ABN (11 digits; optional): matches an unclaimed venue when they join. Never shown publicly. */
+  abn: z
+    .string()
+    .trim()
+    .transform((s) => s.replace(/\D/g, ''))
+    .refine((s) => !s || s.length === 11, 'An ABN has 11 digits.')
+    .default(''),
+  /** A venue's own listing (category venue, Job 14): its street address and suburb, and how many it holds. */
+  address: z.string().trim().max(160).default(''),
+  suburb: z.string().trim().max(80).default(''),
+  capacityCeremony: z.number().int().min(0).max(5000).default(0),
+  capacityReception: z.number().int().min(0).max(5000).default(0),
 });
 export type ListingFields = z.infer<typeof ListingFields>;
+
+/** A venue is listed in this category (VENDOR_SEARCH.venue): it has an address and capacity, not travel regions. */
+export const VENUE_CATEGORY = 'venue';
+
+/** A public venue from the shared list (the tag picker, couples' search). Never a couple's private venue. */
+export interface VenueHit {
+  id: string;
+  name: string;
+  suburb: string;
+  state: string;
+  /** The area it's in, as the source named it ("Hunter Valley", "Mornington Peninsula"). */
+  area: string;
+  /** The directory region (REGIONS slug), or '' when it's outside them. */
+  region: string;
+  /** A venue has joined and claimed it (its own listing's slug). */
+  listing?: string;
+}
+/** A vendor adds a venue to one of their lists: one from the shared list, or a new public one (name + suburb). */
+export const VenueTag = z
+  .object({
+    list: z.enum(['worked', 'interest']).default('worked'),
+    venueId: z.string().max(60).optional(),
+    name: z.string().trim().min(2, 'Add the venue’s name.').max(100).optional(),
+    suburb: z.string().trim().min(2, 'Add the suburb or town.').max(80).optional(),
+    region: region.optional(),
+    note: z.string().trim().max(120).default(''),
+  })
+  .strict()
+  .refine((v) => !!v.venueId || (!!v.name && !!v.suburb), 'Choose a venue, or add its name and suburb.');
+/** How many venues a vendor can list (Job 10). */
+export const MAX_WORKED_VENUES = 20;
+export const MAX_INTEREST_VENUES = 40;
 
 /** Joining: the listing, plus the account to sign in with. */
 export const ListingJoin = ListingFields.extend({
@@ -135,6 +179,14 @@ export interface Listing extends ListingCard {
   packages: ListingPackage[];
   /** Their logo's address, when they've added one. */
   logo?: string;
+  /** A venue's listing (Job 14): where it is and how many it holds (0 = not said). */
+  address?: string;
+  suburb?: string;
+  capacityCeremony?: number;
+  capacityReception?: number;
+  /** A venue's page: vendors who've worked there, and (quieter) vendors who'd be happy to. */
+  workedHere?: ListingCard[];
+  happyHere?: ListingCard[];
 }
 
 /** The places in a vendor's account menu, in order. */

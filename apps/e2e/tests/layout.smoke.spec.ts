@@ -261,11 +261,11 @@ test('the vendor account wears their look: five places down the side on a comput
     await expect(side.getByRole('button')).toHaveCount(5);
     await side.getByRole('button', { name: 'Your listing' }).click();
   } else {
-    // send-11, Job 28: the couple's tab bar: Overview, Couples, Requests, Calendar, More; no menu button at the top.
+    // send-11, Job 28: the couple's tab bar: Overview, Couples, Enquiries, Calendar, More; no menu button at the top.
     const bar = page.getByRole('navigation', { name: 'Quick menu' });
     await expect(bar).toBeVisible();
     await expect(bar.getByRole('button')).toHaveCount(5);
-    for (const [i, name] of [/^Overview/, /^Couples/, /^Requests/, /^Calendar/, /^More/].entries()) await expect(bar.getByRole('button').nth(i)).toHaveAccessibleName(name);
+    for (const [i, name] of [/^Overview/, /^Couples/, /^Enquiries/, /^Calendar/, /^More/].entries()) await expect(bar.getByRole('button').nth(i)).toHaveAccessibleName(name);
     for (const b of await bar.getByRole('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
     await expect(page.getByRole('button', { name: 'Open the menu' })).toHaveCount(0);
     // More opens the account sheet from the bottom (Escape closes it); Your listing is in it.
@@ -641,14 +641,14 @@ test('send-10b: on a phone the price line and Start your wedding are in the firs
   }
 });
 
-test('send-10b: the sample vendor on a phone: Next 3 things and All requests clear of the tab bar; the stage chips wrap', async ({ page }, info) => {
+test('send-10b: the sample vendor on a phone: Next 3 things and All enquiries clear of the tab bar; the stage chips wrap', async ({ page }, info) => {
   test.skip(!phone(info.project.name), 'phones only');
   await page.goto('/vendors/me?sample=1');
   const next = page.getByRole('region', { name: 'Next 3 things' });
   await expect(next).toBeVisible({ timeout: 20_000 });
   const bar = page.getByRole('navigation', { name: 'Quick menu' });
   const barTop = (await bar.boundingBox())!.y;
-  // In the first screen, above the bar: every one of the three and "All requests".
+  // In the first screen, above the bar: every one of the three and "All enquiries".
   for (const b of await next.getByRole('button').all()) {
     const r = (await b.boundingBox())!;
     expect(r.y + r.height, `${await b.textContent()} above the tab bar`).toBeLessThanOrEqual(barTop + 0.5);
@@ -661,8 +661,8 @@ test('send-10b: the sample vendor on a phone: Next 3 things and All requests cle
     return Math.max(...els.map((e) => e.getBoundingClientRect().bottom));
   });
   expect(lastBottom).toBeLessThanOrEqual((await bar.boundingBox())!.y + 0.5);
-  // Requests: the stage chips wrap, none cut off ("Quoted" was).
-  await bar.getByRole('button', { name: /Requests/ }).click();
+  // Enquiries: the stage chips wrap, none cut off ("Quoted" was).
+  await bar.getByRole('button', { name: /Enquiries/ }).click();
   const chips = page.getByRole('tablist', { name: 'Show enquiries' }).getByRole('tab');
   await expect(chips.first()).toBeVisible();
   const vw = page.viewportSize()!.width;
@@ -794,4 +794,21 @@ test('send-11, Job 28: the front page on a phone: the menu rises from the bottom
   await expect(menu).toBeVisible();
   const m = (await menu.boundingBox())!;
   expect(Math.round(m.y + m.height)).toBe(vh);
+});
+
+test('send-12, Job 14: joining as Venues asks for the address and capacity, never travel regions; nothing sideways, 44px fields', async ({ page }) => {
+  const problems = await watch(page);
+  await page.goto('/vendors/join');
+  const what = page.getByRole('combobox', { name: 'What you do' });
+  await expect(what).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/^Also travel to/)).toBeVisible();
+  await what.selectOption('venue');
+  await expect(page.getByText(/^Also travel to/)).toBeHidden();
+  for (const name of ['Street address', 'Suburb or town', 'Ceremony guests (optional)', 'Reception guests (optional)', 'Hire from ($, optional)', 'ABN (optional, never shown)']) {
+    const f = page.getByLabel(name, { exact: true });
+    await expect(f).toBeVisible();
+    expect((await f.boundingBox())!.height, name).toBeGreaterThanOrEqual(44);
+  }
+  expect(await sideways(page)).toBeLessThanOrEqual(1);
+  expect(problems).toEqual([]);
 });

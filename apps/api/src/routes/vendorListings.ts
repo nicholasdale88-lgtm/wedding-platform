@@ -1,4 +1,4 @@
-import { DEFAULT_VENDOR_LOOK, Enquiry, ListingFields, ListingJoin, ListingPackage, Promos, regionOf, REGIONS, VendorLook, type Listing, type ListingCard } from '@wp/shared';
+import { DEFAULT_VENDOR_LOOK, Enquiry, ListingFields, ListingJoin, ListingPackage, MAX_INTEREST_VENUES, MAX_WORKED_VENUES, Promos, regionOf, REGIONS, VENUE_CATEGORY, VendorLook, VenueTag, type Listing, type ListingCard } from '@wp/shared';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { hashPasscode, passcodeProblem, verifyPasscode } from '../lib/auth';
@@ -10,6 +10,7 @@ import { jsonWritesOnly, requireUser, signIn, type AdminEnv } from './auth';
 import { slugPart } from './signup';
 import { ensureVendorCode, promoUses, readSetting } from './company';
 import { linkByEmail } from './vendorCouples';
+import { claimStatement, emailHashOf, hitOf, matchOrCreatePublic, matchUnclaimed, portfolioOn, searchPublic, type VenueRow } from '../lib/venues';
 
 /**
  * The vendor directory of vendors who've signed up (/api/directory, public) and a vendor's own listing
@@ -75,6 +76,12 @@ interface Row {
   /** migration 0058 */
   look?: string;
   logo_at?: string | null;
+  /** migration 0060: a venue's address, suburb and capacity; any listing's ABN (private). */
+  abn?: string;
+  address?: string;
+  suburb?: string;
+  capacity_ceremony?: number;
+  capacity_reception?: number;
 }
 /** Their saved look, or the default (an older or damaged value never breaks their account). */
 const lookOf = (s: string | undefined): VendorLook => {
@@ -128,7 +135,18 @@ const full = (r: Row): Listing => ({
   photos: list(r.photos),
   packages: packagesOf(r.packages),
   ...(r.logo_at ? { logo: `/api/directory/logo/${encodeURIComponent(r.slug)}?v=${encodeURIComponent(r.logo_at)}` } : {}),
+  // A venue's own details (Job 14).
+  ...(r.category === VENUE_CATEGORY ? { address: r.address ?? '', suburb: r.suburb ?? '', capacityCeremony: r.capacity_ceremony ?? 0, capacityReception: r.capacity_reception ?? 0 } : {}),
 });
+
+/** Approved, shown listings tagged at a venue (worked there, or happy to), most booked first. */
+async function taggedAt(db: D1Database, table: 'vendor_venues' | 'vendor_venue_interests', venueId: string): Promise<ListingCard[]> {
+  const { results } = await db
+    .prepare(`SELECT l.*, ${BOOKED} AS booked FROM ${table} t JOIN vendor_listing l ON l.id = t.listing_id WHERE t.venue_id = ? AND l.hidden = 0 AND l.approved_at IS NOT NULL ORDER BY booked DESC, t.created_at LIMIT 60`)
+    .bind(venueId)
+    .all<Row>();
+  return results.map(card);
+}
 const BOOKED = `(SELECT COUNT(*) FROM vendor_use u WHERE u.dir_id = 'v:' || l.id AND u.booked = 1)`;
 
 /** Keep the listing's row in the shared directory in step (at its home region's centre). */
@@ -193,7 +211,21 @@ export function directoryRoutes() {
   app.get('/v/:slug', async (c) => {
     const r = await c.env.DB.prepare(`SELECT l.*, ${BOOKED} AS booked FROM vendor_listing l WHERE l.slug = ? AND l.hidden = 0 AND l.approved_at IS NOT NULL`).bind(c.req.param('slug')).first<Row>();
     if (!r) return err(c, 404, 'not_found', 'That vendor isn’t listed any more.');
-    return c.json(full(r));
+    const page = full(r);
+    // A venue's page (Job 14): vendors who've worked there, then (quieter) those happy to.
+    if (r.category === VENUE_CATEGORY && (await portfolioOn(c.env.DB))) {
+      const v = await c.env.DB.prepare(`SELECT id FROM venues WHERE listing_id = ? AND visibility = 'public'`).bind(r.id).first<{ id: string }>();
+      page.workedHere = v ? await taggedAt(c.env.DB, 'vendor_venues', v.id) : [];
+      page.happyHere = v ? await taggedAt(c.env.DB, 'vendor_venue_interests', v.id) : [];
+    }
+    return c.json(page);
+  });
+
+  /** The shared venue list, by name, suburb or area (public venues only; Job 10's picker and couples' search). */
+  app.get('/venues', async (c) => {
+    if (!(await portfolioOn(c.env.DB))) return err(c, 404, 'not_found', 'Not here.');
+    if (!(await allow(c.env.DB, `dir-venues:${ipOf(c)}`, 600, 3_600_000))) return err(c, 429, 'slow_down', 'Please wait a minute.');
+    return c.json({ results: await searchPublic(c.env.DB, c.req.query('q') ?? '') });
   });
 
   /** A listed vendor's logo (its address changes when they change it, so it can be kept a long time). */
@@ -251,6 +283,20 @@ export function directoryRoutes() {
       if (!(await verifyPasscode(f.passcode, existing.pass_hash)))
         return err(c, 409, 'exists', 'There is already an account with that email (your wedding’s, perhaps). Use that account’s passcode here to add your listing to it, or sign in.');
     }
+    // A venue (Job 14) is one place: the shared list's row for it is matched (an unclaimed seeded venue, by
+    // email, ABN, phone, website or name) or made, and the new listing is attached to it (a basic claim).
+    // Its listing has an address, not travel regions.
+    const venue = f.category === VENUE_CATEGORY;
+    let claim: { venue: VenueRow; by: 'email' | 'abn' | 'phone' | 'website' | 'name' | 'created' } | null = null;
+    if (venue) {
+      const match = await matchUnclaimed(db, { email: f.email, abn: f.abn, phone: f.phone, website: f.website, name: f.name, suburb: f.suburb, region: f.region });
+      if (match) claim = match;
+      else {
+        const made = await matchOrCreatePublic(db, { name: f.name, suburb: f.suburb, region: f.region, address: f.address, website: f.website, source: 'join' });
+        if (made.venue.listing_id) return err(c, 409, 'claimed', 'That venue is already listed by its own account. If it’s yours, sign in, or contact us and we’ll sort it out.');
+        claim = { venue: made.venue, by: made.created ? 'created' : 'name' };
+      }
+    }
     const base = slugPart(f.name);
     const { results: taken } = await db.prepare(`SELECT slug FROM vendor_listing WHERE slug = ? OR slug LIKE ?`).bind(base, `${base}-%`).all<{ slug: string }>();
     const used = new Set(taken.map((r) => r.slug));
@@ -259,7 +305,7 @@ export function directoryRoutes() {
     const now = new Date().toISOString();
     const userId = existing?.id ?? crypto.randomUUID();
     const id = crypto.randomUUID();
-    const regions = [...new Set(f.regions.filter((r) => r !== f.region))];
+    const regions = venue ? [] : [...new Set(f.regions.filter((r) => r !== f.region))];
     try {
       await db.batch([
         ...(existing
@@ -270,11 +316,14 @@ export function directoryRoutes() {
               ),
             ]),
         db.prepare(
-          `INSERT INTO vendor_listing (id, user_id, slug, name, category, region, regions, contact_name, email, phone, website, instagram, about, price_from, photos, packages, hidden, approved_at, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)`,
-        ).bind(id, userId, slug, f.name, f.category, f.region, JSON.stringify(regions), f.contactName, f.email, f.phone, f.website, f.instagram.replace(/^@/, ''), f.about, f.priceFrom, JSON.stringify(f.photos), JSON.stringify(f.packages), now, now),
+          `INSERT INTO vendor_listing (id, user_id, slug, name, category, region, regions, contact_name, email, phone, website, instagram, about, price_from, photos, packages, hidden, approved_at, created_at, updated_at,
+             abn, address, suburb, capacity_ceremony, capacity_reception)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(id, userId, slug, f.name, f.category, f.region, JSON.stringify(regions), f.contactName, f.email, f.phone, f.website, f.instagram.replace(/^@/, ''), f.about, f.priceFrom, JSON.stringify(f.photos), JSON.stringify(f.packages), now, now,
+          f.abn, venue ? f.address : '', venue ? f.suburb : '', venue ? f.capacityCeremony : 0, venue ? f.capacityReception : 0),
         // Waiting for approval: not in the planner's finder yet either.
         mirror(db, id, f, true, now),
+        ...(claim ? [claimStatement(db, claim.venue.id, id, claim.by, now, { abn: f.abn, phone: f.phone, email_hash: await emailHashOf(f.email) })] : []),
       ]);
     } catch {
       return err(c, 409, 'exists', 'There is already an account with that email. Sign in instead.');
@@ -285,7 +334,8 @@ export function directoryRoutes() {
     // their couples from the start, with those quote requests waiting.
     await linkByEmail(db, id, f.email).catch(() => undefined);
     await signIn(c, { id: userId, email: f.email });
-    return c.json({ slug });
+    // A venue: which row it now owns, and how it was matched (the company sees this when approving).
+    return c.json({ slug, ...(claim ? { venue: { id: claim.venue.id, name: claim.venue.name, matched: claim.by } } : {}) });
   });
 
   return app;
@@ -335,7 +385,7 @@ export function vendorAccountRoutes() {
       partner: code ? { code, percentOff: 10, uses } : null,
       // Their own "from" price as they set it (the public card may stand in their cheapest package).
       // Their logo comes from their own account (it shows while the listing waits for approval too).
-      listing: { ...full(r), ...(r.logo_at ? { logo: `/api/a/vendor/logo?v=${encodeURIComponent(r.logo_at)}` } : {}), priceFrom: r.price_from, email: r.email, hidden: !!r.hidden, pending: !r.approved_at, look: lookOf(r.look) },
+      listing: { ...full(r), ...(r.logo_at ? { logo: `/api/a/vendor/logo?v=${encodeURIComponent(r.logo_at)}` } : {}), priceFrom: r.price_from, email: r.email, abn: r.abn ?? '', hidden: !!r.hidden, pending: !r.approved_at, look: lookOf(r.look) },
       enquiries: results.map((e) => ({
         id: e.id, name: e.name, email: e.email, phone: e.phone, date: e.date, guests: e.guests, message: e.message, read: !!e.read, stage: stageOf(e.stage), note: e.note, at: e.created_at,
       })),
@@ -389,14 +439,78 @@ export function vendorAccountRoutes() {
     if (!b.success) return err(c, 400, 'invalid', b.error.issues[0]?.message ?? 'Please check the form.');
     const f = b.data;
     const now = new Date().toISOString();
-    const regions = [...new Set(f.regions.filter((x) => x !== f.region))];
+    const venue = f.category === VENUE_CATEGORY;
+    const regions = venue ? [] : [...new Set(f.regions.filter((x) => x !== f.region))];
     await c.env.DB.batch([
       c.env.DB.prepare(
-        `UPDATE vendor_listing SET name = ?, category = ?, region = ?, regions = ?, contact_name = ?, phone = ?, website = ?, instagram = ?, about = ?, price_from = ?, photos = ?, packages = ?, updated_at = ? WHERE id = ?`,
-      ).bind(f.name, f.category, f.region, JSON.stringify(regions), f.contactName, f.phone, f.website, f.instagram.replace(/^@/, ''), f.about, f.priceFrom, JSON.stringify(f.photos), JSON.stringify(f.packages), now, r.id),
+        `UPDATE vendor_listing SET name = ?, category = ?, region = ?, regions = ?, contact_name = ?, phone = ?, website = ?, instagram = ?, about = ?, price_from = ?, photos = ?, packages = ?,
+           abn = ?, address = ?, suburb = ?, capacity_ceremony = ?, capacity_reception = ?, updated_at = ? WHERE id = ?`,
+      ).bind(f.name, f.category, f.region, JSON.stringify(regions), f.contactName, f.phone, f.website, f.instagram.replace(/^@/, ''), f.about, f.priceFrom, JSON.stringify(f.photos), JSON.stringify(f.packages),
+        f.abn, venue ? f.address : '', venue ? f.suburb : '', venue ? f.capacityCeremony : 0, venue ? f.capacityReception : 0, now, r.id),
       mirror(c.env.DB, r.id, f, !!r.hidden || !r.approved_at, now),
     ]);
+    // A listing that became a venue owns its place in the shared list too.
+    if (venue && !(await c.env.DB.prepare(`SELECT 1 FROM venues WHERE listing_id = ?`).bind(r.id).first())) {
+      const made = await matchOrCreatePublic(c.env.DB, { name: f.name, suburb: f.suburb, region: f.region, address: f.address, website: f.website, source: 'listing' });
+      if (!made.venue.listing_id) await claimStatement(c.env.DB, made.venue.id, r.id, made.created ? 'created' : 'name', now, { abn: f.abn, phone: f.phone, email_hash: await emailHashOf(r.email) }).run();
+    }
     return c.json({ ok: true, slug: r.slug });
+  });
+
+  /** Their venues (Job 10): where they've worked (up to 20) and where they'd like to (up to 40). */
+  app.get('/venues', async (c) => {
+    const r = await mine(c);
+    if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
+    if (!(await portfolioOn(c.env.DB))) return err(c, 404, 'not_found', 'Not here.');
+    const of = async (table: string) =>
+      (
+        await c.env.DB.prepare(`SELECT v.*, t.created_at AS tagged_at FROM ${table} t JOIN venues v ON v.id = t.venue_id WHERE t.listing_id = ? ORDER BY t.created_at`)
+          .bind(r.id)
+          .all<VenueRow>()
+      ).results.map(hitOf);
+    return c.json({ worked: await of('vendor_venues'), interests: await of('vendor_venue_interests'), max: { worked: MAX_WORKED_VENUES, interests: MAX_INTEREST_VENUES } });
+  });
+  /** Add a venue to a list: one from the shared list, or a new public one (never twice; a venue is on one list only). */
+  app.post('/venues', async (c) => {
+    const r = await mine(c);
+    if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
+    if (!(await portfolioOn(c.env.DB))) return err(c, 404, 'not_found', 'Not here.');
+    const b = VenueTag.safeParse(await readJson(c.req.raw));
+    if (!b.success) return err(c, 400, 'invalid', b.error.issues[0]?.message ?? 'Please check the venue.');
+    const t = b.data;
+    const db = c.env.DB;
+    let venue: VenueRow | null;
+    if (t.venueId) {
+      venue = await db.prepare(`SELECT * FROM venues WHERE id = ? AND visibility = 'public' AND hidden_at IS NULL`).bind(t.venueId).first<VenueRow>();
+      if (!venue) return err(c, 404, 'not_found', 'That venue isn’t in the list.');
+    } else {
+      if (!(await allow(db, `venue-add:${c.get('user').id}`, 30, 86_400_000))) return err(c, 429, 'slow_down', 'That’s a lot of new venues today. Try again tomorrow.');
+      venue = (await matchOrCreatePublic(db, { name: t.name!, suburb: t.suburb!, region: t.region ?? r.region, source: `vendor:${r.id}` })).venue;
+    }
+    const worked = t.list === 'worked';
+    const table = worked ? 'vendor_venues' : 'vendor_venue_interests';
+    const max = worked ? MAX_WORKED_VENUES : MAX_INTEREST_VENUES;
+    const n = await db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE listing_id = ? AND venue_id <> ?`).bind(r.id, venue.id).first<{ n: number }>();
+    if ((n?.n ?? 0) >= max) return err(c, 400, 'too_many', worked ? `Up to ${max} venues you’ve worked at.` : `Up to ${max} venues you’d like to work at.`);
+    // Worked at a venue: it comes off "would like to" (never on both lists). Already worked there: it stays there.
+    if (!worked && (await db.prepare(`SELECT 1 FROM vendor_venues WHERE listing_id = ? AND venue_id = ?`).bind(r.id, venue.id).first()))
+      return err(c, 409, 'already', 'That venue is already on the list of venues you’ve worked at.');
+    const now = new Date().toISOString();
+    await db.batch([
+      worked
+        ? db.prepare(`INSERT INTO vendor_venues (listing_id, venue_id, note, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (listing_id, venue_id) DO UPDATE SET note = excluded.note`).bind(r.id, venue.id, t.note, now)
+        : db.prepare(`INSERT OR IGNORE INTO vendor_venue_interests (listing_id, venue_id, created_at) VALUES (?, ?, ?)`).bind(r.id, venue.id, now),
+      ...(worked ? [db.prepare(`DELETE FROM vendor_venue_interests WHERE listing_id = ? AND venue_id = ?`).bind(r.id, venue.id)] : []),
+    ]);
+    return c.json({ ok: true, venue: hitOf(venue) });
+  });
+  /** Take a venue off one of their lists (the venue itself stays in the shared list). */
+  app.delete('/venues/:venueId', async (c) => {
+    const r = await mine(c);
+    if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
+    const table = c.req.query('list') === 'interest' ? 'vendor_venue_interests' : 'vendor_venues';
+    await c.env.DB.prepare(`DELETE FROM ${table} WHERE listing_id = ? AND venue_id = ?`).bind(r.id, c.req.param('venueId')).run();
+    return c.json({ ok: true });
   });
 
   /** Their account's look: colours, menu style, logo shape, the line under their name, the menu's places. */

@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import seedJson from '../../../seed/sophie-nicholas.json';
+import seedSql from '../migrations/0061_venues_seed.sql?raw';
+import type { Env } from '../src/env';
+import { createApp } from '../src/index';
+import { hashPasscode } from '../src/lib/auth';
+import { sendEmail } from '../src/lib/email';
+import { emailHashOf, keyOf, webKeyOf } from '../src/lib/venues';
+import { buildSeed } from '../src/seed/build';
+import { testD1 } from './support/d1';
+
+/**
+ * send-12 (build-specs-02 Jobs 10 and 14): the venue seed (unclaimed, idempotent), the shared venue list and the
+ * vendor tag picker, venues joining (a basic claim instead of a duplicate), the company hiding a venue, and the
+ * remove-me list (never emailed, listings hidden).
+ */
+describe('venues', () => {
+  let t: Awaited<ReturnType<typeof testD1>>;
+  let env: Env;
+  const app = createApp();
+  const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext;
+  const call = (path: string, init: RequestInit = {}, cookie = '', ip = '1.1.1.1') =>
+    app.request(`/api${path}`, { ...init, headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip, ...(cookie ? { cookie } : {}), ...init.headers } }, env, ctx);
+  const cookieOf = (r: Response) => (r.headers.get('set-cookie') ?? '').split(';')[0]!;
+  const json = <T>(r: Response) => r.json() as Promise<T>;
+  const base = { regions: [], contactName: 'Jo', phone: '', website: '', instagram: '', about: '', priceFrom: 0, photos: [], passcode: 'long-enough-1', company: '' };
+  let ip = 0;
+  /** A vendor joins and is approved (as the company portal's Approve does). */
+  const join = async (f: Record<string, unknown>) => {
+    const res = await call('/directory/join', { method: 'POST', body: JSON.stringify({ ...base, ...f }) }, '', `9.0.${++ip}.1`);
+    if (res.status === 200) {
+      await t.db.prepare(`UPDATE vendor_listing SET approved_at = '2026-11-30T00:00:00.000Z' WHERE email = ?`).bind(f.email).run();
+    }
+    return res;
+  };
+  const owner = async () => cookieOf(await call('/a/auth/login', { method: 'POST', body: JSON.stringify({ email: 'owner@example.com', passcode: 'valley-2027' }) }, '', '8.0.0.9'));
+  const applySeed = async () => {
+    for (const stmt of seedSql.split(/;\n/).map((x) => x.replace(/^--[^\n]*\n?/gm, '').trim()).filter(Boolean)) await t.db.prepare(stmt).run();
+  };
+  const count = async (where = '1') => (await t.db.prepare(`SELECT COUNT(*) AS n FROM venues WHERE ${where}`).first<{ n: number }>())!.n;
+  /** A seeded-like unclaimed venue (as the seed writes them). */
+  const seedOne = async (v: { id: string; name: string; suburb?: string; state: string; region?: string; email?: string; website?: string }) =>
+    t.db
+      .prepare(
+        `INSERT INTO venues (id, name, name_key, suburb, suburb_key, state, region, website, web_key, email_hash, visibility, slug, source, source_date, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'public', ?, 'seed:test', '2026-11-30', '2026-11-30T00:00:00.000Z', '2026-11-30T00:00:00.000Z')`,
+      )
+      .bind(v.id, v.name, keyOf(v.name), v.suburb ?? '', keyOf(v.suburb), v.state, v.region ?? '', v.website ?? '', webKeyOf(v.website), await emailHashOf(v.email), v.id)
+      .run();
+
+  beforeEach(async () => {
+    t = await testD1();
+    const stmts = buildSeed(seedJson, { ownerEmail: 'owner@example.com', ownerPassHash: await hashPasscode('valley-2027') });
+    await t.db.batch(stmts.map((s) => t.db.prepare(s.sql).bind(...s.params)));
+    env = { DB: t.db, PUBLIC_BASE_URL: 'https://example.com', SESSION_SECRET: 'test-secret-for-sessions-000000', SUPER_ADMINS: 'owner@example.com' };
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    return t.dispose();
+  });
+
+  it('the seed: 1,599 unclaimed public venues from 1,603 rows, no email addresses, each with a source and date; run again it adds nothing', async () => {
+    expect(seedSql).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.]+/); // hashes only, never an address
+    await applySeed();
+    expect(await count()).toBe(1599);
+    expect(await count(`listing_id IS NULL AND visibility = 'public' AND hidden_at IS NULL`)).toBe(1599);
+    expect(await count(`source NOT LIKE 'seed:%' OR source_date <> '2026-11-30' OR source_url = ''`)).toBe(0);
+    expect(await count(`email_hash <> ''`)).toBe(363);
+    // The same venue listed twice in the research (Collits' Inn, with and without its suburb) is one row.
+    expect(await count(`name_key = 'collits inn'`)).toBe(1);
+    await applySeed();
+    expect(await count()).toBe(1599);
+  });
+
+  it('the shared list: "Larkwood Estate, Lovedale" added twice is one row; search ignores case and never shows a private or hidden venue', async () => {
+    const res = await join({ name: 'Wildflower Studio', category: 'florist', region: 'hunter-valley', email: 'jess@wildflower.example' });
+    expect(res.status).toBe(200);
+    const vendor = cookieOf(res);
+    const add = (body: Record<string, unknown>) => call('/a/vendor/venues', { method: 'POST', body: JSON.stringify(body) }, vendor);
+    expect((await add({ name: 'Larkwood Estate', suburb: 'Lovedale', region: 'hunter-valley' })).status).toBe(200);
+    expect((await add({ name: 'larkwood  estate', suburb: 'LOVEDALE', list: 'worked' })).status).toBe(200);
+    expect(await count(`name_key = 'larkwood estate'`)).toBe(1);
+    const mine = await json<{ worked: { name: string }[]; interests: unknown[] }>(await call('/a/vendor/venues', {}, vendor));
+    expect(mine.worked.map((v) => v.name)).toEqual(['Larkwood Estate']);
+    // A couple's private venue (Job 12) and a hidden one never show in search.
+    await t.db
+      .prepare(`INSERT INTO venues (id, name, name_key, suburb, suburb_key, state, visibility, wedding_id, created_at, updated_at) VALUES ('p1', 'Larkwood Back Paddock', 'larkwood back paddock', 'Lovedale', 'lovedale', 'NSW', 'private', 'w1', '2026-11-30', '2026-11-30')`)
+      .run();
+    await seedOne({ id: 'h1', name: 'Larkwood Hall', suburb: 'Lovedale', state: 'NSW' });
+    await t.db.prepare(`UPDATE venues SET hidden_at = '2026-11-30' WHERE id = 'h1'`).run();
+    const hits = await json<{ results: { name: string }[] }>(await call('/directory/venues?q=LARKWOOD'));
+    expect(hits.results.map((h) => h.name)).toEqual(['Larkwood Estate']);
+    // On the worked-at list, it can't also be on the would-like-to list; worked-at takes it off that list.
+    const id = (await json<{ results: { id: string }[] }>(await call('/directory/venues?q=larkwood'))).results[0]!.id;
+    expect((await add({ venueId: id, list: 'interest' })).status).toBe(409);
+  });
+
+  it('a venue joins as Venues: it claims its unclaimed seeded row (by email), no second row, no travel regions; a florist who tagged it shows on its page', async () => {
+    await seedOne({ id: 'vs_larkwood', name: 'Larkwood Estate', suburb: 'Lovedale', state: 'NSW', region: 'hunter-valley', email: 'Events@Larkwood.example' });
+    // A florist tags it first (it's in the shared list, unclaimed).
+    const florist = cookieOf(await join({ name: 'Wildflower Studio', category: 'florist', region: 'hunter-valley', email: 'jess@wildflower.example' }));
+    expect((await call('/a/vendor/venues', { method: 'POST', body: JSON.stringify({ venueId: 'vs_larkwood' }) }, florist)).status).toBe(200);
+    const res = await join({ name: 'Larkwood', category: 'venue', region: 'hunter-valley', regions: ['sydney'], suburb: 'Lovedale', address: '1 Wine Country Dr', capacityReception: 180, email: 'events@larkwood.example' });
+    expect(res.status).toBe(200);
+    const body = await json<{ slug: string; venue: { id: string; matched: string } }>(res);
+    expect(body.venue).toMatchObject({ id: 'vs_larkwood', matched: 'email' });
+    expect(await count()).toBe(1);
+    const l = await t.db.prepare(`SELECT id, regions, capacity_reception, suburb FROM vendor_listing WHERE slug = ?`).bind(body.slug).first<{ id: string; regions: string; capacity_reception: number; suburb: string }>();
+    expect(l).toMatchObject({ regions: '[]', capacity_reception: 180, suburb: 'Lovedale' });
+    expect((await t.db.prepare(`SELECT listing_id, claimed_by FROM venues WHERE id = 'vs_larkwood'`).first())).toEqual({ listing_id: l!.id, claimed_by: 'email' });
+    const page = await json<{ workedHere: { name: string }[]; happyHere: unknown[]; capacityReception: number }>(await call(`/directory/v/${body.slug}`));
+    expect(page.workedHere.map((v) => v.name)).toEqual(['Wildflower Studio']);
+    expect(page.happyHere).toEqual([]);
+    expect(page.capacityReception).toBe(180);
+    // Claimed: the next venue that matches it by name doesn't get it.
+    const again = await join({ name: 'Larkwood Estate', category: 'venue', region: 'hunter-valley', suburb: 'Lovedale', email: 'someone@else.example' });
+    expect(again.status).toBe(409);
+    expect(await count()).toBe(1);
+  });
+
+  it('a basic claim by name in the same state (the seed has no suburb), by ABN, by website; a venue with no match makes its own row', async () => {
+    await seedOne({ id: 'vs_abbey', name: 'The Abbey', state: 'NSW' });
+    await seedOne({ id: 'vs_web', name: 'Bayview House', suburb: 'Mosman', state: 'NSW', website: 'https://www.bayview.example/weddings' });
+    await seedOne({ id: 'vs_vic', name: 'Riverbend', suburb: 'Warrandyte', state: 'VIC' });
+    const by = async (f: Record<string, unknown>) => (await json<{ venue?: { id: string; matched: string } }>(await join({ category: 'venue', ...f }))).venue;
+    expect(await by({ name: 'Abbey', region: 'sydney', suburb: 'Annandale', email: 'a@abbey.example' })).toMatchObject({ id: 'vs_abbey', matched: 'name' });
+    expect(await by({ name: 'Bayview Weddings', region: 'sydney', website: 'https://bayview.example', email: 'b@bayview.example' })).toMatchObject({ id: 'vs_web', matched: 'website' });
+    // Riverbend in another state isn't this one: a new row.
+    const nsw = await by({ name: 'Riverbend', region: 'south-coast', suburb: 'Moruya', email: 'r@riverbend.example', abn: '51 824 753 556' });
+    expect(nsw?.id).not.toBe('vs_vic');
+    expect(nsw?.matched).toBe('created');
+    expect(await count()).toBe(4);
+    expect((await t.db.prepare(`SELECT abn FROM venues WHERE id = ?`).bind(nsw!.id).first<{ abn: string }>())!.abn).toBe('51824753556');
+  });
+
+  it('the company hides a venue (and shows it again: never deleted); the remove-me list hides its venues and listings and they are never emailed', async () => {
+    await seedOne({ id: 'vs_one', name: 'Gunners Barracks', suburb: 'Mosman', state: 'NSW', email: 'events@gunners.example' });
+    const boss = await owner();
+    const hide = (hidden: boolean) => call('/a/company/venues/vs_one', { method: 'PUT', body: JSON.stringify({ hidden, reason: 'Closed' }) }, boss);
+    expect((await hide(true)).status).toBe(200);
+    expect((await json<{ results: unknown[] }>(await call('/directory/venues?q=gunners'))).results).toHaveLength(0);
+    const list = await json<{ counts: { total: number; hidden: number } }>(await call('/a/company/venues?show=hidden', {}, boss));
+    expect(list.counts).toMatchObject({ total: 1, hidden: 1 });
+    expect((await hide(false)).status).toBe(200);
+    expect((await json<{ results: unknown[] }>(await call('/directory/venues?q=gunners'))).results).toHaveLength(1);
+    // Not the company: no.
+    const florist = cookieOf(await join({ name: 'Wildflower Studio', category: 'florist', region: 'sydney', email: 'jess@wildflower.example' }));
+    expect((await call('/a/company/venues/vs_one', { method: 'PUT', body: JSON.stringify({ hidden: true }) }, florist)).status).toBeGreaterThanOrEqual(401);
+    // Remove me: the venue (matched by its hashed email) and the listing are hidden; nothing is emailed to them.
+    for (const email of ['EVENTS@gunners.example', 'jess@wildflower.example']) {
+      const r = await call('/a/company/suppression', { method: 'POST', body: JSON.stringify({ email }) }, boss);
+      expect(r.status).toBe(200);
+    }
+    expect(await count(`hidden_at IS NOT NULL`)).toBe(1);
+    expect((await t.db.prepare(`SELECT hidden FROM vendor_listing WHERE email = 'jess@wildflower.example'`).first<{ hidden: number }>())!.hidden).toBe(1);
+    expect((await json<{ entries: { email: string }[] }>(await call('/a/company/suppression', {}, boss))).entries.map((e) => e.email).sort()).toEqual(['events@gunners.example', 'jess@wildflower.example']);
+    const sent = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', sent);
+    const mailEnv = { ...env, RESEND_API_KEY: 're_test', EMAIL_FROM: 'The Yes List <hello@example.com>' } as Env;
+    expect(await sendEmail(mailEnv, { to: 'Jess@Wildflower.example', subject: 'Hi', text: 'Hi', html: '<p>Hi</p>' })).toBe(false);
+    expect(sent).not.toHaveBeenCalled();
+    expect(await sendEmail(mailEnv, { to: 'someone@else.example', subject: 'Hi', text: 'Hi', html: '<p>Hi</p>' })).toBe(true);
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  it('venue portfolios switched off: the picker and its APIs are hidden; the rows stay', async () => {
+    await seedOne({ id: 'vs_one', name: 'Gunners Barracks', suburb: 'Mosman', state: 'NSW' });
+    await t.db.prepare(`INSERT OR REPLACE INTO platform_setting (key, value, updated_at) VALUES ('site', '{"venuePortfolio":false}', '2026-11-30')`).run();
+    expect((await call('/directory/venues?q=gunners')).status).toBe(404);
+    const florist = cookieOf(await join({ name: 'Wildflower Studio', category: 'florist', region: 'sydney', email: 'jess@wildflower.example' }));
+    expect((await call('/a/vendor/venues', {}, florist)).status).toBe(404);
+    expect(await count()).toBe(1);
+  });
+});

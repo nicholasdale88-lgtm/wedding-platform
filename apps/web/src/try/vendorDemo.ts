@@ -1,4 +1,4 @@
-import type { ProposalSummary } from '@wp/shared';
+import type { ProposalSummary, VenueHit } from '@wp/shared';
 import type { LinkedVendor, MyListing, VendorChatMessage, VendorCouple, VendorCoupleDetails } from '../lib/api';
 
 /**
@@ -130,7 +130,32 @@ const withLast = (c: VendorCouple): VendorCouple => {
 };
 
 /** The vendor's side of the sample, by API path. */
+/** The sample's venues (Job 10): a few from the shared list, the first one worked at. Kept in this tab only. */
+const SAMPLE_VENUES: VenueHit[] = [
+  { id: 's-larkwood', name: 'Larkwood Estate', suburb: 'Lovedale', state: 'NSW', area: 'Hunter Valley', region: 'hunter-valley' },
+  { id: 's-bells', name: 'Bells at Killcare', suburb: 'Killcare', state: 'NSW', area: 'Central Coast', region: 'central-coast' },
+  { id: 's-gunners', name: 'Gunners Barracks', suburb: 'Mosman', state: 'NSW', area: 'Sydney', region: 'sydney' },
+  { id: 's-osborn', name: 'Osborn House', suburb: 'Bowral', state: 'NSW', area: 'Southern Highlands', region: 'southern-highlands' },
+];
+const myVenues: { worked: VenueHit[]; interests: VenueHit[] } = { worked: [SAMPLE_VENUES[0]!], interests: [] };
+
 export function vendorDemo(path: string, method: string, body: Record<string, unknown>): unknown {
+  if (path === '/directory/venues') return { results: SAMPLE_VENUES };
+  if (path === '/a/vendor/venues' && method === 'GET') return { ...myVenues, max: { worked: 20, interests: 40 } };
+  if (path === '/a/vendor/venues' && method === 'POST') {
+    const v = SAMPLE_VENUES.find((x) => x.id === body.venueId) ?? (body.name ? { id: `s-${Date.now()}`, name: String(body.name), suburb: String(body.suburb ?? ''), state: 'NSW', area: '', region: String(body.region ?? '') } : null);
+    if (!v) return null;
+    myVenues.worked = myVenues.worked.filter((x) => x.id !== v.id);
+    myVenues.interests = myVenues.interests.filter((x) => x.id !== v.id);
+    (body.list === 'interest' ? myVenues.interests : myVenues.worked).push(v);
+    return { ok: true, venue: v };
+  }
+  if (path.startsWith('/a/vendor/venues/') && method === 'DELETE') {
+    const id = decodeURIComponent(path.slice('/a/vendor/venues/'.length));
+    myVenues.worked = myVenues.worked.filter((x) => x.id !== id);
+    myVenues.interests = myVenues.interests.filter((x) => x.id !== id);
+    return { ok: true };
+  }
   if (path === '/a/vendor' && method === 'PUT') {
     Object.assign(listing.listing, body);
     return { ok: true, slug: listing.listing.slug };
