@@ -284,9 +284,9 @@ export function VendorShell({
   const footLink = 'flex items-center gap-3 px-3 min-h-[44px] rounded-[12px] no-underline text-[14px] border-0 bg-transparent cursor-pointer text-left hover:bg-[rgba(127,127,127,.12)]';
 
   return (
-    <div className="min-h-screen bg-[#f6f0e2] lg:grid lg:grid-cols-[276px_minmax(0,1fr)]" style={{ color: INK, fontFamily: sans }}>
+    <div className="min-h-screen bg-[#f6f0e2] min-[760px]:grid min-[760px]:grid-cols-[276px_minmax(0,1fr)]" style={{ color: INK, fontFamily: sans }}>
       {/* A computer: their menu down the side. */}
-      <aside className="hidden lg:flex flex-col gap-6 sticky top-0 h-screen overflow-y-auto [scrollbar-width:thin] px-4 pt-7 pb-5" style={side}>
+      <aside className="hidden min-[760px]:flex flex-col gap-6 sticky top-0 h-screen overflow-y-auto [scrollbar-width:thin] px-4 pt-7 pb-5" style={side}>
         <div className="px-2">{brand(look.logoShape === 'wide' ? 56 : 64)}</div>
         <nav aria-label="Your vendor account" className="flex flex-col gap-4">
           <ul className="m-0 p-0 list-none flex flex-col gap-[2px]">{TOP.map((t) => item(t, go))}</ul>
@@ -311,7 +311,7 @@ export function VendorShell({
 
       <div className="min-w-0 flex flex-col">
         {/* A phone: their logo and name at the top. */}
-        <header className="lg:hidden sticky top-0 z-20 flex items-center gap-3 px-4 py-2 min-h-[60px]" style={{ ...side, borderRight: 0, boxShadow: '0 2px 10px rgba(0,0,0,.12)' }}>
+        <header className="min-[760px]:hidden sticky top-0 z-20 flex items-center gap-3 px-4 py-2 min-h-[60px]" style={{ ...side, borderRight: 0, boxShadow: '0 2px 10px rgba(0,0,0,.12)' }}>
           <VendorLogo src={listing.logo} name={listing.name} shape={look.logoShape} size={40} accent={c.accent} />
           <span className="flex-1 min-w-0">
             <strong className="block text-[19px] leading-[1.1] font-normal truncate" style={{ fontFamily: serif }}>
@@ -325,7 +325,7 @@ export function VendorShell({
 
         {/* On a phone the page ends clear of the tab bar: its height (56px) plus the safe area, and room to
             breathe; anything scrolled into view stops above it too (the scroll padding, above; send-10b, send-11). */}
-        <main className="w-full max-w-[1120px] mx-auto px-4 lg:px-10 pt-5 lg:pt-9 pb-[calc(56px+env(safe-area-inset-bottom)+40px)] lg:pb-16 min-w-0">
+        <main className="w-full max-w-[1120px] mx-auto px-4 min-[760px]:px-10 pt-5 min-[760px]:pt-9 pb-[calc(56px+env(safe-area-inset-bottom)+40px)] min-[760px]:pb-16 min-w-0">
           <div className="flex flex-col gap-1 pb-4">
             <span className="text-[12px] tracking-[.16em] uppercase font-semibold" style={{ color: c.accent }}>
               {here.label}
@@ -359,7 +359,7 @@ export function VendorShell({
             Calendar, and More (Your listing, Your look, Recommend us, See your page, Sign out). No menu at the top. */}
         <BottomTabBar
           label="Quick menu"
-          className="lg:hidden"
+          className="min-[760px]:hidden"
           colours={{ bg: '#fffdf8', line: mix(c.tint, 0, 0.1), on: c.accent, off: '#6b7464' }}
           tabs={[
             ...BAR.map((t) => ({ key: t.key, label: t.short, icon: ICON[t.icon], on: here.key === t.key && !more, badge: badgeOf(t), onClick: () => pick(t.opens) })),
@@ -432,7 +432,7 @@ function MoreSheet({
   }, []); // eslint-disable-line
   const row = 'flex items-center gap-3 px-3 min-h-[48px] rounded-[12px] no-underline text-[15px] border-0 bg-transparent cursor-pointer text-left w-full';
   return (
-    <div className="lg:hidden fixed inset-0 z-40 flex flex-col justify-end">
+    <div className="min-[760px]:hidden fixed inset-0 z-40 flex flex-col justify-end">
       <button type="button" aria-label="Close the menu" onClick={onClose} className="absolute inset-0 border-0 cursor-default" style={{ background: 'rgba(20,24,18,.45)' }} />
       <div
         ref={panel}

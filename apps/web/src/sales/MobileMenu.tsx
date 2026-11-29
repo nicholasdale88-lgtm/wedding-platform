@@ -13,7 +13,7 @@ export interface MenuLink {
  * The header's links on a phone: a Menu button that opens a sheet with every link the computer header
  * shows. The sheet is a modal dialog: focus moves into it and stays there (Tab wraps), Escape or the
  * close button or tapping outside closes it, choosing a link closes it, and focus returns to the button.
- * Hidden from sm (640px) up, where the links sit in the header itself. The sheet rises from the bottom of the
+ * Hidden from 760px up (send-12: the same width as the couple's and vendor's tab bars), where the links sit in the header itself. The sheet rises from the bottom of the
  * screen (send-11, Job 28: the links in reach of a thumb), clear of the phone's home bar.
  */
 export function MobileMenu({ links, ink, paper, title }: { links: MenuLink[]; ink: string; paper: string; title: ReactNode }) {
@@ -69,7 +69,7 @@ export function MobileMenu({ links, ink, paper, title }: { links: MenuLink[]; in
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(true)}
-        className="sm:hidden inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-3 rounded-full border bg-transparent cursor-pointer text-[15px]"
+        className="min-[760px]:hidden inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-3 rounded-full border bg-transparent cursor-pointer text-[15px]"
         style={{ color: ink, borderColor: `${ink}40` }}
       >
         <svg aria-hidden width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -79,7 +79,7 @@ export function MobileMenu({ links, ink, paper, title }: { links: MenuLink[]; in
       </button>
       {open &&
         createPortal(
-          <div className="sm:hidden fixed inset-0 z-[80]" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)} style={{ background: 'rgba(27,34,24,.45)' }}>
+          <div className="min-[760px]:hidden fixed inset-0 z-[80]" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)} style={{ background: 'rgba(27,34,24,.45)' }}>
             <div
               ref={sheet}
               id={id}

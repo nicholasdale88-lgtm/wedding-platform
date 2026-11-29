@@ -238,7 +238,7 @@ export function SalesPage() {
   }, []);
   return (
     // On a phone the page ends clear of the sticky Start bar (its height and the safe area).
-    <div className="min-h-screen pb-[calc(64px+env(safe-area-inset-bottom))] sm:pb-0" style={{ background: CREAM, color: INK, fontFamily: sans }}>
+    <div className="min-h-screen pb-[calc(64px+env(safe-area-inset-bottom))] min-[760px]:pb-0" style={{ background: CREAM, color: INK, fontFamily: sans }}>
       <ShowcaseStyles />
       <RecommendedBy />
       {site?.banner && (
@@ -258,10 +258,10 @@ export function SalesPage() {
           <Wordmark size={22} />
         </Link>
         <nav aria-label="Main" className="flex items-center gap-3 sm:gap-5 text-[15px]">
-          <a href="#pricing" className="no-underline hidden sm:inline-flex items-center min-h-[44px]" style={{ color: INK }}>
+          <a href="#pricing" className="no-underline hidden min-[760px]:inline-flex items-center min-h-[44px]" style={{ color: INK }}>
             Pricing
           </a>
-          <Link to="/admin" className="no-underline hidden sm:inline-flex items-center min-h-[44px]" style={{ color: INK }}>
+          <Link to="/admin" className="no-underline hidden min-[760px]:inline-flex items-center min-h-[44px]" style={{ color: INK }}>
             Sign in
           </Link>
           <a href="#start" className="inline-flex items-center min-h-[44px] px-5 rounded-full no-underline text-[14px] font-semibold whitespace-nowrap" style={{ background: INK, color: '#fbf1e8' }}>
@@ -626,7 +626,7 @@ function StickyStart({ price }: { price: string }) {
   }, []);
   if (!show) return null;
   return (
-    <div role="region" aria-label="Start your wedding" className="sm:hidden fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 px-4 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] border-t border-[#ecdcd3] shadow-[0_-8px_24px_rgba(46,36,48,.12)]" style={{ background: 'rgba(255,250,245,.97)' }}>
+    <div role="region" aria-label="Start your wedding" className="min-[760px]:hidden fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 px-4 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] border-t border-[#ecdcd3] shadow-[0_-8px_24px_rgba(46,36,48,.12)]" style={{ background: 'rgba(255,250,245,.97)' }}>
       <span className="text-[14px] leading-tight" style={{ color: SOFT }}>
         <strong className="block text-[16px]" style={{ color: INK }}>
           {price}

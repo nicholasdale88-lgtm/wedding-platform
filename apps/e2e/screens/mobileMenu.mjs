@@ -15,11 +15,17 @@ const LABEL = process.env.LABEL ?? 'shot';
 const OUT = process.env.OUT ?? 'screens-out';
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
-const SIZES = [
+const ALL_SIZES = [
   [375, { viewport: { width: 375, height: 812 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }],
   [390, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }],
+  [760, { viewport: { width: 760, height: 1024 }, deviceScaleFactor: 1, hasTouch: true }],
+  [1024, { viewport: { width: 1024, height: 768 }, deviceScaleFactor: 1, hasTouch: true }],
   [1280, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 }],
 ];
+// WIDTHS=375,390,760,1024 PARTS=vendor,sales (send-12: the vendor's and front page's menus moved to 760px).
+const WIDTHS = (process.env.WIDTHS ?? '375,390,1280').split(',').map(Number);
+const SIZES = ALL_SIZES.filter(([w]) => WIDTHS.includes(w));
+const PARTS = (process.env.PARTS ?? 'couple,vendor,sales').split(',');
 const shot = (page, name, w) => page.screenshot({ path: join(OUT, `${LABEL}-${name}-${w}.png`) });
 const settle = async (page, ms = 1500) => {
   await page.waitForLoadState('networkidle').catch(() => undefined);
@@ -48,6 +54,7 @@ let n = 0;
 
 for (const [w, opts] of SIZES) {
   const phone = w < 760;
+  if (PARTS.includes('couple')) {
   // The couple: two events on the account.
   n += 1;
   const ctx = await browser.newContext({ ...opts, baseURL: BASE });
@@ -106,8 +113,10 @@ for (const [w, opts] of SIZES) {
     }
   }
   await ctx.close();
+  }
 
   // The sample vendor.
+  if (PARTS.includes('vendor')) {
   const ven = await browser.newContext({ ...opts, baseURL: BASE });
   const v = await ven.newPage();
   await v.goto('/vendors/me?sample=1');
@@ -119,8 +128,10 @@ for (const [w, opts] of SIZES) {
     });
   }
   await ven.close();
+  }
 
   // The front page.
+  if (PARTS.includes('sales')) {
   const pub = await browser.newContext({ ...opts, baseURL: BASE });
   const p = await pub.newPage();
   await p.goto('/');
@@ -137,6 +148,7 @@ for (const [w, opts] of SIZES) {
     });
   }
   await pub.close();
+  }
 }
 await browser.close();
 console.log('done');

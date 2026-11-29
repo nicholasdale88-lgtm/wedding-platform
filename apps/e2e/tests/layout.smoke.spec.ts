@@ -812,3 +812,34 @@ test('send-12, Job 14: joining as Venues asks for the address and capacity, neve
   expect(await sideways(page)).toBeLessThanOrEqual(1);
   expect(problems).toEqual([]);
 });
+
+test('send-12: the phone menus all change at 760px; between 760 and 1024 the computer menus show (nothing stranded)', async ({ page }, info) => {
+  test.skip(phone(info.project.name), 'resizes a computer window');
+  const problems = await watch(page);
+  for (const width of [759, 760, 1023, 1024]) {
+    const wide = width >= 760;
+    await page.setViewportSize({ width, height: 900 });
+    // The vendor: the tab bar under 760, the sidebar from 760.
+    await page.goto('/vendors/me?sample=1');
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeAttached({ timeout: 20_000 });
+    const side = page.getByRole('navigation', { name: 'Your vendor account' });
+    const bar = page.getByRole('navigation', { name: 'Quick menu' });
+    await expect(wide ? side : bar, `vendor menu at ${width}`).toBeVisible();
+    await expect(wide ? bar : side, `vendor second menu at ${width}`).toBeHidden();
+    expect(await sideways(page), `vendor sideways at ${width}`).toBeLessThanOrEqual(1);
+    // The front page: Menu (a bottom sheet) and the Start bar under 760; the header's links from 760.
+    await page.goto('/');
+    const header = page.locator('header').first();
+    await expect(header.getByRole('link', { name: 'Get started', exact: true })).toBeVisible({ timeout: 20_000 });
+    const menu = header.getByRole('button', { name: 'Menu' });
+    const pricing = header.getByRole('link', { name: 'Pricing', exact: true });
+    await expect(wide ? pricing : menu, `front menu at ${width}`).toBeVisible();
+    await expect(wide ? menu : pricing, `front second menu at ${width}`).toBeHidden();
+    await page.locator('#pricing').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    const sticky = page.getByRole('region', { name: 'Start your wedding' });
+    if (wide) await expect(sticky).toBeHidden();
+    else await expect(sticky).toBeVisible();
+    expect(await sideways(page), `front sideways at ${width}`).toBeLessThanOrEqual(1);
+  }
+  expect(problems).toEqual([]);
+});
