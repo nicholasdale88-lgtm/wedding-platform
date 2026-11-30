@@ -755,6 +755,45 @@ export const vendorSpecials = sqliteTable('vendor_specials', {
   updatedAt: text('updated_at').notNull(),
 });
 
+/** Wedding expos (migrations/0065, routes/expos.ts). */
+export const expos = sqliteTable('expos', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  nameKey: text('name_key').notNull(),
+  date: text('date').notNull(),
+  venue: text('venue').notNull(),
+  venueKey: text('venue_key').notNull(),
+  address: text('address').notNull().default(''),
+  region: text('region').notNull().default(''),
+  lat: real('lat'),
+  lon: real('lon'),
+  approx: integer('approx').notNull().default(1),
+  link: text('link').notNull().default(''),
+  status: text('status').notNull().default('upcoming'),
+  createdAt: text('created_at').notNull(),
+});
+export const vendorExpos = sqliteTable(
+  'vendor_expos',
+  {
+    listingId: text('listing_id').notNull(),
+    expoId: text('expo_id').notNull(),
+    stand: text('stand').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.listingId, t.expoId] }) }),
+);
+/** A couple's expo alerts (migrations/0065). */
+export const expoPrefs = sqliteTable('expo_prefs', {
+  weddingId: text('wedding_id').primaryKey(),
+  homeSuburb: text('home_suburb').notNull().default(''),
+  homeRegion: text('home_region').notNull().default(''),
+  radiusKm: integer('radius_km').notNull().default(50),
+  inApp: integer('in_app').notNull().default(1),
+  email: integer('email').notNull().default(0),
+  lastDigestAt: text('last_digest_at'),
+  updatedAt: text('updated_at').notNull(),
+});
+
 /** Every change to a special, append-only (migrations/0064). */
 export const vendorSpecialAudit = sqliteTable('vendor_special_audit', {
   id: text('id').primaryKey(),

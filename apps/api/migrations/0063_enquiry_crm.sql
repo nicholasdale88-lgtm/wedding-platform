@@ -4,5 +4,6 @@
 ALTER TABLE vendor_enquiry ADD COLUMN quote_amount INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE vendor_enquiry ADD COLUMN deposit_amount INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE vendor_enquiry ADD COLUMN follow_up_on TEXT;
+-- data-safe: renames one stage value (replied becomes followup, the same step in the new pipeline); no row or other column changes, and the code also reads an old 'replied' as followup.
 UPDATE vendor_enquiry SET stage = 'followup' WHERE stage = 'replied';
 CREATE INDEX vendor_enquiry_follow_up ON vendor_enquiry (listing_id, follow_up_on);

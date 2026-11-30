@@ -233,6 +233,45 @@ export interface Special extends SpecialFields {
   id: string;
   status: SpecialStatus;
 }
+/** Wedding expos (Job 21): one a vendor is at (a new one, or one already listed by its id), with their stand. */
+const httpsLink = z.string().trim().max(300).refine((u) => !u || /^https:\/\/[^\s"'<>]+$/i.test(u), 'Links start with https://');
+export const ExpoAttend = z
+  .object({
+    expoId: z.string().max(60).optional(),
+    name: z.string().trim().min(3, 'Add the expo’s name.').max(100).optional(),
+    date: ymd.optional(),
+    venue: z.string().trim().min(2, 'Add where it is.').max(120).optional(),
+    address: z.string().trim().max(200).default(''),
+    region: region.optional(),
+    link: httpsLink.default(''),
+    stand: z.string().trim().max(20).default(''),
+  })
+  .strict()
+  .refine((v) => !!v.expoId || (!!v.name && !!v.date && !!v.venue && !!v.region), 'Choose an expo, or add its name, date, venue and region.');
+export const MAX_UPCOMING_EXPOS = 10;
+export interface Expo {
+  id: string;
+  name: string;
+  date: string;
+  venue: string;
+  address: string;
+  region: string;
+  link: string;
+  /** Their stand, on a vendor's list. */
+  stand?: string;
+}
+/** A couple's expo alerts (Job 21): their home area (never shown), how far, in the app and by email. */
+export const EXPO_RADII = [10, 25, 50, 100] as const;
+export const ExpoPrefs = z
+  .object({
+    homeSuburb: z.string().trim().max(80).default(''),
+    homeRegion: z.union([z.literal(''), region]).default(''),
+    radiusKm: z.union([z.literal(10), z.literal(25), z.literal(50), z.literal(100)]).default(50),
+    inApp: z.boolean().default(true),
+    email: z.boolean().default(false),
+  })
+  .strict();
+export type ExpoPrefs = z.infer<typeof ExpoPrefs>;
 /** A reply in a request's thread. */
 export const ThreadReply = z.object({ body: z.string().trim().min(1, 'Write a reply first.').max(4000) }).strict();
 
@@ -268,6 +307,8 @@ export interface Listing extends ListingCard {
   happyHere?: ListingCard[];
   /** Job 20: their specials showing today. */
   specials?: Special[];
+  /** Job 21: upcoming expos they're at ("Find us at"). */
+  expos?: Expo[];
 }
 
 /** The places in a vendor's account menu, in order. */

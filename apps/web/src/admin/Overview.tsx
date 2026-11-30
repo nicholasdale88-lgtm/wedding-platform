@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fmtDay, fmtWhen } from '../lib/format';
+import { expoApi, type ExpoAlert } from '../lib/api';
 import { AccountHome } from './AccountHome';
 import { Card, Kpis } from './hub/Hub';
 import { PortalPreviews } from './PortalPreviews';
@@ -173,6 +174,12 @@ type O = NonNullable<ReturnType<typeof useAdmin>['overview']>;
  * reply-by date, the first guests, sharing it, their messages. Texts only once they're switched on.
  */
 function NextThree({ o, to }: { o: O; to: (link: string, event?: string) => void }) {
+  // One wedding expo alert (Job 21), when their vendors are at one nearby (and in-app alerts are on).
+  const [expo, setExpo] = useState<ExpoAlert | null>(null);
+  useEffect(() => {
+    if (o.wedding.id === 'demo') return;
+    expoApi.alerts(o.wedding.id).then((r) => setExpo(r.alerts[0] ?? null), () => setExpo(null));
+  }, [o.wedding.id]);
   const ev = o.focus ?? o.events[0]?.key;
   const first = o.events[0]?.key;
   const textsOn = o.tools ? o.tools.on.texts : true;
@@ -184,6 +191,17 @@ function NextThree({ o, to }: { o: O; to: (link: string, event?: string) => void
     { done: o.replied > 0 || o.nav.guests === 0, title: 'Share your invitation', line: 'Each guest gets their own link, from your phone or by email.', cta: 'Share', run: () => to('guests', ev) },
     { done: unread === 0, title: 'Reply to messages', line: `${unread} waiting for you.`, cta: 'Open', run: () => to('messages', ev) },
     ...o.needsYou.map((x) => ({ done: false, title: x.title, line: x.detail, cta: x.cta, run: () => to(x.link, x.event ?? ev) })),
+    ...(expo
+      ? [
+          {
+            done: false,
+            title: `${expo.vendor} is at the ${expo.expo.name}`,
+            line: `${new Date(`${expo.expo.date}T12:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', timeZone: 'UTC' })} · ${expo.expo.venue}${expo.expo.stand ? ` · stand ${expo.expo.stand}` : ''}`,
+            cta: 'See',
+            run: () => window.open(`/vendors/${encodeURIComponent(expo.slug)}#find-us-at`, '_blank', 'noopener'),
+          },
+        ]
+      : []),
     ...(textsOn ? [{ done: o.nav.smsLive, title: 'Send a text', line: 'Your invitation by text, with reminders.', cta: 'Texts', run: () => to('texts', ev) }] : []),
   ];
   const three = all.filter((x) => !x.done && (textsOn || !/text/i.test(x.title))).slice(0, 3);

@@ -1,8 +1,8 @@
-import { DEFAULT_VENDOR_LOOK, PACKAGE_UNITS, regionOf, REGIONS, VENDOR_MENU, VENDOR_SEARCH, VENUE_CATEGORY, REQUEST_KINDS, REQUEST_KIND_LABEL, MAX_LIVE_SPECIALS, type RequestKind, type Special, type SpecialFields, type Listing, type ListingCard, type ListingFields, type ListingPackage, type VendorLook, type VenueHit } from '@wp/shared';
+import { DEFAULT_VENDOR_LOOK, PACKAGE_UNITS, regionOf, REGIONS, VENDOR_MENU, VENDOR_SEARCH, VENUE_CATEGORY, REQUEST_KINDS, REQUEST_KIND_LABEL, MAX_LIVE_SPECIALS, MAX_UPCOMING_EXPOS, type Expo, type RequestKind, type Special, type SpecialFields, type Listing, type ListingCard, type ListingFields, type ListingPackage, type VendorLook, type VenueHit } from '@wp/shared';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ProfileSwitch } from '../lib/ProfileSwitch';
-import { api, ApiError, directoryApi, proposalsApi, specialsApi, vendorCouplesApi, venuesApi, type MyListing, type VendorCouple } from '../lib/api';
+import { api, ApiError, directoryApi, expoApi, proposalsApi, specialsApi, vendorCouplesApi, venuesApi, type MyListing, type VendorCouple } from '../lib/api';
 import { EnquiryPipeline, VendorCalendar, VendorOverview } from './VendorDesk';
 import { BRAND } from './brand';
 import { VendorCouples } from './VendorCouples';
@@ -199,6 +199,9 @@ export function DirectoryPage() {
 // ------------------------------------------------------------------------------------------- a vendor's page
 
 /** "1 to 31 March · midweek" / "Until 31 March": plain dates, never a countdown (Job 20). */
+/** "Saturday 14 March 2027". */
+const expoDay = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
 function specialWhen(s: Pick<Special, 'validFrom' | 'validTo' | 'applies'>) {
   const d = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
   const when = s.validFrom <= new Date().toISOString().slice(0, 10) ? `Until ${d(s.validTo)}` : `${d(s.validFrom)} to ${d(s.validTo)}`;
@@ -329,6 +332,31 @@ export function ListingPage() {
                 >
                   Request this offer
                 </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!!v.expos?.length && (
+        <section id="find-us-at" aria-labelledby="find-us" className="scroll-mt-6 pt-10 flex flex-col gap-3">
+          <h2 id="find-us" className="m-0 text-[26px] font-normal" style={{ fontFamily: serif }}>
+            Find us at
+          </h2>
+          <ul className="m-0 p-0 list-none flex flex-col gap-2">
+            {v.expos.map((x) => (
+              <li key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 min-h-[56px] py-2 px-4 rounded-[14px] border border-[#e2d7bc] bg-white">
+                <span className="flex-1 min-w-[200px] flex flex-col">
+                  <strong className="font-semibold">{x.name}</strong>
+                  <span className="text-[14px]" style={{ color: SOFT }}>
+                    {expoDay(x.date)} · {x.venue}
+                    {x.stand ? ` · stand ${x.stand}` : ''}
+                  </span>
+                </span>
+                {x.link && (
+                  <a href={x.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] text-[14px]" style={{ color: INK }}>
+                    About the expo
+                  </a>
+                )}
               </li>
             ))}
           </ul>
@@ -755,6 +783,147 @@ function ListingForm({ value, onChange }: { value: ListingFields; onChange: (v: 
         <input value={value.abn} maxLength={14} inputMode="numeric" placeholder="11 digits" onChange={(e) => set('abn', e.target.value)} className={field} />
       </label>
     </>
+  );
+}
+
+/**
+ * Your listing → Expos you're attending (Job 21): find one already listed (so it's one expo for everyone), or add
+ * it (name, date, venue, address, region, a link); your stand number. Up to ten upcoming. Couples nearby whose
+ * vendor you are see it, and your page shows it under "Find us at".
+ */
+function ExposEditor({ region }: { region: string }) {
+  const [list, setList] = useState<(Expo & { past: boolean })[] | null>(null);
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState<Expo[]>([]);
+  const [adding, setAdding] = useState<{ name: string; date: string; venue: string; address: string; region: string; link: string; stand: string } | null>(null);
+  const [stand, setStand] = useState('');
+  const [problem, setProblem] = useState('');
+  const load = () => expoApi.mine().then((r) => setList(r.expos), () => setList([]));
+  useEffect(() => void load(), []);
+  useEffect(() => {
+    if (q.trim().length < 2) return setHits([]);
+    const t = setTimeout(() => void expoApi.search(q).then((r) => setHits(r.results), () => setHits([])), 250);
+    return () => clearTimeout(t);
+  }, [q]);
+  const run = async (fn: () => Promise<unknown>) => {
+    setProblem('');
+    try {
+      await fn();
+      await load();
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  };
+  const upcoming = (list ?? []).filter((x) => !x.past);
+  return (
+    <section aria-label="Expos you’re attending" className="flex flex-col gap-3 p-5 rounded-[16px] bg-[#fbf8f0] border border-[#e2d7bc]">
+      <h2 className="m-0 text-[22px] font-normal" style={{ fontFamily: serif }}>
+        Expos you’re attending
+      </h2>
+      {list && !upcoming.length && !adding && (
+        <p className="m-0 text-[14px]" style={{ color: SOFT }}>
+          Add a wedding expo you’re attending. Couples nearby will see ‘Find us at’ on your page.
+        </p>
+      )}
+      {!!upcoming.length && (
+        <ul className="m-0 p-0 list-none flex flex-col gap-2">
+          {upcoming.map((x) => (
+            <li key={x.id} className="flex flex-wrap items-center gap-2 p-3 rounded-[12px] border border-[#e2d7bc] bg-white">
+              <span className="flex-1 min-w-[180px] flex flex-col">
+                <strong className="text-[15px]">{x.name}</strong>
+                <span className="text-[13px]" style={{ color: SOFT }}>
+                  {expoDay(x.date)} · {x.venue}
+                </span>
+              </span>
+              <label className="flex items-center gap-2 text-[13px]" style={{ color: SOFT }}>
+                Stand
+                <input aria-label={`Your stand at ${x.name}`} defaultValue={x.stand ?? ''} maxLength={20} onBlur={(e) => e.target.value.trim() !== (x.stand ?? '') && void run(() => expoApi.stand(x.id, e.target.value.trim()))} className="w-[90px] min-h-[44px] px-2 rounded-[10px] border border-[#c6b794] bg-white text-[15px]" />
+              </label>
+              <button type="button" onClick={() => void run(() => expoApi.remove(x.id))} className={`${btn} min-h-[44px] !py-2 !px-4 !text-[14px] border`} style={{ borderColor: '#c6b794', color: INK }}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {upcoming.length < MAX_UPCOMING_EXPOS && !adding && (
+        <>
+          <label className="flex flex-col gap-1 text-[14px]">
+            Find an expo
+            <input type="search" value={q} maxLength={60} placeholder="Its name or venue" onChange={(e) => setQ(e.target.value)} className={field} />
+          </label>
+          {hits.length > 0 && (
+            <ul className="m-0 p-0 list-none flex flex-col gap-1">
+              {hits.map((x) => (
+                <li key={x.id} className="flex flex-wrap items-center gap-2 py-1">
+                  <span className="flex-1 min-w-[180px] text-[15px]">
+                    {x.name} <span style={{ color: SOFT }}>· {expoDay(x.date)} · {x.venue}</span>
+                  </span>
+                  <input aria-label={`Your stand at ${x.name} (optional)`} placeholder="Stand" value={stand} maxLength={20} onChange={(e) => setStand(e.target.value)} className="w-[90px] min-h-[44px] px-2 rounded-[10px] border border-[#c6b794] bg-white text-[15px]" />
+                  <button type="button" onClick={() => void run(() => expoApi.attend({ expoId: x.id, stand }).then(() => (setQ(''), setStand(''))))} className={`${btn} min-h-[44px] !py-2 !px-4 !text-[14px]`} style={{ background: INK, color: '#fbf8f2' }}>
+                    I’m going
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" onClick={() => setAdding({ name: q.trim(), date: '', venue: '', address: '', region, link: '', stand: '' })} className="self-start min-h-[44px] p-0 border-0 bg-transparent underline cursor-pointer text-[14px]" style={{ color: INK }}>
+            {q.trim().length >= 2 ? `Can’t find it? Add “${q.trim()}”` : 'Add an expo'}
+          </button>
+        </>
+      )}
+      {adding && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-[14px] sm:col-span-2">
+            Expo name
+            <input value={adding.name} maxLength={100} onChange={(e) => setAdding({ ...adding, name: e.target.value })} className={field} />
+          </label>
+          <label className="flex flex-col gap-1 text-[14px]">
+            Date
+            <input type="date" value={adding.date} onChange={(e) => setAdding({ ...adding, date: e.target.value })} className={field} />
+          </label>
+          <label className="flex flex-col gap-1 text-[14px]">
+            Region
+            <RegionSelect value={adding.region} onChange={(v) => setAdding({ ...adding, region: v })} any="Choose…" />
+          </label>
+          <label className="flex flex-col gap-1 text-[14px]">
+            Venue
+            <input value={adding.venue} maxLength={120} onChange={(e) => setAdding({ ...adding, venue: e.target.value })} className={field} />
+          </label>
+          <label className="flex flex-col gap-1 text-[14px]">
+            Address (optional)
+            <input value={adding.address} maxLength={200} onChange={(e) => setAdding({ ...adding, address: e.target.value })} className={field} />
+          </label>
+          <label className="flex flex-col gap-1 text-[14px]">
+            Link (optional)
+            <input value={adding.link} maxLength={300} placeholder="https://" onChange={(e) => setAdding({ ...adding, link: e.target.value })} className={field} />
+          </label>
+          <label className="flex flex-col gap-1 text-[14px]">
+            Your stand (optional)
+            <input value={adding.stand} maxLength={20} onChange={(e) => setAdding({ ...adding, stand: e.target.value })} className={field} />
+          </label>
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <button
+              type="button"
+              disabled={adding.name.trim().length < 3 || !adding.date || adding.venue.trim().length < 2 || !adding.region}
+              onClick={() => void run(() => expoApi.attend(adding).then(() => (setAdding(null), setQ(''))))}
+              className={`${btn} min-h-[44px]`}
+              style={{ background: INK, color: '#fbf8f2' }}
+            >
+              Add the expo
+            </button>
+            <button type="button" onClick={() => setAdding(null)} className={`${btn} min-h-[44px] border`} style={{ borderColor: '#c6b794', color: INK }}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {problem && (
+        <p role="alert" className="m-0 text-[14px] text-[#7a4a37]">
+          {problem}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -1337,6 +1506,7 @@ export function VendorHomePage() {
         )}
         {tab === 'listing' && f.category && f.category !== VENUE_CATEGORY && <VenuesPicker region={f.region} />}
         {tab === 'listing' && <SpecialsEditor />}
+        {tab === 'listing' && <ExposEditor region={f.region} />}
       </div>
     </VendorShell>
   );

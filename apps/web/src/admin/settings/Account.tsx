@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { accountApi, type Members, type Profile, type ProfilePut, type Role } from '../../lib/api';
+import { accountApi, expoApi, type Members, type Profile, type ProfilePut, type Role } from '../../lib/api';
 import { fmtWhen } from '../../lib/format';
-import { MEMBER_RELATIONS, PLAN_INFO, RELATION_LABEL, type MemberRelation } from '@wp/shared';
+import { EXPO_RADII, MEMBER_RELATIONS, PLAN_INFO, REGIONS, RELATION_LABEL, type ExpoPrefs, type MemberRelation } from '@wp/shared';
 import { useUnsavedChanges } from '../leave';
 import { usePlan, GoLive } from '../Upgrade';
 import { useAdmin } from '../Shell';
@@ -385,5 +385,72 @@ export function ChangeEmail() {
         Change email
       </Pill>
     </form>
+  );
+}
+
+/**
+ * Settings → Profile → Wedding expos (Job 21): when one of your vendors is at an expo near your venue or your home
+ * area, a line on Home (on unless turned off) and a weekly email (off unless turned on). Your home suburb and
+ * region are only used for this, and never shown to anyone.
+ */
+export function ExpoAlerts() {
+  const { wid } = useAdmin();
+  const [p, setP] = useState<ExpoPrefs | null>(null);
+  const [note, setNote] = useState('');
+  useEffect(() => {
+    expoApi.prefs(wid).then(setP, () => setP(null));
+  }, [wid]);
+  if (!p) return null;
+  const save = async (next: ExpoPrefs) => {
+    setP(next);
+    try {
+      await expoApi.savePrefs(wid, next);
+      setNote('Saved');
+    } catch (e) {
+      setNote((e as Error).message);
+    }
+  };
+  return (
+    <section aria-label="Wedding expos" className="flex flex-col gap-3 p-5 rounded-[16px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)]">
+      <H2>Wedding expos</H2>
+      <p className="m-0 text-[14px] text-[var(--adm-muted,#5b6a52)]">When one of your vendors is at a wedding expo near your venue or your home, we can tell you.</p>
+      <label className="flex items-center gap-3 min-h-[44px] text-[15px] cursor-pointer">
+        <input type="checkbox" checked={p.inApp} onChange={(e) => void save({ ...p, inApp: e.target.checked })} className="w-5 h-5 accent-[#5d6b47]" />
+        Show them on Home
+      </label>
+      <label className="flex items-center gap-3 min-h-[44px] text-[15px] cursor-pointer">
+        <input type="checkbox" checked={p.email} onChange={(e) => void save({ ...p, email: e.target.checked })} className="w-5 h-5 accent-[#5d6b47]" />
+        Email me once a week (only when there’s one)
+      </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="flex flex-col gap-1 text-[14px]">
+          Your home suburb (optional, never shown)
+          <input defaultValue={p.homeSuburb} maxLength={80} onBlur={(e) => e.target.value.trim() !== p.homeSuburb && void save({ ...p, homeSuburb: e.target.value.trim() })} className={`${inputCls} min-h-[44px]`} />
+        </label>
+        <label className="flex flex-col gap-1 text-[14px]">
+          Your home area
+          <select value={p.homeRegion} onChange={(e) => void save({ ...p, homeRegion: e.target.value as ExpoPrefs['homeRegion'] })} className={`${inputCls} min-h-[44px]`}>
+            <option value="">Not set</option>
+            {REGIONS.map((r) => (
+              <option key={r.slug} value={r.slug}>
+                {r.name}, {r.state}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-[14px]">
+          How far
+          <select value={p.radiusKm} onChange={(e) => void save({ ...p, radiusKm: Number(e.target.value) as ExpoPrefs['radiusKm'] })} className={`${inputCls} min-h-[44px]`}>
+            {EXPO_RADII.map((k) => (
+              <option key={k} value={k}>
+                Within {k} km
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <span className="text-[13px] text-[var(--adm-muted,#5b6a52)]">Without a venue map pin (Invitation → Night-before page) or a home area, there are no expo alerts.</span>
+      {note && <span className="text-[13px]">{note}</span>}
+    </section>
   );
 }

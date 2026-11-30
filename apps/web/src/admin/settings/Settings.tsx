@@ -4,7 +4,7 @@ import { AdminLook } from '../AdminLook';
 import { AtAGlance } from './AtAGlance';
 import { confirmLeave } from '../leave';
 import { PageHeader, Tabs } from '../ui';
-import { ChangeEmail, PlanAndBilling, TheWedding, YourDetails } from './Account';
+import { ChangeEmail, ExpoAlerts, PlanAndBilling, TheWedding, YourDetails } from './Account';
 import { Privacy } from './Privacy';
 import { Backup, Passcode } from './SmsSetup';
 import { SystemCheck } from './SystemCheck';
@@ -49,6 +49,7 @@ export function Settings() {
           </Link>
           <YourDetails />
           <ChangeEmail />
+          <ExpoAlerts />
           <Passcode />
           <Privacy />
           <section aria-label="Backup and checks" className="flex flex-col gap-6">

@@ -8,6 +8,7 @@ import { sendEmail } from '../src/lib/email';
 import { emailHashOf, keyOf, webKeyOf } from '../src/lib/venues';
 import { buildSeed } from '../src/seed/build';
 import { expireSpecials, sydneyToday } from '../src/lib/specials';
+import { runExpoDigests } from '../src/routes/expos';
 import { testD1 } from './support/d1';
 
 /**
@@ -310,5 +311,41 @@ describe('venues', () => {
     expect((await t.db.prepare(`SELECT COUNT(*) AS n FROM vendor_special_audit WHERE action = 'expired'`).first<{ n: number }>())!.n).toBe(4);
     // The request about it is still there.
     expect((await json<{ enquiries: unknown[] }>(await call('/a/vendor', {}, jess))).enquiries).toHaveLength(1);
+  });
+
+  it("Job 21: a vendor lists an expo (one row for everyone) with a stand; their couple nearby sees it on Home and the vendor's page; the weekly email is opt-in and at most once a week; after the day it's gone", async () => {
+    const jess = cookieOf(await join({ name: 'Wildflower Studio', category: 'florist', region: 'central-coast', email: 'jess@wildflower.example' }));
+    const other = cookieOf(await join({ name: 'Petal Co', category: 'florist', region: 'central-coast', email: 'petal@co.example' }));
+    const soon = new Date(Date.parse(`${sydneyToday()}T12:00:00Z`) + 14 * 86_400_000).toISOString().slice(0, 10);
+    const expo = { name: 'Central Coast Wedding Expo', date: soon, venue: 'Mingara', address: 'Mingara Dr, Tumbi Umbi', region: 'central-coast', link: '', stand: '42' };
+    expect((await call('/a/vendor/expos', { method: 'POST', body: JSON.stringify(expo) }, jess)).status).toBe(200);
+    // Another vendor adding the same expo gets the same row.
+    expect((await call('/a/vendor/expos', { method: 'POST', body: JSON.stringify({ ...expo, name: 'central coast wedding expo', stand: '7' }) }, other)).status).toBe(200);
+    expect((await t.db.prepare(`SELECT COUNT(*) AS n FROM expos`).first<{ n: number }>())!.n).toBe(1);
+    // Their page: Find us at, with the stand.
+    const page = await json<{ expos: { name: string; stand: string }[] }>(await call('/directory/v/wildflower-studio'));
+    expect(page.expos).toEqual([expect.objectContaining({ name: 'Central Coast Wedding Expo', stand: '42' })]);
+    // Harriet & Theo: Wildflower is their vendor (asked for a quote); in-app on by default.
+    const boss = await owner();
+    const wid = ((await json<{ weddings: { id: string }[] }>(await call('/a/me', {}, boss))).weddings[0]!).id;
+    const alerts = async () => json<{ alerts: { vendor: string; expo: { name: string } }[]; inApp: boolean }>(await call(`/a/w/${wid}/expos/alerts`, {}, boss));
+    expect((await alerts()).alerts).toEqual([]); // not their vendor yet
+    await call(`/a/w/${wid}/requests`, { method: 'POST', body: JSON.stringify({ slug: 'wildflower-studio', kind: 'quote', message: 'Hi' }) }, boss);
+    expect((await alerts()).alerts.map((a) => `${a.vendor} at ${a.expo.name}`)).toEqual(['Wildflower Studio at Central Coast Wedding Expo']);
+    // In-app off: none on Home. Email on: one digest, and not again the same week.
+    const prefs = (p: Record<string, unknown>) => call(`/a/w/${wid}/expos/prefs`, { method: 'PUT', body: JSON.stringify({ homeSuburb: '', homeRegion: '', radiusKm: 50, inApp: true, email: false, ...p }) }, boss);
+    expect((await prefs({ inApp: false })).status).toBe(200);
+    expect((await alerts()).alerts).toEqual([]);
+    expect((await prefs({ inApp: true, email: true })).status).toBe(200);
+    const sent = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', sent);
+    const mailEnv = { ...env, RESEND_API_KEY: 're_test', EMAIL_FROM: 'The Yes List <hello@example.com>' } as Env;
+    expect((await runExpoDigests(mailEnv)).sent).toBeGreaterThan(0);
+    expect((await runExpoDigests(mailEnv)).sent).toBe(0);
+    expect((await runExpoDigests(mailEnv, new Date(Date.now() + 3 * 86_400_000))).sent).toBe(0); // still the same week
+    // After the day: off their page and out of alerts.
+    await t.db.prepare(`UPDATE expos SET date = ?`).bind('2020-01-01').run();
+    expect((await json<{ expos: unknown[] }>(await call('/directory/v/wildflower-studio'))).expos).toEqual([]);
+    expect((await alerts()).alerts).toEqual([]);
   });
 });

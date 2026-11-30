@@ -44,6 +44,7 @@ import { paymentReminderRoutes, runPaymentReminders } from './routes/paymentRemi
 import { myTaskRoutes } from './routes/myTasks';
 import { helpRoutes } from './routes/help';
 import { coupleRequestRoutes, directoryRoutes, vendorAccountRoutes } from './routes/vendorListings';
+import { coupleExpoRoutes, expoSearchRoutes, runExpoDigests, vendorExpoRoutes } from './routes/expos';
 import { coupleVendorChatRoutes, vendorCoupleRoutes } from './routes/vendorCouples';
 import { proposalPublicRoutes, vendorProposalRoutes } from './routes/vendorProposals';
 import { manifestRoutes } from './routes/manifest';
@@ -94,6 +95,9 @@ export function createApp(deps: (env: Env) => EngineDeps = engineDeps) {
   app.route('/a/w/:wid/messages', messageRoutes(deps));
   app.route('/a/w/:wid/inbox', inboxRoutes());
   app.route('/a/w/:wid/requests', coupleRequestRoutes());
+  app.route('/a/w/:wid/expos', coupleExpoRoutes());
+  app.route('/a/vendor/expos', vendorExpoRoutes());
+  app.route('/expos', expoSearchRoutes());
   app.route('/a/w/:wid/own-phone', ownPhoneRoutes());
   app.route('/a/w/:wid/test-send', testSendRoutes(deps));
   app.route('/a/w/:wid/rehearsal', rehearsalRoutes(deps));
@@ -186,12 +190,14 @@ export async function scheduled(env: Env, deps: (env: Env) => EngineDeps = engin
   const quoteFollowUps = await runQuoteFollowUps(env).catch((e) => ({ error: String(e) }));
   // Vendors' specials past their end date stop showing (the reads check the dates too; this keeps status true).
   const specials = await expireSpecials(env.DB).catch((e) => ({ error: String(e) }));
+  // Wedding expos: past ones marked past; the weekly digest to couples who asked for it.
+  const expos = await runExpoDigests(env).catch((e) => ({ error: String(e) }));
   // The same messages by email, for guests who get email (free; today's allowance, the rest tomorrow).
   const emails = await runEmailCampaigns(env, d).catch((e) => ({ error: String(e) }));
   // The Ads bot's daily check (once a Sydney day, after 8am; only when Meta is connected and an ad has run).
   const ads = await runAdsDaily(env).catch((e) => `error: ${String(e)}`);
   await purgeExpired(env.DB, d.now()).catch(() => undefined);
-  console.log(JSON.stringify({ cron: 'sms', swept, ...report, photos, payReminders, backups, digests, quoteFollowUps, specials, emails, ads }));
+  console.log(JSON.stringify({ cron: 'sms', swept, ...report, photos, payReminders, backups, digests, quoteFollowUps, specials, expos, emails, ads }));
   await noteCronRun(env.DB, d.now(), report).catch(() => undefined);
   return { swept, ...report };
 }

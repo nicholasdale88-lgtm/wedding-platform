@@ -1,5 +1,5 @@
 import type { VendorLook, AdDraft, AdsSettings, AdsState, GuestCounts, Tools } from '@wp/shared';
-import type { AssistantAction, CompanyHelpPack, DayChecklist, Enquiry, FeeProposal, FeeProposalRevision, ProposalSummary, ProposalView, GuideContent, InvitationContent, Listing, ListingCard, ListingFields, VenueHit, RequestKind, EnquiryStageKey, Special, SpecialFields, PartyRunsheet, PartySetup, PlannerKind, SeatChanges, SeatStage, Side, TableShape, TaskTotals, ContactGap } from '@wp/shared';
+import type { AssistantAction, CompanyHelpPack, DayChecklist, Enquiry, FeeProposal, FeeProposalRevision, ProposalSummary, ProposalView, GuideContent, InvitationContent, Listing, ListingCard, ListingFields, VenueHit, RequestKind, EnquiryStageKey, Special, SpecialFields, Expo, ExpoPrefs, PartyRunsheet, PartySetup, PlannerKind, SeatChanges, SeatStage, Side, TableShape, TaskTotals, ContactGap } from '@wp/shared';
 import { isDemo } from '../try/demoMode';
 import { isVendorDemo, vendorDemo } from '../try/vendorDemo';
 /** Typed client for the Worker API (same origin, cookies included). Errors carry the server's plain-English message. */
@@ -672,6 +672,19 @@ export const directoryApi = {
   /** Their logo (base64), already made small. */
   setLogo: (type: string, data: string) => send<{ ok: true; logo: string }>('PUT', '/a/vendor/logo', { type, data }),
   removeLogo: () => send<{ ok: true }>('POST', '/a/vendor/logo/remove', {}),
+};
+
+/** Wedding expos (Job 21): a vendor's (Your listing), the search for one already listed, and a couple's alerts. */
+export type ExpoAlert = { vendor: string; slug: string; expo: Expo; km: number };
+export const expoApi = {
+  search: (q: string) => request<{ results: Expo[] }>(`/expos?q=${encodeURIComponent(q)}`),
+  mine: () => request<{ expos: (Expo & { past: boolean })[]; max: number }>('/a/vendor/expos'),
+  attend: (b: { expoId?: string; name?: string; date?: string; venue?: string; address?: string; region?: string; link?: string; stand: string }) => send<{ ok: true; expoId: string }>('POST', '/a/vendor/expos', b),
+  stand: (expoId: string, stand: string) => send<{ ok: true }>('PUT', `/a/vendor/expos/${encodeURIComponent(expoId)}`, { stand }),
+  remove: (expoId: string) => send<{ ok: true }>('DELETE', `/a/vendor/expos/${encodeURIComponent(expoId)}`),
+  prefs: (wid: string) => request<ExpoPrefs>(`${w(wid)}/expos/prefs`),
+  savePrefs: (wid: string, p: ExpoPrefs) => send<{ ok: true }>('PUT', `${w(wid)}/expos/prefs`, p),
+  alerts: (wid: string) => request<{ alerts: ExpoAlert[]; where: boolean; inApp: boolean }>(`${w(wid)}/expos/alerts`),
 };
 
 /** A vendor's specials (Job 20): free, under Your listing. */

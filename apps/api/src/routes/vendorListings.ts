@@ -10,6 +10,7 @@ import { readJson } from '../lib/security';
 import { jsonWritesOnly, requireMember, requireUser, signIn, type AdminEnv } from './auth';
 import { changeDoc } from './planner';
 import { tellCouple, weddingFacts } from '../lib/quoteRequests';
+import { upcomingFor } from './expos';
 import { auditStatement, currentSpecials, specialOf, statusOf, sydneyToday, type SpecialRow } from '../lib/specials';
 import { slugPart } from './signup';
 import { ensureVendorCode, promoUses, readSetting } from './company';
@@ -415,7 +416,11 @@ export function directoryRoutes() {
     if (!r) return err(c, 404, 'not_found', 'That vendor isn’t listed any more.');
     const page = full(r);
     // Its specials showing today (Job 20): the title, what's included, the dates, when it applies, the terms.
-    if (await portfolioOn(c.env.DB)) page.specials = (await currentSpecials(c.env.DB, [r.id])).get(r.id) ?? [];
+    if (await portfolioOn(c.env.DB)) {
+      page.specials = (await currentSpecials(c.env.DB, [r.id])).get(r.id) ?? [];
+      // Upcoming expos they're at (Job 21): "Find us at".
+      page.expos = await upcomingFor(c.env.DB, r.id);
+    }
     // A venue's page (Job 14): vendors who've worked there, then (quieter) those happy to.
     if (r.category === VENUE_CATEGORY && (await portfolioOn(c.env.DB))) {
       const v = await c.env.DB.prepare(`SELECT id FROM venues WHERE listing_id = ? AND visibility = 'public'`).bind(r.id).first<{ id: string }>();
