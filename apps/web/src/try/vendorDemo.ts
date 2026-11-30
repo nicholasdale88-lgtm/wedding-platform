@@ -78,8 +78,9 @@ const listing: MyListing = {
     hidden: false,
   },
   enquiries: [
-    { id: 'e1', name: 'Grace Wu', email: 'grace@example.com', phone: '', date: at(300).slice(0, 10), guests: 90, message: 'Hi! Do you travel to the Blue Mountains? We’d love a meadow-style arbour.', read: false, at: at(-1), stage: 'new', note: '' },
-    { id: 'e2', name: 'Tom Reid', email: 'tom@example.com', phone: '', date: at(180).slice(0, 10), guests: 60, message: 'Looking for bouquets and buttonholes only. What would that start at?', read: true, at: at(-8), stage: 'quoted', note: 'Sent the bouquet package, $950. Follow up next week.' },
+    { id: 'e0', name: 'Harriet & Theo', email: 'harriet@example.com', phone: '', date: at(110).slice(0, 10), guests: 80, message: 'We loved your arbour photos. Could you quote for our ceremony and tables?', read: false, at: at(0), stage: 'new', note: '', kind: 'quote', venue: 'Larkwood Estate', includes: ['Bridal bouquet', 'Ceremony arbour or arch', 'Table centrepieces'], couple: true, replies: 1, unread: 1 },
+    { id: 'e1', name: 'Grace Wu', email: 'grace@example.com', phone: '', date: at(300).slice(0, 10), guests: 90, message: 'Hi! Do you travel to the Blue Mountains? We’d love a meadow-style arbour.', read: false, at: at(-1), stage: 'new', note: '', kind: 'consult', venue: 'The Carrington, Katoomba' },
+    { id: 'e2', name: 'Tom Reid', email: 'tom@example.com', phone: '', date: at(180).slice(0, 10), guests: 60, message: 'Looking for bouquets and buttonholes only. What would that start at?', read: true, at: at(-8), stage: 'quoted', note: 'Sent the bouquet package, $950. Follow up next week.', kind: 'quote', quoteAmount: 950, depositAmount: 200, followUpOn: at(5).slice(0, 10) },
     { id: 'e3', name: 'Ava Brooks', email: 'ava@example.com', phone: '0400 555 010', date: at(38).slice(0, 10), guests: 120, message: 'Are you free on our date? Big reception, lots of candles and greenery.', read: false, at: at(-2), stage: 'new', note: '' },
     { id: 'e4', name: 'Noah Patel', email: 'noah@example.com', phone: '', date: at(150).slice(0, 10), guests: 45, message: 'Small garden wedding, just the bouquet and a few posies.', read: true, at: at(-15), stage: 'followup', note: 'Wants pastel. Sent the gallery link.', followUpOn: at(0).slice(0, 10) },
     { id: 'e5', name: 'Zoe Martin', email: 'zoe@example.com', phone: '', date: at(95).slice(0, 10), guests: 80, message: 'Loved your arbour at the Boathouse!', read: true, at: at(-60), stage: 'booked', note: 'Deposit paid.' },
@@ -137,9 +138,20 @@ const SAMPLE_VENUES: VenueHit[] = [
   { id: 's-gunners', name: 'Gunners Barracks', suburb: 'Mosman', state: 'NSW', area: 'Sydney', region: 'sydney' },
   { id: 's-osborn', name: 'Osborn House', suburb: 'Bowral', state: 'NSW', area: 'Southern Highlands', region: 'southern-highlands' },
 ];
-const myVenues: { worked: VenueHit[]; interests: VenueHit[] } = { worked: [SAMPLE_VENUES[0]!], interests: [] };
+const myVenues: { worked: VenueHit[]; interests: VenueHit[] } = { worked: [SAMPLE_VENUES[0]!, SAMPLE_VENUES[1]!], interests: [SAMPLE_VENUES[3]!] };
+/** The sample's special (Job 20) and its thread with Harriet & Theo (Job 18), this tab only. */
+const sampleSpecials = [
+  { id: 'sp1', title: 'Midweek flowers at Larkwood', inclusions: 'Bridal bouquet, two bridesmaids’ posies, buttonholes and the ceremony arbour', validFrom: at(-5).slice(0, 10), validTo: at(85).slice(0, 10), applies: { midweek: true, offPeak: false, dates: [] }, terms: 'Weddings Monday to Thursday at Larkwood Estate.', status: 'live' },
+];
+const sampleThread = [{ id: 'm1', from: 'couple', body: 'Hi Jess! We’re at Larkwood in March. Garden style, lots of white and green.', at: at(0), read: false }];
 
 export function vendorDemo(path: string, method: string, body: Record<string, unknown>): unknown {
+  if (path === '/a/vendor/specials' && method === 'GET') return { specials: sampleSpecials, max: 3 };
+  if (path === '/a/vendor/expos' && method === 'GET') return { expos: [{ id: 'x1', name: 'Hunter Valley Wedding Expo', date: at(20).slice(0, 10), venue: 'Newcastle City Hall', address: '', region: 'newcastle', link: '', stand: '42', past: false }], max: 10 };
+  if (/^\/a\/vendor\/enquiries\/[^/]+\/messages$/.test(path)) {
+    if (method === 'POST') sampleThread.push({ id: `m${sampleThread.length + 1}`, from: 'vendor', body: String(body.body ?? ''), at: new Date().toISOString(), read: true });
+    return { ok: true, thread: sampleThread };
+  }
   if (path === '/directory/venues') return { results: SAMPLE_VENUES };
   if (path === '/a/vendor/venues' && method === 'GET') return { ...myVenues, max: { worked: 20, interests: 40 } };
   if (path === '/a/vendor/venues' && method === 'POST') {
