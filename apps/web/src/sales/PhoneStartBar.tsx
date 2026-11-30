@@ -14,9 +14,9 @@ export function PhoneStartBar({ cta, formId, price, menu, title, ink, paper }: {
   useEffect(() => {
     const form = document.getElementById(formId);
     if (!form || typeof IntersectionObserver === 'undefined') return;
-    // "On screen": the form has come up into the top 60% of the screen (just its top edge peeking in at the bottom,
-    // as on /try's first screen, still leaves the bar, so Menu is always in reach).
-    const io = new IntersectionObserver((seen) => setFormIn(seen.some((e) => e.isIntersecting)), { rootMargin: '0px 0px -40% 0px' });
+    // "On screen": the form has come up into the top 30% of the screen (scrolled to). Only part of it showing lower
+    // down, as on /try's first screen, still leaves the bar, so Menu is always in reach.
+    const io = new IntersectionObserver((seen) => setFormIn(seen.some((e) => e.isIntersecting)), { rootMargin: '0px 0px -70% 0px' });
     io.observe(form);
     return () => io.disconnect();
   }, [formId]);

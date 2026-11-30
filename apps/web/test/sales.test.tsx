@@ -21,7 +21,8 @@ describe('front page', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('The invitation they’ll never forget.');
     // Nothing over the hero's phone (send-10): no "guest list updated" note, no text bubbles.
     expect(screen.queryByText(/guest list updated/)).toBeNull();
-    expect(screen.getByRole('link', { name: 'Start your wedding' })).toHaveAttribute('href', '#start');
+    // The hero's Start your wedding (and, on a phone, the bar's: the same place).
+    for (const l of screen.getAllByRole('link', { name: 'Start your wedding' })) expect(l).toHaveAttribute('href', '#start');
     expect(screen.getByRole('heading', { name: 'Opened like a gift.' })).toBeInTheDocument();
     // Condensed: the founders' section is folded into the comparison.
     expect(screen.getByText(/The founders, who built it for their own wedding/)).toBeInTheDocument();

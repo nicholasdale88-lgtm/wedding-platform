@@ -594,7 +594,9 @@ test('sales page previews (send-10): no vendor links, A$87 only, Harriet & Theo,
   await expect(inside.locator('text="Harriet & Theo" >> visible=true').first()).toBeVisible();
   // Nothing over the hero's phone: every point of it belongs to it.
   const frame = page.locator('[data-phone-frame]').first();
-  await frame.scrollIntoViewIfNeeded();
+  // In the middle of the screen (a phone's bar along the bottom is the screen's edge, like the browser's own).
+  await frame.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(300);
   const covered = await frame.evaluate((el) => {
     const r = el.getBoundingClientRect();
     const pts = [[0.5, 0.5], [0.15, 0.1], [0.85, 0.1], [0.15, 0.9], [0.85, 0.9], [0.5, 0.95]];
@@ -832,7 +834,8 @@ test('send-12: the phone menus all change at 760px; between 760 and 1024 the com
     // The front page: Menu (a bottom sheet) and the Start bar under 760; the header's links from 760.
     await page.goto('/');
     const header = page.locator('header').first();
-    await expect(header.getByRole('link', { name: 'Get started', exact: true })).toBeVisible({ timeout: 20_000 });
+    // The page's Start: the header's Get started from 760, the bar's Start your wedding under it (send-15).
+    await expect(wide ? header.getByRole('link', { name: 'Get started', exact: true }) : page.getByRole('region', { name: 'Start your wedding' }).getByRole('link', { name: 'Start your wedding' })).toBeVisible({ timeout: 20_000 });
     const menu = page.getByRole('region', { name: 'Start your wedding' }).getByRole('button', { name: 'Menu' });
     const pricing = header.getByRole('link', { name: 'Pricing', exact: true });
     await expect(wide ? pricing : menu, `front menu at ${width}`).toBeVisible();

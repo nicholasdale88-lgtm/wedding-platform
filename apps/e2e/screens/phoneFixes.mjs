@@ -1,4 +1,4 @@
-/* global process, console, document, window */
+/* global process, console, document */
 // Before/after screenshots for send-15 (fixes to the phone menu from Sentinel's retest), at 375, 390 and 1280:
 // the sample's Settings, the sample's Home (its bar and Next 3 things), the front page and /try (the bar along
 // the bottom, the menu), the Invitation page's Extras, the guest list's tabs and filters, the vendor's Coming up.
