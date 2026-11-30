@@ -46,6 +46,7 @@ import { helpRoutes } from './routes/help';
 import { coupleRequestRoutes, directoryRoutes, vendorAccountRoutes } from './routes/vendorListings';
 import { coupleExpoRoutes, expoSearchRoutes, runExpoDigests, vendorExpoRoutes } from './routes/expos';
 import { coupleRecRoutes } from './routes/recs';
+import { ownVenueRoutes } from './routes/ownVenue';
 import { coupleVendorChatRoutes, vendorCoupleRoutes } from './routes/vendorCouples';
 import { proposalPublicRoutes, vendorProposalRoutes } from './routes/vendorProposals';
 import { manifestRoutes } from './routes/manifest';
@@ -98,6 +99,7 @@ export function createApp(deps: (env: Env) => EngineDeps = engineDeps) {
   app.route('/a/w/:wid/requests', coupleRequestRoutes());
   app.route('/a/w/:wid/expos', coupleExpoRoutes());
   app.route('/a/w/:wid/vendor-recs', coupleRecRoutes());
+  app.route('/a/w/:wid/own-venue', ownVenueRoutes());
   app.route('/a/vendor/expos', vendorExpoRoutes());
   app.route('/expos', expoSearchRoutes());
   app.route('/a/w/:wid/own-phone', ownPhoneRoutes());

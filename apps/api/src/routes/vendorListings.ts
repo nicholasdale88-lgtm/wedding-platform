@@ -26,7 +26,7 @@ import { claimStatement, emailHashOf, hitOf, keyOf, matchOrCreatePublic, matchUn
  */
 
 type C = Context<AdminEnv>;
-const err = (c: C, status: 400 | 401 | 403 | 404 | 409 | 429 | 500, code: string, message: string) => c.json({ error: { code, message } }, status);
+const err = (c: C, status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503, code: string, message: string) => c.json({ error: { code, message } }, status);
 const list = (s: string): string[] => {
   try {
     const v = JSON.parse(s) as unknown;
@@ -102,7 +102,28 @@ const lookOf = (s: string | undefined): VendorLook => {
 export const MAX_LOGO = 200_000;
 const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 const LogoUpload = z.object({ type: z.enum(LOGO_TYPES), data: z.string().max(Math.ceil(MAX_LOGO * 1.4)) }).strict();
-function imageBytes(data: string, type: (typeof LOGO_TYPES)[number]): Uint8Array | string {
+/** A photo from a venue they've worked at (the browser shrinks it to 1600 px first). */
+export const MAX_VENUE_PHOTO = 600_000;
+export const MAX_VENUE_PHOTOS = 6;
+const VenuePhotoUpload = z
+  .object({ type: z.enum(LOGO_TYPES), data: z.string().max(Math.ceil(MAX_VENUE_PHOTO * 1.4)), width: z.number().int().min(200).max(4000), height: z.number().int().min(200).max(4000) })
+  .strict();
+const venuePhotoUrl = (id: string) => `/api/directory/venue-photo/${encodeURIComponent(id)}`;
+/** The photos on one vendor's tag at one venue, in their order. */
+async function tagPhotos(db: D1Database, listingId: string, venueId: string) {
+  const { results } = await db
+    .prepare(`SELECT id, width, height FROM vendor_venue_photos WHERE listing_id = ? AND venue_id = ? ORDER BY sort, created_at`)
+    .bind(listingId, venueId)
+    .all<{ id: string; width: number; height: number }>();
+  return results.map((p) => ({ id: p.id, url: venuePhotoUrl(p.id), width: p.width, height: p.height }));
+}
+/** Every photo a vendor took at a venue: gone from R2 and the list (the venue came off their worked-at list). */
+async function dropTagPhotos(env: { DB: D1Database; MEDIA?: R2Bucket }, listingId: string, venueId: string) {
+  const { results } = await env.DB.prepare(`SELECT r2_key FROM vendor_venue_photos WHERE listing_id = ? AND venue_id = ?`).bind(listingId, venueId).all<{ r2_key: string }>();
+  for (const p of results) await env.MEDIA?.delete(p.r2_key);
+  await env.DB.prepare(`DELETE FROM vendor_venue_photos WHERE listing_id = ? AND venue_id = ?`).bind(listingId, venueId).run();
+}
+function imageBytes(data: string, type: (typeof LOGO_TYPES)[number], max = MAX_LOGO, tooBig = 'That logo is too big. Try a smaller one (under 200 KB).'): Uint8Array | string {
   let bytes: Uint8Array;
   try {
     bytes = Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0));
@@ -110,7 +131,7 @@ function imageBytes(data: string, type: (typeof LOGO_TYPES)[number]): Uint8Array
     return 'That image could not be read.';
   }
   if (!bytes.byteLength) return 'That image could not be read.';
-  if (bytes.byteLength > MAX_LOGO) return 'That logo is too big. Try a smaller one (under 200 KB).';
+  if (bytes.byteLength > max) return tooBig;
   const head = String.fromCharCode(...bytes.slice(0, 12));
   const real = type === 'image/jpeg' ? bytes[0] === 0xff && bytes[1] === 0xd8 : type === 'image/png' ? bytes[0] === 0x89 && head.slice(1, 4) === 'PNG' : head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP';
   return real ? bytes : 'That isn’t the image it says it is. Save your logo as a PNG or JPEG.';
@@ -196,8 +217,12 @@ export async function venueIdsFor(db: D1Database, weddingId: string, eventKey: s
     const { results } = await db.prepare(`SELECT id FROM venues WHERE visibility = 'public' AND hidden_at IS NULL AND name_key = ?`).bind(k).all<{ id: string }>();
     for (const r of results) ids.add(r.id);
   }
-  const { results: own } = await db.prepare(`SELECT id FROM venues WHERE visibility = 'private' AND wedding_id = ?`).bind(weddingId).all<{ id: string }>();
-  for (const r of own) ids.add(r.id);
+  // Their own venue (Job 12), and the listed venue it was chosen from.
+  const { results: own } = await db.prepare(`SELECT id, source FROM venues WHERE visibility = 'private' AND wedding_id = ?`).bind(weddingId).all<{ id: string; source: string }>();
+  for (const r of own) {
+    ids.add(r.id);
+    if (r.source.startsWith('listed:')) ids.add(r.source.slice(7));
+  }
   const d = 0.003;
   const { results: pins } = await db
     .prepare(`SELECT id, lat, lon FROM venues WHERE approx = 0 AND hidden_at IS NULL AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?`)
@@ -428,6 +453,18 @@ export function directoryRoutes() {
     if (r.category === VENUE_CATEGORY && (await portfolioOn(c.env.DB))) {
       const v = await c.env.DB.prepare(`SELECT id FROM venues WHERE listing_id = ? AND visibility = 'public'`).bind(r.id).first<{ id: string }>();
       page.workedHere = v ? await taggedAt(c.env.DB, 'vendor_venues', v.id) : [];
+      // Photos from this venue by the vendors who've worked here (shown listings only), the newest twelve.
+      page.venuePhotos = v
+        ? (
+            await c.env.DB.prepare(
+              `SELECT p.id, p.width, p.height, l.name, l.slug FROM vendor_venue_photos p JOIN vendor_listing l ON l.id = p.listing_id
+                 JOIN vendor_venues t ON t.listing_id = p.listing_id AND t.venue_id = p.venue_id
+                WHERE p.venue_id = ? AND l.hidden = 0 AND l.approved_at IS NOT NULL ORDER BY p.created_at DESC LIMIT 12`,
+            )
+              .bind(v.id)
+              .all<{ id: string; width: number; height: number; name: string; slug: string }>()
+          ).results.map((p) => ({ id: p.id, url: venuePhotoUrl(p.id), width: p.width, height: p.height, by: p.name, slug: p.slug }))
+        : [];
       page.happyHere = v ? await taggedAt(c.env.DB, 'vendor_venue_interests', v.id) : [];
     }
     return c.json(page);
@@ -441,6 +478,22 @@ export function directoryRoutes() {
   });
 
   /** A listed vendor's logo (its address changes when they change it, so it can be kept a long time). */
+  /** A photo from a venue (a shown vendor's, on their worked-at list; the venue not hidden). */
+  app.get('/venue-photo/:id', async (c) => {
+    if (!(await allow(c.env.DB, `dir-vphoto:${ipOf(c)}`, 2400, 3_600_000))) return err(c, 429, 'slow_down', 'Please wait a minute.');
+    const p = await c.env.DB.prepare(
+      `SELECT p.r2_key FROM vendor_venue_photos p JOIN vendor_listing l ON l.id = p.listing_id JOIN venues v ON v.id = p.venue_id
+        WHERE p.id = ? AND l.hidden = 0 AND l.approved_at IS NOT NULL AND v.hidden_at IS NULL`,
+    )
+      .bind(c.req.param('id'))
+      .first<{ r2_key: string }>();
+    const obj = p ? await c.env.MEDIA?.get(p.r2_key) : null;
+    if (!obj || !('body' in obj)) return err(c, 404, 'not_found', 'No photo here.');
+    return new Response(obj.body, {
+      headers: { 'content-type': obj.httpMetadata?.contentType ?? 'image/jpeg', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" },
+    });
+  });
+
   app.get('/logo/:slug', async (c) => {
     if (!(await allow(c.env.DB, `dir-logo:${ipOf(c)}`, 2400, 3_600_000))) return err(c, 429, 'slow_down', 'Please wait a minute.');
     const row = await c.env.DB.prepare(
@@ -748,7 +801,44 @@ export function vendorAccountRoutes() {
           .bind(r.id)
           .all<VenueRow>()
       ).results.map(hitOf);
-    return c.json({ worked: await of('vendor_venues'), interests: await of('vendor_venue_interests'), max: { worked: MAX_WORKED_VENUES, interests: MAX_INTEREST_VENUES } });
+    const worked = await Promise.all((await of('vendor_venues')).map(async (v) => ({ ...v, photos: await tagPhotos(c.env.DB, r.id, v.id) })));
+    return c.json({ worked, interests: await of('vendor_venue_interests'), max: { worked: MAX_WORKED_VENUES, interests: MAX_INTEREST_VENUES, photos: MAX_VENUE_PHOTOS }, photosOpen: !!c.env.MEDIA });
+  });
+  /** A photo from a venue they've worked at (up to six a venue; kept in the site's storage, R2). */
+  app.post('/venues/:venueId/photos', async (c) => {
+    const r = await mine(c);
+    if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
+    if (!(await portfolioOn(c.env.DB))) return err(c, 404, 'not_found', 'Not here.');
+    if (!c.env.MEDIA) return err(c, 503, 'closed', 'Photo uploads aren’t open yet.');
+    const venueId = c.req.param('venueId');
+    const db = c.env.DB;
+    if (!(await db.prepare(`SELECT 1 FROM vendor_venues WHERE listing_id = ? AND venue_id = ?`).bind(r.id, venueId).first())) return err(c, 404, 'not_found', 'Add this venue to the venues you’ve worked at first.');
+    const b = VenuePhotoUpload.safeParse(await readJson(c.req.raw, Math.ceil(MAX_VENUE_PHOTO * 1.4) + 1024));
+    if (!b.success) return err(c, 400, 'invalid', 'Choose a photo (JPEG, PNG or WebP).');
+    if (!(await allow(db, `venue-photo:${r.id}`, 60, 86_400_000))) return err(c, 429, 'slow_down', 'That’s a lot of photos today. Try again tomorrow.');
+    const n = await db.prepare(`SELECT COUNT(*) AS n FROM vendor_venue_photos WHERE listing_id = ? AND venue_id = ?`).bind(r.id, venueId).first<{ n: number }>();
+    if ((n?.n ?? 0) >= MAX_VENUE_PHOTOS) return err(c, 400, 'too_many', `Up to ${MAX_VENUE_PHOTOS} photos a venue. Remove one to add another.`);
+    const bytes = imageBytes(b.data.data, b.data.type, MAX_VENUE_PHOTO, 'That photo is too big. Try a smaller one.');
+    if (typeof bytes === 'string') return err(c, 400, 'invalid', bytes);
+    const id = `vvp_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+    const key = `venue-photos/${r.id}/${venueId}/${id}.${b.data.type.split('/')[1]}`;
+    await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: b.data.type } });
+    await db
+      .prepare(`INSERT INTO vendor_venue_photos (id, listing_id, venue_id, r2_key, width, height, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, r.id, venueId, key, b.data.width, b.data.height, n?.n ?? 0, new Date().toISOString())
+      .run();
+    return c.json({ ok: true, photos: await tagPhotos(db, r.id, venueId) });
+  });
+  app.delete('/venues/:venueId/photos/:photoId', async (c) => {
+    const r = await mine(c);
+    if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
+    const db = c.env.DB;
+    const p = await db.prepare(`SELECT r2_key FROM vendor_venue_photos WHERE id = ? AND listing_id = ? AND venue_id = ?`).bind(c.req.param('photoId'), r.id, c.req.param('venueId')).first<{ r2_key: string }>();
+    if (p) {
+      await c.env.MEDIA?.delete(p.r2_key);
+      await db.prepare(`DELETE FROM vendor_venue_photos WHERE id = ? AND listing_id = ?`).bind(c.req.param('photoId'), r.id).run();
+    }
+    return c.json({ ok: true, photos: await tagPhotos(db, r.id, c.req.param('venueId')) });
   });
   /** Add a venue to a list: one from the shared list, or a new public one (never twice; a venue is on one list only). */
   app.post('/venues', async (c) => {
@@ -790,6 +880,8 @@ export function vendorAccountRoutes() {
     if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
     const table = c.req.query('list') === 'interest' ? 'vendor_venue_interests' : 'vendor_venues';
     await c.env.DB.prepare(`DELETE FROM ${table} WHERE listing_id = ? AND venue_id = ?`).bind(r.id, c.req.param('venueId')).run();
+    // Off the worked-at list: its photos go too.
+    if (table === 'vendor_venues') await dropTagPhotos(c.env, r.id, c.req.param('venueId'));
     return c.json({ ok: true });
   });
 

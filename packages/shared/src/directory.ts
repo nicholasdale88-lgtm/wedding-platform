@@ -118,6 +118,14 @@ export interface VenueHit {
   region: string;
   /** A venue has joined and claimed it (its own listing's slug). */
   listing?: string;
+  /** A vendor's own photos from it (their worked-at list only). */
+  photos?: VenuePhoto[];
+}
+export interface VenuePhoto {
+  id: string;
+  url: string;
+  width: number;
+  height: number;
 }
 /** A vendor adds a venue to one of their lists: one from the shared list, or a new public one (name + suburb). */
 export const VenueTag = z
@@ -317,6 +325,8 @@ export interface Listing extends ListingCard {
   capacityReception?: number;
   /** A venue's page: vendors who've worked there, and (quieter) vendors who'd be happy to. */
   workedHere?: ListingCard[];
+  /** Photos from this venue by vendors who've worked here (a venue's page). */
+  venuePhotos?: { id: string; url: string; width: number; height: number; by: string; slug: string }[];
   happyHere?: ListingCard[];
   /** Job 20: their specials showing today. */
   specials?: Special[];
@@ -460,4 +470,58 @@ export function proposalChanges(before: Pick<ProposalVersion, 'lines' | 'deposit
   const diff = proposalTotal(after.lines) - proposalTotal(before.lines);
   out.push(diff === 0 ? 'The total is the same.' : `The total is ${aud(Math.abs(diff))} ${diff < 0 ? 'less' : 'more'} (${aud(proposalTotal(before.lines))} → ${aud(proposalTotal(after.lines))}).`);
   return out;
+}
+
+/**
+ * A couple's own venue (Job 12, the minimum): one place per wedding, seen only by that couple, never listed and
+ * never given a page. Either chosen from the shared list (`listedId`: its name, place and pin are copied) or added
+ * by hand with a name, an address and a map pin (pasted from a map link, or typed as "latitude, longitude").
+ * Plan → Vendors → Find vendors uses its pin when the event has none.
+ */
+export const OwnVenue = z
+  .object({
+    listedId: z.string().max(60).optional(),
+    name: z.string().trim().max(100).default(''),
+    address: z.string().trim().max(200).default(''),
+    lat: z.number().min(-90).max(90).nullable().default(null),
+    lon: z.number().min(-180).max(180).nullable().default(null),
+  })
+  .strict()
+  .refine((v) => !!v.listedId || v.name.length >= 2, 'Add your venue’s name, or choose it from the list.')
+  .refine((v) => !!v.listedId || (v.lat === null) === (v.lon === null), 'Add both halves of the pin, or neither.');
+export type OwnVenue = z.infer<typeof OwnVenue>;
+export interface OwnVenueView {
+  name: string;
+  address: string;
+  lat: number | null;
+  lon: number | null;
+  /** The pin is a region's centre, not the venue's own spot. */
+  approx: boolean;
+  /** Chosen from the shared list (its id), or '' when added by hand. */
+  listedId: string;
+}
+
+/**
+ * A map pin from what a couple pastes: "-32.79, 151.36", or a map link carrying the place
+ * (…/@-32.79,151.36,15z, ?q=-32.79,151.36, ?ll=…, !3d-32.79!4d151.36). Null when there's no pin in it,
+ * or it is outside the world. Read in the browser only: nothing is looked up anywhere.
+ */
+export function parsePin(text: string): { lat: number; lon: number } | null {
+  const t = text.trim();
+  if (!t) return null;
+  const num = '(-?\d{1,3}(?:\.\d+)?)';
+  const tries = [
+    new RegExp(`!3d${num}!4d${num}`),
+    new RegExp(`@${num},\s*${num}`),
+    new RegExp(`[?&](?:q|ll|query|center|destination)=${num}(?:,|%2C)\s*${num}`, 'i'),
+    new RegExp(`^${num}\s*[,\s]\s*${num}$`),
+  ];
+  for (const re of tries) {
+    const m = re.exec(t);
+    if (!m) continue;
+    const lat = Number(m[1]);
+    const lon = Number(m[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0)) return { lat, lon };
+  }
+  return null;
 }

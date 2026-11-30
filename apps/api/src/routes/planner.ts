@@ -11,6 +11,7 @@ import { portalWho } from './partyPortal';
 import { partyCalKey } from './partyCalendar';
 import { vendorHubKey } from './vendorHub';
 import { recordUse, searchDirectory } from '../lib/directory';
+import { ownVenueOf } from './ownVenue';
 import { listedNear, taggedAtVenue, venueIdsFor } from './vendorListings';
 import { currentSpecials } from '../lib/specials';
 import { recommendCounts } from './recs';
@@ -435,13 +436,16 @@ export function plannerRoutes() {
     const w = await db.prepare(`SELECT guide FROM wedding WHERE id = ?`).bind(wid(c)).first<{ guide: string }>();
     const { results: evs } = await db.prepare(`SELECT key, name FROM event WHERE wedding_id = ? AND deleted_at IS NULL ORDER BY sort`).bind(wid(c)).all<{ key: string; name: string }>();
     const guides = guidesOf(json(w?.guide, {}), evs.map((e) => e.key));
-    const ev = evs.find((e) => e.key === c.req.query('event') && guides[e.key]?.lat !== undefined) ?? evs.find((e) => guides[e.key]?.lat !== undefined);
-    const g = ev ? guides[ev.key] : undefined;
-    if (!ev || g?.lat === undefined || g.lon === undefined) {
-      return err(c, 400, 'no_venue', "Add your venue's latitude and longitude first (Setup → Night-before page → Arrival and parking).");
+    const pinned = evs.find((e) => e.key === c.req.query('event') && guides[e.key]?.lat !== undefined) ?? evs.find((e) => guides[e.key]?.lat !== undefined);
+    const g = pinned ? guides[pinned.key] : undefined;
+    // No event with a pin of its own: their own venue's pin (Job 12: chosen from the list or added by hand).
+    const own = g?.lat === undefined || g.lon === undefined ? await ownVenueOf(db, wid(c)) : null;
+    const ev = pinned ?? evs[0];
+    if (!ev || ((g?.lat === undefined || g.lon === undefined) && (own?.lat == null || own.lon == null))) {
+      return err(c, 400, 'no_venue', 'Add your venue first: choose it from the list or add your own, with a pin.');
     }
-    const lat0 = g.lat;
-    const lon0 = g.lon;
+    const lat0 = g?.lat ?? own!.lat!;
+    const lon0 = g?.lon ?? own!.lon!;
     // Vendors who've signed up to the directory and work in this area come first. Places from the map
     // (OpenStreetMap: patchy for wedding vendors) are extra leads, left out with map=0.
     // Vendors who've worked at their venue, then those happy to work there (Job 17): never hidden by distance,
@@ -462,7 +466,7 @@ export function plannerRoutes() {
       return { ...h, special: sp ? { id: sp.id, title: sp.title } : null, recommends: recs.get(h.id.replace(/^v:/, '')) ?? 0 };
     });
     return c.json({
-      venue: { event: ev.name, lat: lat0, lon: lon0 },
+      venue: { event: ev.name, lat: lat0, lon: lon0, approx: !g && !!own?.approx },
       km,
       category: cat.label,
       worked: tag(tagged.worked),

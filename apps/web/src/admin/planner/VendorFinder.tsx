@@ -2,6 +2,7 @@ import { VENDOR_SEARCH, type Vendor } from '@wp/shared';
 import { useEffect, useState, type ReactNode } from 'react';
 import { plannerApi, type ListedHit } from '../../lib/api';
 import { H2, inputCls, Pill } from '../ui';
+import { OwnVenue } from './OwnVenue';
 
 /**
  * Plan → Vendors → Find vendors (send-16; the part of Job 12 the venue launch needs): listed vendors of a kind
@@ -39,6 +40,8 @@ export function VendorFinder({
   const [res, setRes] = useState<FinderResult | null>(null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  // Bumped when their own venue changes (Job 12), so the search runs again from the new pin.
+  const [venueRev, setVenueRev] = useState(0);
   useEffect(() => {
     if (!open || !category) return;
     let live = true;
@@ -54,7 +57,7 @@ export function VendorFinder({
     return () => {
       live = false;
     };
-  }, [wid, category, km, open]);
+  }, [wid, category, km, open, venueRev]);
   const label = VENDOR_SEARCH[category]?.label ?? '';
   const keep = (hs: FinderHit[]) => (extraFilter?.on ? hs.filter(extraFilter.test) : hs);
   const groups: [string, string, FinderHit[]][] = res
@@ -76,6 +79,7 @@ export function VendorFinder({
       </div>
       {open && (
         <>
+          <OwnVenue wid={wid} onChange={() => setVenueRev((n) => n + 1)} />
           <div className="flex flex-wrap gap-2 items-center">
             <label className="flex flex-col gap-1 text-[14px] flex-1 min-w-[200px]">
               What you need
