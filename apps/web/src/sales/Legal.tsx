@@ -58,6 +58,7 @@ function Shell({ title, children }: { title: string; children: ReactNode }) {
 
 /** The footer shared by the legal pages (the front page has its own, with the same links). */
 function LegalFooter() {
+  const site = useSite();
   return (
     <footer className="border-t border-[#e2d7bc] py-6 px-4 flex flex-wrap justify-center gap-x-6 gap-y-0 items-center text-[13px]" style={{ color: SOFT }}>
       <span>
@@ -75,6 +76,11 @@ function LegalFooter() {
       <Link to="/contact" className="inline-flex items-center justify-center min-h-[44px] min-w-[44px]" style={{ color: SOFT }}>
         Contact
       </Link>
+      {site?.partnersPage && (
+        <Link to="/for-vendors" className="inline-flex items-center justify-center min-h-[44px] min-w-[44px]" style={{ color: SOFT }}>
+          For venues &amp; vendors
+        </Link>
+      )}
     </footer>
   );
 }

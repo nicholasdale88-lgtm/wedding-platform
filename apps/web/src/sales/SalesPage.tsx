@@ -261,6 +261,12 @@ export function SalesPage() {
           <a href="#pricing" className="no-underline hidden min-[760px]:inline-flex items-center min-h-[44px]" style={{ color: INK }}>
             Pricing
           </a>
+          {/* For venues & vendors (send-17, Job 23): a small text link, only while the partners page is on. */}
+          {site?.partnersPage && (
+            <Link to="/for-vendors" className="no-underline hidden min-[760px]:inline-flex items-center min-h-[44px]" style={{ color: INK }}>
+              For venues &amp; vendors
+            </Link>
+          )}
           <Link to="/admin" className="no-underline hidden min-[760px]:inline-flex items-center min-h-[44px]" style={{ color: INK }}>
             Sign in
           </Link>
@@ -568,6 +574,11 @@ export function SalesPage() {
         <Link to="/admin" className="inline-flex items-center justify-center min-h-[44px] min-w-[44px]" style={{ color: SOFT }}>
           Sign in
         </Link>
+        {site?.partnersPage && (
+          <Link to="/for-vendors" className="inline-flex items-center justify-center min-h-[44px] min-w-[44px]" style={{ color: SOFT }}>
+            For venues &amp; vendors
+          </Link>
+        )}
         <Link to="/privacy" className="inline-flex items-center justify-center min-h-[44px] min-w-[44px]" style={{ color: SOFT }}>
           Privacy
         </Link>
@@ -596,6 +607,7 @@ export function SalesPage() {
         menu={[
           { label: 'Pricing', to: '#pricing' },
           { label: 'Book a free trial', to: '/try' },
+          ...(site?.partnersPage ? [{ label: 'For venues & vendors', to: '/for-vendors' }] : []),
           { label: 'Sign in', to: '/admin' },
           { label: 'Get started', to: '#start', primary: true },
         ]}
