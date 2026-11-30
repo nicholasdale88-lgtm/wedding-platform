@@ -575,7 +575,8 @@ test('sales page previews (send-10): no vendor links, A$87 only, Harriet & Theo,
     await expect(path === '/' ? page.getByRole('heading', { level: 1 }) : page.getByRole('form', { name: 'Book your free trial' })).toBeVisible({ timeout: 20_000 });
     await page.waitForLoadState('networkidle');
     expect((await page.locator('body').innerText()).length, `${path}: drawn`).toBeGreaterThan(200);
-    expect(await page.locator('a[href*="vendor"]').count(), `${path}: vendor links`).toBe(0);
+    // The partners page's own link (send-17, Job 23) is the one exception: no directory or join links.
+    expect(await page.locator('a[href*="vendor"]:not([href="/for-vendors"])').count(), `${path}: vendor links`).toBe(0);
     const text = await page.locator('body').innerText();
     expect(text, `${path}: vendor wording`).not.toMatch(/Vendor directory|List your business/);
     expect(text, `${path}: the sample guests' names`).not.toMatch(/Emma/);
@@ -1011,6 +1012,8 @@ test('send-17: /for-vendors (partnersPage on): eight sections, Join free and Cla
   for (const img of (await imgs.all()).slice(1)) expect(await img.getAttribute('loading')).toBe('lazy');
   // Every shot loads.
   for (const img of await imgs.all()) {
+    // The computer's Enquiries shot is hidden on a phone (and the phone one on a computer): only the shown ones load.
+    if (!(await img.isVisible())) continue;
     await img.scrollIntoViewIfNeeded().catch(() => undefined);
     await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0), { timeout: 15_000 }).toBe(true);
   }
