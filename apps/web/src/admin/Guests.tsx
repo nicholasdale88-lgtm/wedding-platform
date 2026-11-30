@@ -224,6 +224,26 @@ export function Guests() {
     }
   }
 
+  /**
+   * send-18: "Add another guest" in a new guest's sheet: the next one, in the same group for seating, opens in
+   * its place (the sheet starts clean, the first name focused). One tap, one guest.
+   */
+  async function addAnother(keep: { party: string }) {
+    if (addingNow.current) return;
+    addingNow.current = true;
+    try {
+      let d = await api.addGuest(wid);
+      if (keep.party) d = await api.patchGuest(wid, d.guest, { party: keep.party }).catch(() => d);
+      setFresh(d.guest.id);
+      openGuest(d.guest.id);
+      void changed();
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      addingNow.current = false;
+    }
+  }
+
   // "+ Add a guest" from the Overview arrives as ?add=1: add one straight away (once).
   const adding = params.get('add') === '1';
   useEffect(() => {
@@ -554,12 +574,14 @@ export function Guests() {
 
       {open && (
         <GuestDrawer
+          key={open}
           wid={wid}
           id={open}
           tz={tz}
           isNew={open === fresh}
           onClose={closeGuest}
           onChanged={changed}
+          onAddAnother={addAnother}
           circleOptions={circles}
         />
       )}

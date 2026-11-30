@@ -1,5 +1,5 @@
 import { DELIVERY, DELIVERY_LABEL, householdName, joinDiet, joinName, sharedLast, splitName, PARTY_ROLES, printed, TEXT_CREDIT_ALL_IN, toE164, type Delivery } from '@wp/shared';
-import { useCallback, useEffect, useRef, useState, type InputHTMLAttributes } from 'react';
+import { useCallback, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { api, ApiError, partyAccountsApi, plannerApi, type GuestDetail, type GuestPatch, type RsvpPut } from '../lib/api';
 import { fmtWeekday, fmtWhen, shortLabel } from '../lib/format';
 import { groupSuggestions } from './groups';
@@ -7,7 +7,7 @@ import { picker as contactPicker } from './ImportContacts';
 import { CirclesInput, RelationSelect, SideSelect } from './GuestTies';
 import { canShareNative, fallbackMessage, sendMessenger, sendWhatsApp, shareNative } from './share';
 import { useAdmin } from './Shell';
-import { Drawer, Eyebrow, inputCls, Label, Pill, useToast } from './ui';
+import { Drawer, Eyebrow, inputCls, Label, Pill, useMedia, useToast } from './ui';
 
 const SEG: [boolean | null, string, string, string][] = [
   [true, 'Attending', '#5d6b47', '#fbf8f2'],
@@ -20,8 +20,30 @@ const VIA: Record<string, string> = { invitation: 'Invitation', sms: 'Text reply
  * design/RSVP Admin.dc.html → guest drawer. Text fields save when you leave them; buttons save straight away.
  * `isNew`: just made by "Add guest", so closing it with nothing filled in removes it again.
  */
-export function GuestDrawer({ wid, id, tz, isNew = false, onClose, onChanged, circleOptions = [] }: { wid: string; id: string; tz: string; isNew?: boolean; onClose: () => void; onChanged: () => Promise<void>; circleOptions?: string[] }) {
+export function GuestDrawer({
+  wid,
+  id,
+  tz,
+  isNew = false,
+  onClose,
+  onChanged,
+  onAddAnother,
+  circleOptions = [],
+}: {
+  wid: string;
+  id: string;
+  tz: string;
+  isNew?: boolean;
+  onClose: () => void;
+  onChanged: () => Promise<void>;
+  /** send-18: a new guest, once saved, offers "Add another guest" (the same group for seating) and "Done". */
+  onAddAnother?: (keep: { party: string }) => Promise<void>;
+  circleOptions?: string[];
+}) {
   const toast = useToast();
+  // Phones (send-18, Job 44): the first screen is names, mobile, email and seats; the rest folds under More details.
+  const phoneSize = useMedia('(max-width: 759px)');
+  const [adding, setAdding] = useState(false);
   const { overview, event: chosen } = useAdmin();
   const [d, setD] = useState<GuestDetail | null>(null);
   const [error, setError] = useState('');
@@ -332,11 +354,17 @@ export function GuestDrawer({ wid, id, tz, isNew = false, onClose, onChanged, ci
           <Eyebrow className="hidden sm:block">Guest</Eyebrow>
           <h2 className="mt-1 mb-0 font-display font-medium text-[clamp(26px,7vw,32px)] leading-[1.1] truncate">{householdName(g.people.map((p) => p.name)) || 'New guest'}</h2>
           <div className="mt-1 text-[13px] text-[var(--adm-muted,#5b6a52)]">{g.repliedAt ? `Replied ${fmtWhen(g.repliedAt, tz)} · ${VIA[lastVia] ?? lastVia}` : 'No reply yet'}</div>
-          {d.link && g.people.some((p) => p.name.trim()) && (
-            <a href={previewUrl(d.link)} target="_blank" rel="noopener" className="mt-2 inline-flex items-center gap-[6px] py-[6px] px-3 rounded-full border border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f2)] text-[13px] font-semibold no-underline !text-[var(--adm-ink,#33402f)] hover:bg-[var(--adm-tint,#efe7d3)]">
-              <span aria-hidden>👁</span> Preview their invitation
-            </a>
-          )}
+          {/* Kept in place (unseen) until there's a name, so saving the first name never pushes the sheet down (send-18). */}
+          {d.link &&
+            (g.people.some((p) => p.name.trim()) ? (
+              <a href={previewUrl(d.link)} target="_blank" rel="noopener" className="mt-2 inline-flex items-center gap-[6px] py-[6px] px-3 rounded-full border border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f2)] text-[13px] font-semibold no-underline !text-[var(--adm-ink,#33402f)] hover:bg-[var(--adm-tint,#efe7d3)]">
+                <span aria-hidden>👁</span> Preview their invitation
+              </a>
+            ) : (
+              <span aria-hidden className="mt-2 invisible inline-flex items-center gap-[6px] py-[6px] px-3 rounded-full border text-[13px] font-semibold">
+                <span>👁</span> Preview their invitation
+              </span>
+            ))}
         </div>
         <button onClick={close} aria-label="Close" className="flex-none w-10 h-10 rounded-full border border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f2)] text-[20px] leading-none cursor-pointer">×</button>
       </div>
@@ -369,6 +397,7 @@ export function GuestDrawer({ wid, id, tz, isNew = false, onClose, onChanged, ci
         <div className="grid grid-cols-2 gap-2">
           <NameBox
             aria-label="Main contact's first name"
+            autoFocus={isNew && !g.people.some((p) => p.name.trim())}
             placeholder="First name"
             value={main.first}
             onText={(v) => {
@@ -405,6 +434,106 @@ export function GuestDrawer({ wid, id, tz, isNew = false, onClose, onChanged, ci
           </div>
         ))}
         <Pill kind="dashed" className="self-start" onClick={() => setNames([...names, ''])}>+ Add person</Pill>
+        <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-3">
+          <Label text={g.people.length > 1 && g.people[0]?.name.trim() ? `Mobile (${g.people[0]?.name.trim().split(' ')[0] ?? ''})` : "Main contact's mobile"}>
+            <input
+              ref={phoneBox}
+              type="tel"
+              name="phone"
+              autoComplete="tel"
+              value={phone}
+              inputMode="tel"
+              placeholder="04xx xxx xxx"
+              onChange={(e) => setPhone(e.target.value)}
+              onBlur={() => {
+                setTip(false);
+                if (phone !== g.phoneDisplay) void patch({ phone: phone.trim() || null });
+              }}
+              className={inputCls}
+            />
+          </Label>
+          {/* Already on the list: bring their number in from the phone's contacts (Android's picker; iPhone's AutoFill Contact). */}
+          <div className="col-start-1 -mt-1 flex flex-col gap-1">
+            <button type="button" onClick={() => void numberFromContacts()} className="self-start p-0 border-0 bg-transparent underline cursor-pointer text-[13px] text-[var(--adm-ink,#33402f)]">
+              {phone ? 'Use a number from my contacts' : 'Add their number from my contacts'}
+            </button>
+            {tip && (
+              <span role="status" className="text-[12px] text-[var(--adm-muted,#5b6a52)]">
+                Tap AutoFill Contact above the keyboard (or the contact icon) and choose them. On a computer, type it in. To open Contacts directly on iPhone, turn on Settings → Apps → Safari → Advanced → Feature Flags → Contact Picker API once, then reload: iPhone asks your permission.
+              </span>
+            )}
+          </div>
+          {/* A second mobile (each of a couple): texts go to both; leave it empty for one. */}
+          {(g.people.length > 1 || g.phone2) && (
+            <Label text={`Mobile (${g.people[1]?.name.trim().split(' ')[0] || 'second'}), optional`} className="col-start-1">
+              <input value={phone2} inputMode="tel" placeholder="04xx xxx xxx" onChange={(e) => setPhone2(e.target.value)} onBlur={() => phone2 !== (g.phone2Display ?? '') && void patch({ phone2: phone2.trim() || null })} className={inputCls} />
+            </Label>
+          )}
+          <Label text="Seats held" className="row-start-1 col-start-2">
+            <input type="number" min={1} max={60} defaultValue={g.seatsHeld} key={g.version} onBlur={(e) => Number(e.target.value) !== g.seatsHeld && Number(e.target.value) >= 1 && void patch({ seatsHeld: Number(e.target.value) })} className={inputCls} />
+          </Label>
+        </div>
+        <Label text="Main contact's email (optional)">
+          <input
+            type="email"
+            value={email}
+            inputMode="email"
+            placeholder="name@example.com"
+            onChange={(e) => setEmail(e.target.value)}
+            onBlur={() => email.trim().toLowerCase() !== (g.email ?? '') && void patch({ email: email.trim() || null })}
+            className={inputCls}
+          />
+        </Label>
+        <MoreDetails fold={phoneSize} open={!isNew}>
+        <Label text="Send them messages by">
+          <select value={g.channel ?? ''} onChange={(e) => void patch({ channel: e.target.value as NonNullable<typeof g.channel> })} className={inputCls}>
+            <option value="">{g.phone && g.email ? 'Text and email' : g.phone ? 'Text' : 'Email'} (automatic)</option>
+            <option value="text">Text only</option>
+            <option value="email">Email only (free)</option>
+            <option value="both">Text and email</option>
+            <option value="phone">From my own phone (free)</option>
+          </select>
+        </Label>
+        {/* Texts are bought as text credits: one tap to buy them (emails and your own phone are free). */}
+        {g.phone && (g.channel ?? '') !== 'email' && (g.channel ?? '') !== 'phone' && (
+          <span className="-mt-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
+            Texts use text credits ({TEXT_CREDIT_ALL_IN}c each, all-in).{' '}
+            <a href={`/admin/${encodeURIComponent(wid)}/settings?view=credits`} className="underline text-[var(--adm-ink,#33402f)]">
+              Buy text credits
+            </a>
+          </span>
+        )}
+        <div className="grid grid-cols-[minmax(0,1fr)_140px] gap-3">
+          <Label text="Group (for seating)">
+            <input
+              list="guest-groups"
+              defaultValue={g.party}
+              key={`party-${g.version}`}
+              placeholder="e.g. Wedding party"
+              onBlur={(e) => e.target.value.trim() !== g.party && void patch({ party: e.target.value.trim() })}
+              className={inputCls}
+            />
+            <datalist id="guest-groups">
+              {groupSuggestions(overview?.wedding).map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </Label>
+          {/* A table before they reply is pencilled in (the seating plan's concept plan); a no frees it. */}
+          <Label text={table && g.invited.some((k) => (g.rsvp[k]?.attending ?? null) === null) && !g.invited.some((k) => g.rsvp[k]?.attending === true) ? 'Reception table · pencilled in' : 'Reception table'}>
+            <input value={table} placeholder="e.g. 4" onChange={(e) => setTable(e.target.value)} onBlur={() => table !== (g.people.find((p) => p.table)?.table ?? '') && void patch({ table: table.trim() || null, ...(overview?.events.some((e) => e.key === chosen) ? { tableEvent: chosen } : {}) })} className={inputCls} />
+          </Label>
+        </div>
+        {/* Who they are to you, for seating: side, how they know you, and who they know (circles). */}
+        <fieldset className="flex flex-col gap-2 m-0 p-3 rounded-[12px] border border-[var(--adm-line,#e2d7bc)]">
+          <legend className="px-1 text-[13px] text-[var(--adm-muted,#5b6a52)]">Who they are to you (for seating)</legend>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <SideSelect value={g.side ?? ''} onChange={(side) => void patch({ side })} />
+            <RelationSelect value={g.relation ?? ''} onChange={(relation) => void patch({ relation })} />
+          </div>
+          <span className="text-[12px] text-[var(--adm-muted,#5b6a52)]">Circles: who they know (“Uni crew”, “Acme work”). Guests who share a circle sit together.</span>
+          <CirclesInput value={g.circles ?? []} options={circleOptions} onChange={(circles) => void patch({ circles })} />
+        </fieldset>
         {/* The wedding party: a role here puts them in it (and Wedding party → add puts new people here). */}
         {g.people.some((p) => p.name.trim()) && (
           <details
@@ -521,105 +650,17 @@ export function GuestDrawer({ wid, id, tz, isNew = false, onClose, onChanged, ci
             </div>
           </details>
         )}
-        <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-3">
-          <Label text={g.people.length > 1 && g.people[0]?.name.trim() ? `Mobile (${g.people[0]?.name.trim().split(' ')[0] ?? ''})` : "Main contact's mobile"}>
-            <input
-              ref={phoneBox}
-              type="tel"
-              name="phone"
-              autoComplete="tel"
-              value={phone}
-              inputMode="tel"
-              placeholder="04xx xxx xxx"
-              onChange={(e) => setPhone(e.target.value)}
-              onBlur={() => {
-                setTip(false);
-                if (phone !== g.phoneDisplay) void patch({ phone: phone.trim() || null });
-              }}
-              className={inputCls}
-            />
-          </Label>
-          {/* Already on the list: bring their number in from the phone's contacts (Android's picker; iPhone's AutoFill Contact). */}
-          <div className="col-start-1 -mt-1 flex flex-col gap-1">
-            <button type="button" onClick={() => void numberFromContacts()} className="self-start p-0 border-0 bg-transparent underline cursor-pointer text-[13px] text-[var(--adm-ink,#33402f)]">
-              {phone ? 'Use a number from my contacts' : 'Add their number from my contacts'}
-            </button>
-            {tip && (
-              <span role="status" className="text-[12px] text-[var(--adm-muted,#5b6a52)]">
-                Tap AutoFill Contact above the keyboard (or the contact icon) and choose them. On a computer, type it in. To open Contacts directly on iPhone, turn on Settings → Apps → Safari → Advanced → Feature Flags → Contact Picker API once, then reload: iPhone asks your permission.
-              </span>
-            )}
-          </div>
-          {/* A second mobile (each of a couple): texts go to both; leave it empty for one. */}
-          {(g.people.length > 1 || g.phone2) && (
-            <Label text={`Mobile (${g.people[1]?.name.trim().split(' ')[0] || 'second'}), optional`} className="col-start-1">
-              <input value={phone2} inputMode="tel" placeholder="04xx xxx xxx" onChange={(e) => setPhone2(e.target.value)} onBlur={() => phone2 !== (g.phone2Display ?? '') && void patch({ phone2: phone2.trim() || null })} className={inputCls} />
-            </Label>
-          )}
-          <Label text="Seats held" className="row-start-1 col-start-2">
-            <input type="number" min={1} max={60} defaultValue={g.seatsHeld} key={g.version} onBlur={(e) => Number(e.target.value) !== g.seatsHeld && Number(e.target.value) >= 1 && void patch({ seatsHeld: Number(e.target.value) })} className={inputCls} />
-          </Label>
+        <div className="flex gap-2 items-center flex-wrap">
+          <span className="text-[13px] text-[var(--adm-muted,#5b6a52)]">Invited to</span>
+          {invOptions.map(([k, label, next]) => {
+            const on = invitedKey !== null ? invitedKey === k : g.invited.includes(k);
+            return (
+              <button key={k} aria-pressed={on} onClick={() => void patch({ invited: next })} className="py-[6px] px-[13px] rounded-full border border-[var(--adm-line,#c6b794)] text-[13px] cursor-pointer" style={{ background: on ? '#5d6b47' : 'transparent', color: on ? '#fbf8f2' : '#33402f' }}>
+                {label}
+              </button>
+            );
+          })}
         </div>
-        <Label text="Main contact's email (optional)">
-          <input
-            type="email"
-            value={email}
-            inputMode="email"
-            placeholder="name@example.com"
-            onChange={(e) => setEmail(e.target.value)}
-            onBlur={() => email.trim().toLowerCase() !== (g.email ?? '') && void patch({ email: email.trim() || null })}
-            className={inputCls}
-          />
-        </Label>
-        <Label text="Send them messages by">
-          <select value={g.channel ?? ''} onChange={(e) => void patch({ channel: e.target.value as NonNullable<typeof g.channel> })} className={inputCls}>
-            <option value="">{g.phone && g.email ? 'Text and email' : g.phone ? 'Text' : 'Email'} (automatic)</option>
-            <option value="text">Text only</option>
-            <option value="email">Email only (free)</option>
-            <option value="both">Text and email</option>
-            <option value="phone">From my own phone (free)</option>
-          </select>
-        </Label>
-        {/* Texts are bought as text credits: one tap to buy them (emails and your own phone are free). */}
-        {g.phone && (g.channel ?? '') !== 'email' && (g.channel ?? '') !== 'phone' && (
-          <span className="-mt-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
-            Texts use text credits ({TEXT_CREDIT_ALL_IN}c each, all-in).{' '}
-            <a href={`/admin/${encodeURIComponent(wid)}/settings?view=credits`} className="underline text-[var(--adm-ink,#33402f)]">
-              Buy text credits
-            </a>
-          </span>
-        )}
-        <div className="grid grid-cols-[minmax(0,1fr)_140px] gap-3">
-          <Label text="Group (for seating)">
-            <input
-              list="guest-groups"
-              defaultValue={g.party}
-              key={`party-${g.version}`}
-              placeholder="e.g. Wedding party"
-              onBlur={(e) => e.target.value.trim() !== g.party && void patch({ party: e.target.value.trim() })}
-              className={inputCls}
-            />
-            <datalist id="guest-groups">
-              {groupSuggestions(overview?.wedding).map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
-          </Label>
-          {/* A table before they reply is pencilled in (the seating plan's concept plan); a no frees it. */}
-          <Label text={table && g.invited.some((k) => (g.rsvp[k]?.attending ?? null) === null) && !g.invited.some((k) => g.rsvp[k]?.attending === true) ? 'Reception table · pencilled in' : 'Reception table'}>
-            <input value={table} placeholder="e.g. 4" onChange={(e) => setTable(e.target.value)} onBlur={() => table !== (g.people.find((p) => p.table)?.table ?? '') && void patch({ table: table.trim() || null, ...(overview?.events.some((e) => e.key === chosen) ? { tableEvent: chosen } : {}) })} className={inputCls} />
-          </Label>
-        </div>
-        {/* Who they are to you, for seating: side, how they know you, and who they know (circles). */}
-        <fieldset className="flex flex-col gap-2 m-0 p-3 rounded-[12px] border border-[var(--adm-line,#e2d7bc)]">
-          <legend className="px-1 text-[13px] text-[var(--adm-muted,#5b6a52)]">Who they are to you (for seating)</legend>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <SideSelect value={g.side ?? ''} onChange={(side) => void patch({ side })} />
-            <RelationSelect value={g.relation ?? ''} onChange={(relation) => void patch({ relation })} />
-          </div>
-          <span className="text-[12px] text-[var(--adm-muted,#5b6a52)]">Circles: who they know (“Uni crew”, “Acme work”). Guests who share a circle sit together.</span>
-          <CirclesInput value={g.circles ?? []} options={circleOptions} onChange={(circles) => void patch({ circles })} />
-        </fieldset>
         {/* A printed invitation: their postal address (one per household), and whether they get a digital one too. */}
         <fieldset className="flex flex-col gap-2 m-0 p-3 rounded-[12px] border border-[var(--adm-line,#e2d7bc)]">
           <legend className="px-1 text-[13px] text-[var(--adm-muted,#5b6a52)]">Invitation by</legend>
@@ -670,19 +711,9 @@ export function GuestDrawer({ wid, id, tz, isNew = false, onClose, onChanged, ci
           </>
           )}
         </fieldset>
+        </MoreDetails>
         {!g.phone && <div className="text-[13px] text-[#8a5a45]">No mobile, so this guest will not receive any texts.</div>}
         {g.optOut && <div className="text-[13px] text-[#8a5a45]">Opted out of texts (replied STOP).</div>}
-        <div className="flex gap-2 items-center flex-wrap">
-          <span className="text-[13px] text-[var(--adm-muted,#5b6a52)]">Invited to</span>
-          {invOptions.map(([k, label, next]) => {
-            const on = invitedKey !== null ? invitedKey === k : g.invited.includes(k);
-            return (
-              <button key={k} aria-pressed={on} onClick={() => void patch({ invited: next })} className="py-[6px] px-[13px] rounded-full border border-[var(--adm-line,#c6b794)] text-[13px] cursor-pointer" style={{ background: on ? '#5d6b47' : 'transparent', color: on ? '#fbf8f2' : '#33402f' }}>
-                {label}
-              </button>
-            );
-          })}
-        </div>
       </section>
 
       <section className="flex flex-col gap-[14px] pt-5 border-t border-[var(--adm-line,#e2d7bc)]">
@@ -794,6 +825,32 @@ export function GuestDrawer({ wid, id, tz, isNew = false, onClose, onChanged, ci
       </section>
 
       <button onClick={remove} className="self-start p-0 border-0 bg-transparent text-[#8a5a45] text-[13px] underline cursor-pointer">Remove guest</button>
+      {isNew && onAddAnother && (g.phone || g.people.some((p) => p.name.trim())) && (
+        <div data-new-guest-actions className="sticky bottom-0 z-[2] -mx-[18px] sm:-mx-[26px] -mb-[calc(40px+env(safe-area-inset-bottom))] mt-auto px-[18px] sm:px-[26px] pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] flex gap-2 bg-[var(--adm-card,#f6f0e2)] border-t border-[var(--adm-line,#e2d7bc)] shadow-[0_-6px_16px_rgba(51,64,47,.08)]">
+          <Pill
+            kind="primary"
+            disabled={adding}
+            className="flex-1 min-h-[44px]"
+            onClick={async () => {
+              setAdding(true);
+              // Whatever is being typed saves first (leaving the box), then everything queued, then the next guest.
+              if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+              await new Promise((r) => window.setTimeout(r, 0));
+              await queue.current.catch(() => undefined);
+              try {
+                await onAddAnother({ party: latest.current?.guest.party ?? g.party });
+              } finally {
+                setAdding(false);
+              }
+            }}
+          >
+            {adding ? 'Adding…' : 'Add another guest'}
+          </Pill>
+          <Pill className="flex-1 min-h-[44px]" onClick={close}>
+            Done
+          </Pill>
+        </div>
+      )}
     </Drawer>
   );
 }
@@ -858,6 +915,20 @@ function repliedLocally(g: G, r: RsvpPut): G {
  * A name box: shows the saved name, but while you type it keeps exactly what you type (a space between two
  * first names, say), and reports each change.
  */
+/** Phones (send-18, Job 44): the details after the first screen, folded under "More details". A computer: shown as they are. */
+function MoreDetails({ fold, open, children }: { fold: boolean; open: boolean; children: ReactNode }) {
+  if (!fold) return <>{children}</>;
+  return (
+    <details open={open} className="group rounded-[12px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)]">
+      <summary className="cursor-pointer min-h-[44px] flex items-center justify-between px-3 text-[15px] font-medium list-none">
+        More details
+        <span aria-hidden className="text-[13px] text-[var(--adm-muted,#5b6a52)] group-open:rotate-180">▾</span>
+      </summary>
+      <div className="flex flex-col gap-3 px-3 pb-3">{children}</div>
+    </details>
+  );
+}
+
 function NameBox({ value, onText, onBlur, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & { value: string; onText: (v: string) => void }) {
   const [text, setText] = useState<string | null>(null);
   return (
