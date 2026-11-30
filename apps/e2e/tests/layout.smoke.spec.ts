@@ -984,7 +984,7 @@ test('send-18: add a guest, then Add another guest (cleared, same group, first n
   await sheet.getByLabel("Main contact's first name").press('Tab');
   await sheet.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(sheet).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`/admin/${wid}/wedding/guests(\?|$)`));
+  await expect(page).toHaveURL(new RegExp(`/admin/${wid}/wedding/guests`));
   expect(new URL(page.url()).searchParams.get('g')).toBeNull();
   // Two guests, no blank or doubled one.
   await expect.poll(async () => ((await (await page.request.get(`/api/a/w/${wid}/guests`)).json()) as { guests: { people: { name: string }[] }[] }).guests.map((g) => g.people[0]?.name ?? '').sort(), { timeout: 15_000 }).toEqual(['Ava Lee', 'Ben']);
