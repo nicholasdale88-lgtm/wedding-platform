@@ -1,4 +1,4 @@
-import { allPayments, budgetFit, commitmentOf, dateIn, lineFor, linkToBudget, suggestedTasks, hasContract, vendorKind, VENDOR_PAGE_NOTE, vendorShares, type VendorNote, type VendorTask, moneyOf, type Budget as BudgetDoc, QUOTE_STAGES, quoteStatus, VENDOR_STATUS, type QuoteStage, type Quote, type Vendor, type Vendors as VendorsDoc } from '@wp/shared';
+import { VENDOR_SEARCH, allPayments, budgetFit, commitmentOf, dateIn, lineFor, linkToBudget, suggestedTasks, hasContract, vendorKind, VENDOR_PAGE_NOTE, vendorShares, type VendorNote, type VendorTask, moneyOf, type Budget as BudgetDoc, QUOTE_STAGES, quoteStatus, VENDOR_STATUS, type QuoteStage, type Quote, type Vendor, type Vendors as VendorsDoc } from '@wp/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, plannerApi } from '../../lib/api';
 import { QuoteRequests } from './QuoteRequests';
@@ -12,6 +12,7 @@ import { ShareButton } from '../ShareButton';
 import { QuoteExtras } from './QuoteExtras';
 import { useDocSave } from './useDocSave';
 import { VendorMessages } from './VendorMessages';
+import { VendorFinder, type FinderHit } from './VendorFinder';
 import { H2, inputCls, Pill, useToast } from '../ui';
 
 /**
@@ -234,6 +235,19 @@ export function Vendors() {
           {STEP_INFO[shown - 1]![2]}
         </p>
       </nav>
+
+      {shown === 1 && (
+        <VendorFinder
+          wid={wid}
+          list={list}
+          onAdd={(h: FinderHit, category: string) =>
+            void save(
+              [...(latest.current?.data.list ?? list), newVendor({ name: h.name, category: VENDOR_SEARCH[category]?.label ?? category, phone: h.phone.slice(0, 40), website: h.website, km: h.km, dirId: h.id })],
+              `${h.name} is on your plan`,
+            )
+          }
+        />
+      )}
 
       {shown === 1 && (
         <section aria-label="Your vendors" className="flex flex-col gap-3">

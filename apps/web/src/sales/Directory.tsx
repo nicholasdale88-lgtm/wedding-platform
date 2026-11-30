@@ -725,7 +725,7 @@ function VenuesPicker({ region }: { region: string }) {
         return (
           <div key={list} className="flex flex-col gap-2">
             <strong className="text-[14px]">
-              {list === 'worked' ? 'Worked at' : 'Would like to work at'}{' '}
+              {list === 'worked' ? 'Venues you’ve worked at' : 'Venues you’d like to work at'}{' '}
               <span className="font-normal" style={{ color: SOFT }}>
                 ({items.length} of {list === 'worked' ? (mine?.max.worked ?? 20) : (mine?.max.interests ?? 40)})
               </span>
@@ -745,7 +745,7 @@ function VenuesPicker({ region }: { region: string }) {
               </ul>
             ) : (
               <span className="text-[14px]" style={{ color: SOFT }}>
-                None yet.
+                {list === 'worked' ? 'None yet.' : 'Add venues you’d be happy to work at. Couples planning there will see you even if you’re further away.'}
               </span>
             )}
           </div>

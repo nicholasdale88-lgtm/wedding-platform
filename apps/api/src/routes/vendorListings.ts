@@ -10,7 +10,7 @@ import { jsonWritesOnly, requireUser, signIn, type AdminEnv } from './auth';
 import { slugPart } from './signup';
 import { ensureVendorCode, promoUses, readSetting } from './company';
 import { linkByEmail } from './vendorCouples';
-import { claimStatement, emailHashOf, hitOf, matchOrCreatePublic, matchUnclaimed, portfolioOn, searchPublic, type VenueRow } from '../lib/venues';
+import { claimStatement, emailHashOf, hitOf, keyOf, matchOrCreatePublic, matchUnclaimed, portfolioOn, searchPublic, type VenueRow } from '../lib/venues';
 
 /**
  * The vendor directory of vendors who've signed up (/api/directory, public) and a vendor's own listing
@@ -174,6 +174,55 @@ export async function listedNear(db: D1Database, category: string, lat: number, 
       return { ...card(r), id: `v:${r.id}`, phone: r.phone, website: r.website, km: Math.round(kmBetween(lat, lon, home.lat, home.lon)) };
     })
     .sort((a, b) => b.booked - a.booked || a.km - b.km);
+}
+
+/**
+ * The couple's venue in the shared list (Job 17; the part of Job 12 it needs): public venues with the name of
+ * the event's venue, the wedding's own private venue (Job 12, when there is one), and any venue with a real pin
+ * within about 200 m of theirs. Never shown to anyone: it only picks which tagged vendors to show this couple.
+ */
+export async function venueIdsFor(db: D1Database, weddingId: string, eventKey: string, lat: number, lon: number): Promise<string[]> {
+  const ev = await db.prepare(`SELECT venue FROM event WHERE wedding_id = ? AND key = ? AND deleted_at IS NULL`).bind(weddingId, eventKey).first<{ venue: string | null }>();
+  const name = (ev?.venue ?? '').trim();
+  const keys = [...new Set([keyOf(name), keyOf(name.split(',')[0])].filter((k) => k.length >= 3))];
+  const ids = new Set<string>();
+  for (const k of keys) {
+    const { results } = await db.prepare(`SELECT id FROM venues WHERE visibility = 'public' AND hidden_at IS NULL AND name_key = ?`).bind(k).all<{ id: string }>();
+    for (const r of results) ids.add(r.id);
+  }
+  const { results: own } = await db.prepare(`SELECT id FROM venues WHERE visibility = 'private' AND wedding_id = ?`).bind(weddingId).all<{ id: string }>();
+  for (const r of own) ids.add(r.id);
+  const d = 0.003;
+  const { results: pins } = await db
+    .prepare(`SELECT id, lat, lon FROM venues WHERE approx = 0 AND hidden_at IS NULL AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?`)
+    .bind(lat - d, lat + d, lon - d, lon + d)
+    .all<{ id: string; lat: number; lon: number }>();
+  for (const r of pins) if (kmBetween(lat, lon, r.lat, r.lon) <= 0.2) ids.add(r.id);
+  return [...ids];
+}
+
+type NearHit = ListingCard & { km: number; id: string; phone: string; website: string };
+/**
+ * Listed vendors of this kind who've worked at the couple's venue, and (Job 17) those happy to work there, in
+ * that order; a vendor on both is only in the first. Distance never hides them (their km is still shown).
+ */
+export async function taggedAtVenue(db: D1Database, category: string, venueIds: string[], lat: number, lon: number): Promise<{ worked: NearHit[]; happy: NearHit[] }> {
+  if (!venueIds.length || !(await portfolioOn(db))) return { worked: [], happy: [] };
+  const marks = venueIds.map(() => '?').join(', ');
+  const of = async (table: 'vendor_venues' | 'vendor_venue_interests') =>
+    (
+      await db
+        .prepare(`SELECT DISTINCT l.*, ${BOOKED} AS booked FROM ${table} t JOIN vendor_listing l ON l.id = t.listing_id WHERE t.venue_id IN (${marks}) AND l.hidden = 0 AND l.approved_at IS NOT NULL AND l.category = ?`)
+        .bind(...venueIds, category)
+        .all<Row>()
+    ).results.map((r) => {
+      const home = regionOf(r.region)!;
+      return { ...card(r), id: `v:${r.id}`, phone: r.phone, website: r.website, km: Math.round(kmBetween(lat, lon, home.lat, home.lon)) };
+    });
+  const worked = (await of('vendor_venues')).sort((a, b) => b.booked - a.booked || a.km - b.km);
+  const seen = new Set(worked.map((w) => w.id));
+  const happy = (await of('vendor_venue_interests')).filter((h) => !seen.has(h.id)).sort((a, b) => a.km - b.km);
+  return { worked, happy };
 }
 
 export function directoryRoutes() {

@@ -171,4 +171,29 @@ describe('venues', () => {
     expect((await call('/a/vendor/venues', {}, florist)).status).toBe(404);
     expect(await count()).toBe(1);
   });
+
+  it('Job 17: on Plan → Vendors, who has worked at their venue, then who is happy to work there (never hidden by distance), then the rest by distance', async () => {
+    // Their venue (the seed's: The Lookout, Glenworth Valley) is in the shared list.
+    await seedOne({ id: 'vs_lookout', name: 'The Lookout', suburb: 'Glenworth Valley', state: 'NSW', region: 'central-coast' });
+    const tag = async (cookie: string, list: 'worked' | 'interest') => expect((await call('/a/vendor/venues', { method: 'POST', body: JSON.stringify({ venueId: 'vs_lookout', list }) }, cookie)).status).toBe(200);
+    const a = cookieOf(await join({ name: 'Wildflower Studio', category: 'florist', region: 'central-coast', email: 'jess@wildflower.example' }));
+    const b = cookieOf(await join({ name: 'Far Petals', category: 'florist', region: 'perth', email: 'far@petals.example' }));
+    await join({ name: 'Near Blooms', category: 'florist', region: 'central-coast', email: 'near@blooms.example' });
+    await tag(a, 'worked');
+    await tag(b, 'interest');
+    const boss = await owner();
+    const wid = ((await json<{ weddings: { id: string }[] }>(await call('/a/me', {}, boss))).weddings[0]!).id;
+    type Hit = { name: string; km: number };
+    const search = async () => json<{ worked: Hit[]; happy: Hit[]; listed: Hit[] }>(await call(`/a/w/${wid}/planner/vendors/search?category=florist&km=25&map=0`, {}, boss));
+    const r = await search();
+    expect(r.worked.map((h) => h.name)).toEqual(['Wildflower Studio']);
+    expect(r.happy.map((h) => h.name)).toEqual(['Far Petals']);
+    expect(r.happy[0]!.km).toBeGreaterThan(1000); // far away, still shown
+    expect(r.listed.map((h) => h.name)).toEqual(['Near Blooms']); // neither of the tagged ones twice
+    // Far Petals then works there: up into the first group, off "happy to".
+    await tag(b, 'worked');
+    const again = await search();
+    expect(again.worked.map((h) => h.name).sort()).toEqual(['Far Petals', 'Wildflower Studio']);
+    expect(again.happy).toEqual([]);
+  });
 });

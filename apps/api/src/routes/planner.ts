@@ -11,7 +11,7 @@ import { portalWho } from './partyPortal';
 import { partyCalKey } from './partyCalendar';
 import { vendorHubKey } from './vendorHub';
 import { recordUse, searchDirectory } from '../lib/directory';
-import { listedNear } from './vendorListings';
+import { listedNear, taggedAtVenue, venueIdsFor } from './vendorListings';
 import { hasFeature, needsUpgrade, roomFor } from '../lib/plan';
 import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './auth';
 import { PLACES, REAL_INVITATION } from '../lib/realGuests';
@@ -442,7 +442,11 @@ export function plannerRoutes() {
     const lon0 = g.lon;
     // Vendors who've signed up to the directory and work in this area come first. Places from the map
     // (OpenStreetMap: patchy for wedding vendors) are extra leads, left out with map=0.
-    const listed = await listedNear(db, asked, lat0, lon0, km);
+    // Vendors who've worked at their venue, then those happy to work there (Job 17): never hidden by distance,
+    // and not shown again in the distance group.
+    const tagged = await taggedAtVenue(db, asked, await venueIdsFor(db, wid(c), ev.key, lat0, lon0), lat0, lon0);
+    const atVenue = new Set([...tagged.worked, ...tagged.happy].map((h) => h.id));
+    const listed = (await listedNear(db, asked, lat0, lon0, km)).filter((h) => !atVenue.has(h.id));
     const withMap = c.req.query('map') !== '0';
     const found: Awaited<ReturnType<typeof searchDirectory>> = withMap ? await searchDirectory(db, asked, lat0, lon0, km, wid(c)) : { results: [], price: null, offline: false };
     if (found.offline && !listed.length) return err(c, 502, 'unavailable', 'The map search is busy. Please try again in a minute.');
@@ -450,6 +454,8 @@ export function plannerRoutes() {
       venue: { event: ev.name, lat: lat0, lon: lon0 },
       km,
       category: cat.label,
+      worked: tagged.worked,
+      happy: tagged.happy,
       listed,
       results: found.results.filter((r) => !r.id.startsWith('v:')),
       price: found.price,

@@ -840,7 +840,7 @@ export const plannerApi = {
   vendorHub: (wid: string, vendorId: string) => request<{ url: string }>(`${w(wid)}/planner/vendors/${encodeURIComponent(vendorId)}/hub`),
   /** Vendors near the venue: those listed in the directory first, then (with `map`) places from the map. */
   searchVendors: (wid: string, category: string, km: number, map = false) =>
-    request<{ venue: { event: string; lat: number; lon: number }; km: number; category: string; listed?: ListedHit[]; results: VendorHit[]; price?: { low: number; typical: number; high: number; weddings: number } | null }>(
+    request<{ venue: { event: string; lat: number; lon: number }; km: number; category: string; worked?: ListedHit[]; happy?: ListedHit[]; listed?: ListedHit[]; results: VendorHit[]; price?: { low: number; typical: number; high: number; weddings: number } | null }>(
       `${w(wid)}/planner/vendors/search?category=${encodeURIComponent(category)}&km=${km}&map=${map ? 1 : 0}`,
     ),
 };
