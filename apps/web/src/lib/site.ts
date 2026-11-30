@@ -12,16 +12,26 @@ export interface Site {
   madeWith: boolean;
   /** GST registered (company portal → Money): prices say "GST included". Until then they say none is charged. */
   gst?: boolean;
+  /** The "For venues & vendors" page and its links (send-17). */
+  partnersPage?: boolean;
 }
 let cache: Promise<Site | null> | null = null;
+/** The public settings, fetched once per visit (null when they can't be read). */
+export function loadSite() {
+  cache ??= fetch('/api/site')
+    .then((r) => (r.ok ? (r.json() as Promise<Site>) : null))
+    .catch(() => null);
+  return cache;
+}
+/** Tests: fetch them again. */
+export function resetSite() {
+  cache = null;
+}
 export function useSite() {
   const [site, setSite] = useState<Site | null>(null);
   useEffect(() => {
-    cache ??= fetch('/api/site')
-      .then((r) => (r.ok ? (r.json() as Promise<Site>) : null))
-      .catch(() => null);
     let live = true;
-    void cache.then((s) => live && setSite(s));
+    void loadSite().then((s) => live && setSite(s));
     return () => {
       live = false;
     };

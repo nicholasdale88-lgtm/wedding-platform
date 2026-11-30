@@ -1309,6 +1309,9 @@ export interface CompanySettings {
   banner: { on: boolean; text: string; link: string };
   madeWith: boolean;
   paymentLinks: { essentials: string; complete: string; event: string };
+  /** Venue portfolios (send-12, -16) and the partners page (send-17). */
+  venuePortfolio?: boolean;
+  partnersPage?: boolean;
 }
 export interface CompanyFeedback { id: string; kind: 'idea' | 'problem' | 'love'; text: string; page: string; status: 'new' | 'planned' | 'in_progress' | 'done' | 'not_now'; note: string; createdAt: string; assignee: string; names: string; slug: string; email: string }
 export interface CompanyStaff { id: string; name: string; email: string; role: string; roleName?: string; founder: boolean; since: string; lastIn: string }

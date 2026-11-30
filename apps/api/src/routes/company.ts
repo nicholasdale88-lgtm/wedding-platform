@@ -1233,7 +1233,7 @@ export function siteRoutes() {
   app.get('/', async (c) => {
     const s = await readSetting(c.env.DB, 'site', SiteSettings);
     // gst: whether prices may say "GST included" (only once registered; the site says none is charged until then).
-    return c.json({ social: s.social, supportEmail: s.supportEmail, banner: s.banner.on && s.banner.text ? { text: s.banner.text, link: s.banner.link } : null, madeWith: s.madeWith, gst: await gstNow(c.env.DB) }, 200, { 'cache-control': 'public, max-age=300' });
+    return c.json({ social: s.social, supportEmail: s.supportEmail, banner: s.banner.on && s.banner.text ? { text: s.banner.text, link: s.banner.link } : null, madeWith: s.madeWith, gst: await gstNow(c.env.DB), partnersPage: s.partnersPage }, 200, { 'cache-control': 'public, max-age=300' });
   });
   return app;
 }

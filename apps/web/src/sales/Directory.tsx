@@ -1224,9 +1224,11 @@ function VenuesPicker({ region }: { region: string }) {
 
 export function VendorJoinPage() {
   const nav = useNavigate();
-  const [f, setF] = useState<ListingFields>(BLANK);
   // Invited by a couple (their email to us): the address they used is filled in, so the couple are linked on joining.
   const [joinParams] = useSearchParams();
+  // Claim your venue (send-17, from /for-vendors): Venues chosen, and a line about matching their existing page.
+  const claiming = joinParams.get('intent') === 'claim';
+  const [f, setF] = useState<ListingFields>(() => (claiming ? { ...BLANK, category: VENUE_CATEGORY } : BLANK));
   const [acct, setAcct] = useState({ email: joinParams.get('email') ?? '', passcode: '', company: '' });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -1255,6 +1257,11 @@ export function VendorJoinPage() {
           <p className="m-0 text-[16px]" style={{ color: SOFT }}>
             Couples planning with {BRAND} find you by what you do and where you work, and ask about their date straight from your page.
           </p>
+          {claiming && (
+            <p className="m-0 py-3 px-4 rounded-[12px] text-[15px]" style={{ background: '#f3ecd6', color: INK }}>
+              Claiming your venue? Join as Venues with your venue’s email or website: if your venue already has a page with us, we’ll match you to it.
+            </p>
+          )}
           <ul className="m-0 pl-5 flex flex-col gap-2 text-[15px]">
             <li>Your own page: photos, prices, where you travel, how to reach you.</li>
             <li>Enquiries come to your account, with the couple’s date and numbers.</li>

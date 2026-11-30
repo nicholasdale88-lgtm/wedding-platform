@@ -1358,6 +1358,17 @@ function Settings({ onNote }: { onNote: (s: string) => void }) {
           Show “Made with The Yes List” on Free-plan invitations
         </label>
       </section>
+      <section className={card} aria-label="Venues and vendors">
+        <H sub="Venue portfolios: the shared venue list, vendors’ venues, requests from a couple’s plan, specials and expos. The partners page: /for-vendors and its links on the couples’ front page. Switching off hides them; nothing is deleted.">Venues and vendors</H>
+        <label className="flex items-center gap-2 text-[15px] cursor-pointer min-h-[44px]">
+          <input type="checkbox" checked={s.venuePortfolio ?? true} onChange={(e) => setS({ ...s, venuePortfolio: e.target.checked })} className="w-[20px] h-[20px] accent-[#7a3b4f]" />
+          Venue portfolios
+        </label>
+        <label className="flex items-center gap-2 text-[15px] cursor-pointer min-h-[44px]">
+          <input type="checkbox" checked={s.partnersPage ?? false} onChange={(e) => setS({ ...s, partnersPage: e.target.checked })} className="w-[20px] h-[20px] accent-[#7a3b4f]" />
+          The “For venues &amp; vendors” page
+        </label>
+      </section>
       {problem && <Problem text={problem} />}
       <button type="button" className={`${primary} self-start`} disabled={busy} onClick={() => void save()}>
         {busy ? 'Saving…' : 'Save settings'}

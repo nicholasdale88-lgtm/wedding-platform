@@ -31,6 +31,11 @@ export const SiteSettings = z.object({
    * the venue sections (nothing is deleted).
    */
   venuePortfolio: z.boolean().default(true),
+  /**
+   * The "For venues & vendors" page (/for-vendors, build-specs-03 Jobs 22 and 23) and its links on the couples'
+   * front page and legal pages. Off: /for-vendors is the not-found page and nothing links to it.
+   */
+  partnersPage: z.boolean().default(false),
 });
 export type SiteSettings = z.infer<typeof SiteSettings>;
 

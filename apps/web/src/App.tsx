@@ -43,6 +43,7 @@ const AlbumPage = lazy(() => fresh(import('./guest/album/AlbumPage')).then((m) =
 const QuotePage = lazy(() => fresh(import('./guest/quote/QuotePage')).then((m) => ({ default: m.QuotePage })));
 const ProposalPage = lazy(() => fresh(import('./guest/proposal/ProposalPage')).then((m) => ({ default: m.ProposalPage })));
 const TrialPage = lazy(() => fresh(import('./try/TrialPage')).then((m) => ({ default: m.TrialPage })));
+const PartnersRoute = lazy(() => fresh(import('./sales/PartnersPage')).then((m) => ({ default: m.PartnersRoute })));
 const SalesPage = lazy(() => fresh(import('./sales/SalesPage')).then((m) => ({ default: m.SalesPage })));
 // The front page's sample invitation and its footer pages (privacy, terms, contact).
 const DemoPage = lazy(() => fresh(import('./sales/Demo')).then((m) => ({ default: m.DemoPage })));
@@ -168,6 +169,8 @@ function Pages() {
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/contact" element={<ContactPage />} />
+        {/* For venues & vendors (send-17): behind the partnersPage flag; off, the not-found page. */}
+        <Route path="/for-vendors" element={<PartnersRoute />} />
         <Route path="/vendors" element={<DirectoryPage />} />
         <Route path="/vendors/join" element={<VendorJoinPage />} />
         <Route path="/vendors/me" element={<VendorHomePage />} />
