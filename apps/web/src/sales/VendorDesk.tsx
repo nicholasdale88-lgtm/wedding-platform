@@ -1,6 +1,6 @@
-import { dateIn, localParts } from '@wp/shared';
-import { useMemo, useState } from 'react';
-import { directoryApi, type EnquiryStage, type MyListing, type VendorCouple } from '../lib/api';
+import { dateIn, localParts, REQUEST_KIND_LABEL } from '@wp/shared';
+import { useEffect, useMemo, useState } from 'react';
+import { directoryApi, type EnquiryStage, type MyListing, type ThreadMessage, type VendorCouple } from '../lib/api';
 import { FeeProposalBuilder } from './FeeProposal';
 
 /**
@@ -447,6 +447,55 @@ export function VendorCalendar({ data, couples, onBusy }: { data: MyListing; cou
 
 // ---------------------------------------------------------------------------------------------- Enquiries
 
+/** A lead's thread with the couple (Job 18): replies in the app (the couple sees them on their plan). */
+function LeadThread({ id, name, count, unread, couple }: { id: string; name: string; count: number; unread: number; couple: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [thread, setThread] = useState<ThreadMessage[] | null>(null);
+  const [draft, setDraft] = useState('');
+  const [problem, setProblem] = useState('');
+  useEffect(() => {
+    if (open && !thread) directoryApi.thread(id).then((r) => setThread(r.thread), (e: Error) => setProblem(e.message));
+  }, [open, thread, id]);
+  if (!couple && !count) return null;
+  const send = async () => {
+    setProblem('');
+    try {
+      setThread((await directoryApi.reply(id, draft)).thread);
+      setDraft('');
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((x) => !x)} className="self-start inline-flex items-center min-h-[44px] p-0 border-0 bg-transparent underline cursor-pointer text-[14px] font-semibold" style={{ color: INK }}>
+        {open ? 'Hide the thread' : `Reply in the app${count ? ` · ${count} ${count === 1 ? 'message' : 'messages'}` : ''}${unread ? ` (${unread} new)` : ''}`}
+      </button>
+      {open && (
+        <div className="flex flex-col gap-2">
+          {(thread ?? []).map((m) => (
+            <p key={m.id} className={`m-0 max-w-[85%] py-2 px-3 rounded-[12px] text-[14px] whitespace-pre-line ${m.from === 'vendor' ? 'self-end bg-[#eef1e6]' : 'self-start bg-[#f3ecd6]'}`} style={{ color: INK }}>
+              <span className="block text-[12px]" style={{ color: SOFT }}>
+                {m.from === 'vendor' ? 'You' : name}
+              </span>
+              {m.body}
+            </p>
+          ))}
+          <textarea aria-label={`Reply to ${name}`} rows={2} maxLength={4000} value={draft} onChange={(ev) => setDraft(ev.target.value)} className="w-full py-2 px-3 rounded-[10px] border border-[#e2d7bc] bg-[#fbf8f0] text-[15px] resize-y" style={{ color: INK }} />
+          {problem && (
+            <p role="alert" className="m-0 text-[14px] text-[#7a4a37]">
+              {problem}
+            </p>
+          )}
+          <button type="button" disabled={!draft.trim()} onClick={() => void send()} className="self-start min-h-[44px] px-5 rounded-full border-0 text-[14px] font-semibold cursor-pointer disabled:opacity-60" style={{ background: INK, color: '#fbf8f2' }}>
+            Send reply
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing; couples: VendorCouple[]; onChanged: () => Promise<void> }) {
   const [filter, setFilter] = useState<EnquiryStage | 'open' | 'all'>('open');
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -542,9 +591,16 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
                   {clash ?? 'You’re free that day'}
                 </span>
               )}
+              {(e.kind || e.venue || e.includes?.length) && (
+                <span className="text-[14px]" style={{ color: INK }}>
+                  {[e.kind ? `${REQUEST_KIND_LABEL[e.kind]} request` : '', e.venue ? `at ${e.venue}` : ''].filter(Boolean).join(' ')}
+                  {e.includes?.length ? ` · would like: ${e.includes.join(', ')}` : ''}
+                </span>
+              )}
               <p className="m-0 text-[15px] whitespace-pre-line" style={{ color: INK }}>
                 {e.message}
               </p>
+              <LeadThread id={e.id} name={e.name} count={e.replies ?? 0} unread={e.unread ?? 0} couple={!!e.couple} />
               <label className="flex items-center gap-2 text-[13px]" style={{ color: SOFT }}>
                 Stage
                 <select aria-label={`${e.name}’s stage`} value={st} onChange={(ev) => void set(e, { stage: ev.target.value as EnquiryStage })} className="py-[6px] px-2 rounded-[10px] border border-[#c6b794] bg-white text-[14px]" style={{ color: INK }}>

@@ -143,19 +143,43 @@ export const ListingJoin = ListingFields.extend({
   company: z.string().max(200).default(''),
 }).strict();
 
-/** A couple's enquiry to a vendor. */
+/** What a couple asks a vendor for (Job 18): a quote, a call back, or a first consult. */
+export const REQUEST_KINDS = ['quote', 'callback', 'consult'] as const;
+export type RequestKind = (typeof REQUEST_KINDS)[number];
+export const REQUEST_KIND_LABEL: Record<RequestKind, string> = { quote: 'Quote', callback: 'Call back', consult: 'Initial consult booking' };
+/** The request's details any sender gives: the type, their date, numbers, venue, what to include. */
+const RequestDetails = {
+  kind: z.enum(REQUEST_KINDS).default('quote'),
+  date: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).default(''),
+  guests: z.number().int().min(0).max(2000).default(0),
+  venue: z.string().trim().max(160).default(''),
+  includes: z.array(z.string().trim().min(1).max(120)).max(15).default([]),
+  /** A special they're asking about (Job 20). */
+  specialId: z.string().max(60).optional(),
+};
+/** A couple's enquiry to a vendor from the vendor's page (a visitor: no wedding, their name and email). */
 export const Enquiry = z
   .object({
     name: z.string().trim().min(1, 'Add your name.').max(80),
     email: z.string().trim().toLowerCase().email('Check your email address.').max(200),
     phone: z.string().trim().max(30).default(''),
-    date: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).default(''),
-    guests: z.number().int().min(0).max(2000).default(0),
     message: z.string().trim().min(5, 'Tell them a little about your wedding.').max(2000),
     company: z.string().max(200).default(''),
+    ...RequestDetails,
   })
   .strict();
 export type Enquiry = z.infer<typeof Enquiry>;
+/** A signed-in couple's request from their plan (Job 18): their wedding fills in who they are. */
+export const CoupleRequest = z
+  .object({
+    slug: z.string().min(1).max(120),
+    message: z.string().trim().max(2000).default(''),
+    ...RequestDetails,
+  })
+  .strict();
+export type CoupleRequest = z.infer<typeof CoupleRequest>;
+/** A reply in a request's thread. */
+export const ThreadReply = z.object({ body: z.string().trim().min(1, 'Write a reply first.').max(4000) }).strict();
 
 /** A listing as couples see it in the directory. */
 export interface ListingCard {

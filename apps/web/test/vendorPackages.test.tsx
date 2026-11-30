@@ -66,7 +66,7 @@ describe('a vendor’s packages', () => {
     expect(within(cards[1]!).getByText('Most popular')).toBeInTheDocument();
     expect(within(cards[1]!).getByText('$2,400')).toBeInTheDocument();
     expect(within(cards[2]!).getByText('$85 per guest')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Send enquiry' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send quote request' })).toBeInTheDocument();
   });
 
   it('nothing shows when they have none', async () => {

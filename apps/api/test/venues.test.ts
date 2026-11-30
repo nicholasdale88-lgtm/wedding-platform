@@ -196,4 +196,49 @@ describe('venues', () => {
     expect(again.worked.map((h) => h.name).sort()).toEqual(['Far Petals', 'Wildflower Studio']);
     expect(again.happy).toEqual([]);
   });
+
+  it('Job 18: a couple asks a listed vendor from their plan (prefilled), it lands in Enquiries with a link by email, both reply in the app; a fourth request that day is refused, a double tap is one', async () => {
+    const jess = cookieOf(await join({ name: 'Wildflower Studio', category: 'florist', region: 'central-coast', email: 'jess@wildflower.example' }));
+    const boss = await owner();
+    const wid = ((await json<{ weddings: { id: string }[] }>(await call('/a/me', {}, boss))).weddings[0]!).id;
+    const pre = await json<{ couple: string; date: string; guests: number; venue: string; includes: Record<string, string[]> }>(await call(`/a/w/${wid}/requests/prefill`, {}, boss));
+    expect(pre.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(pre.venue).toBe('The Lookout, Glenworth Valley');
+    expect(pre.includes.florist).toContain('Bridal bouquet');
+    const sent = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', sent);
+    env = { ...env, RESEND_API_KEY: 're_test', EMAIL_FROM: 'The Yes List <hello@example.com>' } as Env;
+    const ask = (message: string) =>
+      call(`/a/w/${wid}/requests`, { method: 'POST', body: JSON.stringify({ slug: 'wildflower-studio', kind: 'quote', date: pre.date, guests: pre.guests, venue: pre.venue, includes: ['Bridal bouquet'], message }) }, boss);
+    const first = await ask('Garden-style, please.');
+    expect(first.status).toBe(200);
+    const { id } = await json<{ id: string }>(first);
+    // A second tap: the same request, not a second one.
+    expect((await json<{ id: string }>(await ask('Garden-style, please.'))).id).toBe(id);
+    // The vendor's business email: a short summary and a button to that lead.
+    const mail = JSON.stringify((sent.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => init?.body ?? ''));
+    expect(mail).toContain(`/vendors/me?tab=enquiries&lead=${id}`);
+    // In Enquiries: a quote request from the couple's plan, with their venue and what they'd like.
+    const mine = await json<{ enquiries: { id: string; kind: string; venue: string; includes: string[]; couple: boolean; stage: string }[] }>(await call('/a/vendor', {}, jess));
+    expect(mine.enquiries).toHaveLength(1);
+    expect(mine.enquiries[0]).toMatchObject({ id, kind: 'quote', venue: 'The Lookout, Glenworth Valley', includes: ['Bridal bouquet'], couple: true, stage: 'new' });
+    // They reply in the app; the couple sees it and answers.
+    expect((await call(`/a/vendor/enquiries/${id}/messages`, { method: 'POST', body: JSON.stringify({ body: 'Free that day! Sending a quote.' }) }, jess)).status).toBe(200);
+    const theirs = await json<{ requests: { id: string; vendor: string; thread: { from: string; body: string }[] }[] }>(await call(`/a/w/${wid}/requests`, {}, boss));
+    expect(theirs.requests[0]).toMatchObject({ id, vendor: 'Wildflower Studio', thread: [{ from: 'vendor', body: 'Free that day! Sending a quote.' }] });
+    expect((await call(`/a/w/${wid}/requests/${id}/messages`, { method: 'POST', body: JSON.stringify({ body: 'Wonderful, thank you.' }) }, boss)).status).toBe(200);
+    const thread = await json<{ thread: { from: string }[] }>(await call(`/a/vendor/enquiries/${id}/messages`, {}, jess));
+    expect(thread.thread.map((m) => m.from)).toEqual(['vendor', 'couple']);
+    // On their plan, asked.
+    const plan = await json<{ data: { list: { name: string; status: string; dirId: string }[] } }>(await call(`/a/w/${wid}/planner/doc/vendors`, {}, boss));
+    expect(plan.data.list.find((v) => v.name === 'Wildflower Studio')).toMatchObject({ status: 'requested' });
+    // Three a day to the same vendor; a fourth is refused plainly.
+    expect((await ask('Also a call back?')).status).toBe(200);
+    expect((await ask('And a consult?')).status).toBe(200);
+    const fourth = await ask('One more thing.');
+    expect(fourth.status).toBe(429);
+    expect((await json<{ error: { message: string } }>(fourth)).error.message).toMatch(/three requests today/);
+    // Not their wedding: no.
+    expect((await call(`/a/w/${wid}/requests`, {}, jess)).status).toBe(404);
+  });
 });

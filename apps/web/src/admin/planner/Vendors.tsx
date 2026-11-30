@@ -1,6 +1,6 @@
 import { VENDOR_SEARCH, allPayments, budgetFit, commitmentOf, dateIn, lineFor, linkToBudget, suggestedTasks, hasContract, vendorKind, VENDOR_PAGE_NOTE, vendorShares, type VendorNote, type VendorTask, moneyOf, type Budget as BudgetDoc, QUOTE_STAGES, quoteStatus, VENDOR_STATUS, type QuoteStage, type Quote, type Vendor, type Vendors as VendorsDoc } from '@wp/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, plannerApi } from '../../lib/api';
+import { ApiError, directoryApi, plannerApi } from '../../lib/api';
 import { QuoteRequests } from './QuoteRequests';
 import { QuoteFile } from './QuoteFile';
 import { VendorSchedule } from './Payments';
@@ -13,6 +13,8 @@ import { QuoteExtras } from './QuoteExtras';
 import { useDocSave } from './useDocSave';
 import { VendorMessages } from './VendorMessages';
 import { VendorFinder, type FinderHit } from './VendorFinder';
+import { RequestSheet, RequestsPanel } from './RequestSheet';
+import { useSearchParams } from 'react-router-dom';
 import { H2, inputCls, Pill, useToast } from '../ui';
 
 /**
@@ -100,6 +102,22 @@ export function Vendors() {
   const saveDoc = useDocSave<VendorsDoc>(wid, 'vendors', '', doc?.version);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  // Job 18: the request sheet (a vendor from the finder, or ?request=<their page> from their profile), and a
+  // count that refreshes Your requests after one is sent.
+  const [asking, setAsking] = useState<{ slug: string; name: string; category: string; special?: { id: string; title: string } } | null>(null);
+  const [sentCount, setSentCount] = useState(0);
+  const [params, setParams] = useSearchParams();
+  const askSlug = params.get('request');
+  useEffect(() => {
+    if (!askSlug) return;
+    directoryApi.listing(askSlug).then(
+      (l) => setAsking({ slug: l.slug, name: l.name, category: l.category }),
+      () => undefined,
+    );
+    const next = new URLSearchParams(params);
+    next.delete('request');
+    setParams(next, { replace: true });
+  }, [askSlug]); // eslint-disable-line
 
   const load = useCallback(async () => {
     try {
@@ -246,6 +264,26 @@ export function Vendors() {
               `${h.name} is on your plan`,
             )
           }
+          request={(h, category) => (
+            <Pill kind="primary" onClick={() => setAsking({ slug: h.slug, name: h.name, category })}>
+              Request a quote
+            </Pill>
+          )}
+        />
+      )}
+      {shown === 1 && <RequestsPanel wid={wid} refresh={sentCount} />}
+      {asking && (
+        <RequestSheet
+          wid={wid}
+          vendor={asking}
+          special={asking.special}
+          onClose={() => setAsking(null)}
+          onSent={(name) => {
+            setAsking(null);
+            setSentCount((n) => n + 1);
+            toast(`Sent to ${name}: their reply comes back under Your requests`);
+            void load();
+          }}
         />
       )}
 

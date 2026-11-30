@@ -1,12 +1,15 @@
-import { DEFAULT_VENDOR_LOOK, Enquiry, ListingFields, ListingJoin, ListingPackage, MAX_INTEREST_VENUES, MAX_WORKED_VENUES, Promos, regionOf, REGIONS, VENUE_CATEGORY, VendorLook, VenueTag, type Listing, type ListingCard } from '@wp/shared';
+import { CoupleRequest, Vendor as VendorShape, DEFAULT_VENDOR_LOOK, Enquiry, REQUEST_KIND_LABEL, RFQ_LINES, ThreadReply, VENDOR_SEARCH, ListingFields, ListingJoin, ListingPackage, MAX_INTEREST_VENUES, MAX_WORKED_VENUES, Promos, regionOf, REGIONS, VENUE_CATEGORY, VendorLook, VenueTag, type Listing, type ListingCard } from '@wp/shared';
 import { Hono, type Context } from 'hono';
+import type { Env } from '../env';
 import { z } from 'zod';
 import { hashPasscode, passcodeProblem, verifyPasscode } from '../lib/auth';
 import { cellOf, kmBetween } from '../lib/directory';
 import { buttonEmail, sendEmail } from '../lib/email';
 import { allow } from '../lib/rateLimit';
 import { readJson } from '../lib/security';
-import { jsonWritesOnly, requireUser, signIn, type AdminEnv } from './auth';
+import { jsonWritesOnly, requireMember, requireUser, signIn, type AdminEnv } from './auth';
+import { changeDoc } from './planner';
+import { weddingFacts } from '../lib/quoteRequests';
 import { slugPart } from './signup';
 import { ensureVendorCode, promoUses, readSetting } from './company';
 import { linkByEmail } from './vendorCouples';
@@ -225,6 +228,152 @@ export async function taggedAtVenue(db: D1Database, category: string, venueIds: 
   return { worked, happy };
 }
 
+const longDate = (ymd: string) => (ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '');
+/** The vendor's own link to one lead in their Enquiries. */
+const leadLink = (env: Env, id: string) => `${env.PUBLIC_BASE_URL.replace(/\/+$/, '')}/vendors/me?tab=enquiries&lead=${encodeURIComponent(id)}`;
+
+/**
+ * Files a request in the vendor's Enquiries (the one inbox: Job 18) and emails their business address a short
+ * summary with a button straight to that lead (when the site's email is on; it's in Enquiries either way).
+ */
+export async function fileEnquiry(
+  env: Env,
+  l: { id: string; name: string; email: string },
+  e: { name: string; email: string; phone: string; date: string; guests: number; message: string; kind: 'quote' | 'callback' | 'consult'; venue: string; includes: string[]; weddingId: string | null; specialId?: string | null },
+): Promise<string> {
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    `INSERT INTO vendor_enquiry (id, listing_id, name, email, phone, date, guests, message, read, created_at, kind, venue, includes, wedding_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+  )
+    .bind(id, l.id, e.name, e.email, e.phone, e.date, e.guests, e.message, new Date().toISOString(), e.kind, e.venue, JSON.stringify(e.includes), e.weddingId)
+    .run();
+  const when = longDate(e.date);
+  const what = REQUEST_KIND_LABEL[e.kind] ?? 'Quote';
+  const m = buttonEmail({
+    heading: `${what} request for ${l.name}`,
+    lines: [
+      `${e.name}${when ? `, marrying ${when}` : ''}${e.venue ? ` at ${e.venue}` : ''}${e.guests ? `, about ${e.guests} guests` : ''}.`,
+      ...(e.includes.length ? [`They'd like: ${e.includes.join(', ')}.`] : []),
+      ...(e.message ? [e.message.slice(0, 600)] : []),
+      e.weddingId ? 'Reply in the app: they see it on their plan.' : `Reply in the app, or to them at ${e.email}${e.phone ? ` or ${e.phone}` : ''}.`,
+    ],
+    button: 'Open it in your Enquiries',
+    link: leadLink(env, id),
+  });
+  await sendEmail(env, { to: l.email, subject: `${what} request from ${e.name}`, ...m }).catch(() => false);
+  return id;
+}
+
+type ThreadRow = { id: string; sender: string; body: string; created_at: string; read_at: string | null };
+const threadOf = async (db: D1Database, enquiryId: string) =>
+  (await db.prepare(`SELECT id, sender, body, created_at, read_at FROM vendor_enquiry_messages WHERE enquiry_id = ? ORDER BY created_at LIMIT 300`).bind(enquiryId).all<ThreadRow>()).results.map((m) => ({
+    id: m.id,
+    from: m.sender as 'couple' | 'vendor',
+    body: m.body,
+    at: m.created_at,
+    read: !!m.read_at,
+  }));
+
+/**
+ * A couple's requests from their plan (Job 18), at /api/a/w/:wid/requests: what to prefill, send one (a quote,
+ * a call back or a consult) to a listed vendor, and the thread of replies on each.
+ */
+export function coupleRequestRoutes() {
+  const app = new Hono<AdminEnv>();
+  app.use('*', jsonWritesOnly, requireUser, requireMember());
+  const writer = requireMember('owner', 'editor');
+  const wid = (c: C) => c.req.param('wid')!;
+
+  /** The wedding's own details, to prefill a request: its date, about how many guests, the venue, who's asking. */
+  app.get('/prefill', async (c) => {
+    const f = await weddingFacts(c.env.DB, wid(c));
+    if (!f) return err(c, 404, 'not_found', 'Wedding not found.');
+    let date = '';
+    try {
+      date = f.ev ? new Date(f.ev.starts_at).toLocaleDateString('en-CA', { timeZone: f.w.timezone || 'Australia/Sydney' }) : '';
+    } catch {
+      date = '';
+    }
+    return c.json({ couple: f.couple, date, guests: f.guests, venue: f.ev?.venue ?? '', includes: RFQ_LINES });
+  });
+
+  /** Their requests and each thread (newest first). */
+  app.get('/', async (c) => {
+    const { results } = await c.env.DB.prepare(
+      `SELECT e.id, e.kind, e.date, e.guests, e.venue, e.message, e.stage, e.created_at, l.slug, l.name AS vendor, l.category
+         FROM vendor_enquiry e JOIN vendor_listing l ON l.id = e.listing_id WHERE e.wedding_id = ? ORDER BY e.created_at DESC LIMIT 100`,
+    )
+      .bind(wid(c))
+      .all<{ id: string; kind: string; date: string; guests: number; venue: string; message: string; stage: string; created_at: string; slug: string; vendor: string; category: string }>();
+    const out = [];
+    for (const r of results) out.push({ id: r.id, kind: r.kind, date: r.date, guests: r.guests, venue: r.venue, message: r.message, at: r.created_at, slug: r.slug, vendor: r.vendor, category: r.category, thread: await threadOf(c.env.DB, r.id) });
+    return c.json({ requests: out });
+  });
+
+  /** Send a request to a listed vendor: it lands in their Enquiries (and their inbox), and they're on the plan. */
+  app.post('/', writer, async (c) => {
+    const db = c.env.DB;
+    if (!(await portfolioOn(db))) return err(c, 404, 'not_found', 'Requests from your plan are switched off; ask on the vendor’s page instead.');
+    const b = CoupleRequest.safeParse(await readJson(c.req.raw));
+    if (!b.success) return err(c, 400, 'invalid', b.error.issues[0]?.message ?? 'Please check the request.');
+    const l = await db.prepare(`SELECT id, name, email, category, phone, website, region FROM vendor_listing WHERE slug = ? AND hidden = 0 AND approved_at IS NOT NULL`).bind(b.data.slug).first<{
+      id: string; name: string; email: string; category: string; phone: string; website: string; region: string;
+    }>();
+    if (!l) return err(c, 404, 'not_found', 'That vendor isn’t listed any more.');
+    const t = b.data;
+    // A second tap on the same request (the same vendor, kind and words within ten minutes) is the first one.
+    const dup = await db
+      .prepare(`SELECT id FROM vendor_enquiry WHERE wedding_id = ? AND listing_id = ? AND kind = ? AND message = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1`)
+      .bind(wid(c), l.id, t.kind, t.message, new Date(Date.now() - 600_000).toISOString())
+      .first<{ id: string }>();
+    if (dup) return c.json({ ok: true, id: dup.id });
+    // Three to the same vendor a day, and twenty in all a day, per wedding.
+    if (!(await allow(db, `req-l:${wid(c)}:${l.id}`, 3, 86_400_000))) return err(c, 429, 'slow_down', `You’ve sent ${l.name} three requests today. They’ll reply in the app; try again tomorrow if you need to.`);
+    if (!(await allow(db, `req-w:${wid(c)}`, 20, 86_400_000))) return err(c, 429, 'slow_down', 'That’s twenty requests today. Try again tomorrow.');
+    const f = await weddingFacts(db, wid(c));
+    if (!f) return err(c, 404, 'not_found', 'Wedding not found.');
+    const message = t.message || `${REQUEST_KIND_LABEL[t.kind]} request from ${f.couple}.`;
+    const id = await fileEnquiry(c.env, l, { name: f.couple, email: c.get('user').email, phone: '', date: t.date, guests: t.guests, message, kind: t.kind, venue: t.venue, includes: t.includes, weddingId: wid(c), specialId: t.specialId ?? null });
+    // On their plan: added if they weren't, "Pricing" (asked) if they were only an idea.
+    const today = new Date().toISOString().slice(0, 10);
+    await changeDoc(db, wid(c), 'vendors', '', (d) => {
+      const v = d.list.find((x) => x.dirId === `v:${l.id}`);
+      if (v) {
+        if (v.status === 'idea' || v.status === 'contacted') Object.assign(v, { status: 'requested', askedOn: v.askedOn || today });
+        return;
+      }
+      if (d.list.length >= 200) return false;
+      d.list.push({
+        ...(VendorShape.parse({ id: crypto.randomUUID().slice(0, 12), name: l.name.slice(0, 120) })),
+        category: (VENDOR_SEARCH[l.category]?.label ?? l.category).slice(0, 60),
+        status: 'requested',
+        phone: l.phone.slice(0, 40),
+        website: l.website.slice(0, 300),
+        dirId: `v:${l.id}`,
+        askedOn: today,
+      });
+    }).catch(() => false);
+    return c.json({ ok: true, id });
+  });
+
+  /** Reply in a request's thread (in the app only at launch). */
+  app.post('/:id/messages', writer, async (c) => {
+    const b = ThreadReply.safeParse(await readJson(c.req.raw));
+    if (!b.success) return err(c, 400, 'invalid', b.error.issues[0]?.message ?? 'Write a reply first.');
+    const e = await c.env.DB.prepare(`SELECT id FROM vendor_enquiry WHERE id = ? AND wedding_id = ?`).bind(c.req.param('id'), wid(c)).first<{ id: string }>();
+    if (!e) return err(c, 404, 'not_found', 'That request isn’t here any more.');
+    if (!(await allow(c.env.DB, `thread:${wid(c)}`, 120, 3_600_000))) return err(c, 429, 'slow_down', 'That’s a lot of messages. Try again in a little while.');
+    await c.env.DB.batch([
+      c.env.DB.prepare(`INSERT INTO vendor_enquiry_messages (id, enquiry_id, sender, body, created_at) VALUES (?, ?, 'couple', ?, ?)`).bind(crypto.randomUUID(), e.id, b.data.body, new Date().toISOString()),
+      c.env.DB.prepare(`UPDATE vendor_enquiry_messages SET read_at = ? WHERE enquiry_id = ? AND sender = 'vendor' AND read_at IS NULL`).bind(new Date().toISOString(), e.id),
+      c.env.DB.prepare(`UPDATE vendor_enquiry SET read = 0 WHERE id = ?`).bind(e.id),
+    ]);
+    return c.json({ ok: true, thread: await threadOf(c.env.DB, e.id) });
+  });
+
+  return app;
+}
+
 export function directoryRoutes() {
   const app = new Hono<AdminEnv>();
   app.use('*', jsonWritesOnly);
@@ -289,7 +438,7 @@ export function directoryRoutes() {
     return imageResponse(row, 'public, max-age=604800');
   });
 
-  /** A couple asks a vendor about their wedding: kept for the vendor to read when they sign in. */
+  /** A visitor asks a vendor about their wedding from the vendor's page (Job 18: a quote, a call back or a consult). */
   app.post('/v/:slug/enquire', async (c) => {
     if (!(await allow(c.env.DB, `enquire:${ipOf(c)}`, 12, 3_600_000))) return err(c, 429, 'slow_down', 'That’s a lot of enquiries. Try again in an hour.');
     const b = Enquiry.safeParse(await readJson(c.req.raw));
@@ -297,20 +446,8 @@ export function directoryRoutes() {
     if (b.data.company) return c.json({ ok: true }); // a bot
     const l = await c.env.DB.prepare(`SELECT id, name, email FROM vendor_listing WHERE slug = ? AND hidden = 0 AND approved_at IS NOT NULL`).bind(c.req.param('slug')).first<{ id: string; name: string; email: string }>();
     if (!l) return err(c, 404, 'not_found', 'That vendor isn’t listed any more.');
-    const e = b.data;
-    await c.env.DB.prepare(`INSERT INTO vendor_enquiry (id, listing_id, name, email, phone, date, guests, message, read, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`)
-      .bind(crypto.randomUUID(), l.id, e.name, e.email, e.phone, e.date, e.guests, e.message, new Date().toISOString())
-      .run();
-    // Straight to the vendor's inbox (when the site's email is switched on); it's in their listing either way.
-    const when = e.date ? new Date(`${e.date}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
-    const m = buttonEmail({
-      heading: `A new enquiry for ${l.name}`,
-      lines: [`${e.name}${when ? `, marrying ${when}` : ''}${e.guests ? `, about ${e.guests} guests` : ''}:`, e.message.slice(0, 600), `Reply to them at ${e.email}${e.phone ? ` or ${e.phone}` : ''}.`],
-      button: 'See it in your listing',
-      link: `${c.env.PUBLIC_BASE_URL.replace(/\/+$/, '')}/vendors/me`,
-    });
-    await sendEmail(c.env, { to: l.email, subject: `New enquiry from ${e.name}`, ...m });
-    return c.json({ ok: true });
+    const id = await fileEnquiry(c.env, l, { ...b.data, weddingId: null });
+    return c.json({ ok: true, id });
   });
 
   /** A vendor joins: their account and their listing in one go, then signed in. */
@@ -423,10 +560,16 @@ export function vendorAccountRoutes() {
     const r = await mine(c);
     if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
     const { results } = await c.env.DB.prepare(
-      `SELECT id, name, email, phone, date, guests, message, read, stage, note, created_at FROM vendor_enquiry WHERE listing_id = ? ORDER BY created_at DESC LIMIT 200`,
+      `SELECT id, name, email, phone, date, guests, message, read, stage, note, created_at, kind, venue, includes, wedding_id,
+              (SELECT COUNT(*) FROM vendor_enquiry_messages m WHERE m.enquiry_id = vendor_enquiry.id) AS replies,
+              (SELECT COUNT(*) FROM vendor_enquiry_messages m WHERE m.enquiry_id = vendor_enquiry.id AND m.sender = 'couple' AND m.read_at IS NULL) AS unread
+         FROM vendor_enquiry WHERE listing_id = ? ORDER BY created_at DESC LIMIT 200`,
     )
       .bind(r.id)
-      .all<{ id: string; name: string; email: string; phone: string; date: string; guests: number; message: string; read: number; stage: string; note: string; created_at: string }>();
+      .all<{
+        id: string; name: string; email: string; phone: string; date: string; guests: number; message: string; read: number; stage: string; note: string; created_at: string;
+        kind: string; venue: string; includes: string; wedding_id: string | null; replies: number; unread: number;
+      }>();
     const codes = await readSetting(c.env.DB, 'promos', Promos);
     const code = codes.codes.find((p) => p.note === `vendor:${r.id}`)?.code ?? '';
     const uses = code ? ((await promoUses(c.env.DB))[code] ?? 0) : 0;
@@ -437,9 +580,36 @@ export function vendorAccountRoutes() {
       listing: { ...full(r), ...(r.logo_at ? { logo: `/api/a/vendor/logo?v=${encodeURIComponent(r.logo_at)}` } : {}), priceFrom: r.price_from, email: r.email, abn: r.abn ?? '', hidden: !!r.hidden, pending: !r.approved_at, look: lookOf(r.look) },
       enquiries: results.map((e) => ({
         id: e.id, name: e.name, email: e.email, phone: e.phone, date: e.date, guests: e.guests, message: e.message, read: !!e.read, stage: stageOf(e.stage), note: e.note, at: e.created_at,
+        kind: e.kind, venue: e.venue, includes: list(e.includes), couple: !!e.wedding_id, replies: e.replies, unread: e.unread,
       })),
       busy: await busyOf(c.env.DB, r.id),
     });
+  });
+
+  /** A request's thread (Job 18): reading it marks the couple's replies read. */
+  app.get('/enquiries/:id/messages', async (c) => {
+    const r = await mine(c);
+    if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
+    const e = await c.env.DB.prepare(`SELECT id FROM vendor_enquiry WHERE id = ? AND listing_id = ?`).bind(c.req.param('id'), r.id).first<{ id: string }>();
+    if (!e) return err(c, 404, 'not_found', 'That enquiry isn’t here any more.');
+    const thread = await threadOf(c.env.DB, e.id);
+    await c.env.DB.prepare(`UPDATE vendor_enquiry_messages SET read_at = ? WHERE enquiry_id = ? AND sender = 'couple' AND read_at IS NULL`).bind(new Date().toISOString(), e.id).run();
+    return c.json({ thread });
+  });
+  /** Reply in the thread: the couple sees it on their plan (in the app only at launch). */
+  app.post('/enquiries/:id/messages', async (c) => {
+    const r = await mine(c);
+    if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
+    const b = ThreadReply.safeParse(await readJson(c.req.raw));
+    if (!b.success) return err(c, 400, 'invalid', b.error.issues[0]?.message ?? 'Write a reply first.');
+    const e = await c.env.DB.prepare(`SELECT id, stage FROM vendor_enquiry WHERE id = ? AND listing_id = ?`).bind(c.req.param('id'), r.id).first<{ id: string; stage: string }>();
+    if (!e) return err(c, 404, 'not_found', 'That enquiry isn’t here any more.');
+    if (!(await allow(c.env.DB, `vthread:${r.id}`, 300, 3_600_000))) return err(c, 429, 'slow_down', 'That’s a lot of messages. Try again in a little while.');
+    await c.env.DB.batch([
+      c.env.DB.prepare(`INSERT INTO vendor_enquiry_messages (id, enquiry_id, sender, body, created_at) VALUES (?, ?, 'vendor', ?, ?)`).bind(crypto.randomUUID(), e.id, b.data.body, new Date().toISOString()),
+      c.env.DB.prepare(`UPDATE vendor_enquiry SET read = 1 WHERE id = ?`).bind(e.id),
+    ]);
+    return c.json({ ok: true, thread: await threadOf(c.env.DB, e.id) });
   });
 
   /** Move an enquiry along the pipeline, or keep a note on it (either way it's been read). */

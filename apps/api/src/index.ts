@@ -42,7 +42,7 @@ import { plannerCalendarAdminRoutes, plannerCalendarFeed } from './routes/planne
 import { paymentReminderRoutes, runPaymentReminders } from './routes/paymentReminders';
 import { myTaskRoutes } from './routes/myTasks';
 import { helpRoutes } from './routes/help';
-import { directoryRoutes, vendorAccountRoutes } from './routes/vendorListings';
+import { coupleRequestRoutes, directoryRoutes, vendorAccountRoutes } from './routes/vendorListings';
 import { coupleVendorChatRoutes, vendorCoupleRoutes } from './routes/vendorCouples';
 import { proposalPublicRoutes, vendorProposalRoutes } from './routes/vendorProposals';
 import { manifestRoutes } from './routes/manifest';
@@ -92,6 +92,7 @@ export function createApp(deps: (env: Env) => EngineDeps = engineDeps) {
   app.route('/a/w/:wid/texts', textRoutes(deps));
   app.route('/a/w/:wid/messages', messageRoutes(deps));
   app.route('/a/w/:wid/inbox', inboxRoutes());
+  app.route('/a/w/:wid/requests', coupleRequestRoutes());
   app.route('/a/w/:wid/own-phone', ownPhoneRoutes());
   app.route('/a/w/:wid/test-send', testSendRoutes(deps));
   app.route('/a/w/:wid/rehearsal', rehearsalRoutes(deps));

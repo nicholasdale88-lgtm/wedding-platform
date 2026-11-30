@@ -1,5 +1,5 @@
 import type { VendorLook, AdDraft, AdsSettings, AdsState, GuestCounts, Tools } from '@wp/shared';
-import type { AssistantAction, CompanyHelpPack, DayChecklist, Enquiry, FeeProposal, FeeProposalRevision, ProposalSummary, ProposalView, GuideContent, InvitationContent, Listing, ListingCard, ListingFields, VenueHit, PartyRunsheet, PartySetup, PlannerKind, SeatChanges, SeatStage, Side, TableShape, TaskTotals, ContactGap } from '@wp/shared';
+import type { AssistantAction, CompanyHelpPack, DayChecklist, Enquiry, FeeProposal, FeeProposalRevision, ProposalSummary, ProposalView, GuideContent, InvitationContent, Listing, ListingCard, ListingFields, VenueHit, RequestKind, PartyRunsheet, PartySetup, PlannerKind, SeatChanges, SeatStage, Side, TableShape, TaskTotals, ContactGap } from '@wp/shared';
 import { isDemo } from '../try/demoMode';
 import { isVendorDemo, vendorDemo } from '../try/vendorDemo';
 /** Typed client for the Worker API (same origin, cookies included). Errors carry the server's plain-English message. */
@@ -635,7 +635,11 @@ export interface MyListing {
   partner?: { code: string; percentOff: number; uses: number } | null;
   /** pending: waiting for the site to approve it (not in the directory yet). */
   listing: Listing & { email: string; abn?: string; hidden: boolean; pending?: boolean; look?: VendorLook };
-  enquiries: { id: string; name: string; email: string; phone: string; date: string; guests: number; message: string; read: boolean; at: string; stage?: EnquiryStage; note?: string }[];
+  enquiries: {
+    id: string; name: string; email: string; phone: string; date: string; guests: number; message: string; read: boolean; at: string; stage?: EnquiryStage; note?: string;
+    /** Job 18: what they asked for, their venue, what to include; from a couple's plan (a thread in the app); replies so far, unread. */
+    kind?: RequestKind; venue?: string; includes?: string[]; couple?: boolean; replies?: number; unread?: number;
+  }[];
   /** Days they've marked unavailable (yyyy-mm-dd). */
   busy?: { date: string; note: string }[];
 }
@@ -645,7 +649,11 @@ export const directoryApi = {
   browse: (p: { category?: string; region?: string; q?: string }) =>
     request<{ results: ListingCard[] }>(`/directory?${new URLSearchParams(Object.entries(p).filter(([, v]) => !!v) as [string, string][]).toString()}`),
   listing: (slug: string) => request<Listing>(`/directory/v/${encodeURIComponent(slug)}`),
-  enquire: (slug: string, e: Enquiry) => send<{ ok: true }>('POST', `/directory/v/${encodeURIComponent(slug)}/enquire`, e),
+  enquire: (slug: string, e: Omit<Enquiry, 'kind' | 'venue' | 'includes'> & Partial<Pick<Enquiry, 'kind' | 'venue' | 'includes' | 'specialId'>>) =>
+    send<{ ok: true; id?: string }>('POST', `/directory/v/${encodeURIComponent(slug)}/enquire`, e),
+  /** A request's thread (Job 18), and the vendor's reply in it. */
+  thread: (id: string) => request<{ thread: ThreadMessage[] }>(`/a/vendor/enquiries/${encodeURIComponent(id)}/messages`),
+  reply: (id: string, body: string) => send<{ ok: true; thread: ThreadMessage[] }>('POST', `/a/vendor/enquiries/${encodeURIComponent(id)}/messages`, { body }),
   join: (f: ListingFields & { email: string; passcode: string; company: string }) => send<{ slug: string; venue?: { id: string; name: string; matched: string } }>('POST', '/directory/join', f),
   mine: () => request<MyListing>('/a/vendor'),
   save: (f: ListingFields) => send<{ ok: true; slug: string }>('PUT', '/a/vendor', f),
@@ -667,6 +675,26 @@ export const venuesApi = {
   mine: () => request<{ worked: VenueHit[]; interests: VenueHit[]; max: { worked: number; interests: number } }>('/a/vendor/venues'),
   add: (b: { list: 'worked' | 'interest'; venueId?: string; name?: string; suburb?: string; region?: string }) => send<{ ok: true; venue: VenueHit }>('POST', '/a/vendor/venues', b),
   remove: (id: string, list: 'worked' | 'interest') => send<{ ok: true }>('DELETE', `/a/vendor/venues/${encodeURIComponent(id)}?list=${list}`),
+};
+
+/** One message in a request's thread (Job 18). */
+export interface ThreadMessage {
+  id: string;
+  from: 'couple' | 'vendor';
+  body: string;
+  at: string;
+  read: boolean;
+}
+/** A couple's requests to vendors from their plan (Job 18). */
+export interface CoupleRequestRow {
+  id: string; kind: RequestKind; date: string; guests: number; venue: string; message: string; at: string; slug: string; vendor: string; category: string; thread: ThreadMessage[];
+}
+export const requestsApi = {
+  prefill: (wid: string) => request<{ couple: string; date: string; guests: number; venue: string; includes: Record<string, string[]> }>(`${w(wid)}/requests/prefill`),
+  list: (wid: string) => request<{ requests: CoupleRequestRow[] }>(`${w(wid)}/requests`),
+  send: (wid: string, r: { slug: string; kind: RequestKind; date: string; guests: number; venue: string; includes: string[]; message: string; specialId?: string }) =>
+    send<{ ok: true; id: string }>('POST', `${w(wid)}/requests`, r),
+  reply: (wid: string, id: string, body: string) => send<{ ok: true; thread: ThreadMessage[] }>('POST', `${w(wid)}/requests/${encodeURIComponent(id)}/messages`, { body }),
 };
 
 /** A message between a vendor and a couple. */

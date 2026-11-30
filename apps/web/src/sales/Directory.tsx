@@ -1,4 +1,4 @@
-import { DEFAULT_VENDOR_LOOK, PACKAGE_UNITS, regionOf, REGIONS, VENDOR_MENU, VENDOR_SEARCH, VENUE_CATEGORY, type Listing, type ListingCard, type ListingFields, type ListingPackage, type VendorLook, type VenueHit } from '@wp/shared';
+import { DEFAULT_VENDOR_LOOK, PACKAGE_UNITS, regionOf, REGIONS, VENDOR_MENU, VENDOR_SEARCH, VENUE_CATEGORY, REQUEST_KINDS, REQUEST_KIND_LABEL, type RequestKind, type Listing, type ListingCard, type ListingFields, type ListingPackage, type VendorLook, type VenueHit } from '@wp/shared';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ProfileSwitch } from '../lib/ProfileSwitch';
@@ -371,7 +371,13 @@ function Packages({ list }: { list: ListingPackage[] }) {
 }
 
 function EnquiryForm({ slug, name }: { slug: string; name: string }) {
-  const [f, setF] = useState({ name: '', email: '', phone: '', date: '', guests: '', message: '', company: '' });
+  const [f, setF] = useState({ name: '', email: '', phone: '', date: '', guests: '', venue: '', message: '', company: '' });
+  // Job 18: a quote, a call back or a first consult (visitors keep this form; a signed-in couple asks from their plan).
+  const [kind, setKind] = useState<RequestKind>('quote');
+  const [plan, setPlan] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    api.session().then((s) => setPlan(s.me?.weddings[0] ? { id: s.me.weddings[0].id } : null), () => undefined);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [problem, setProblem] = useState('');
@@ -381,7 +387,7 @@ function EnquiryForm({ slug, name }: { slug: string; name: string }) {
     setBusy(true);
     setProblem('');
     try {
-      await directoryApi.enquire(slug, { ...f, guests: Math.max(0, Math.min(2000, Number(f.guests) || 0)) });
+      await directoryApi.enquire(slug, { ...f, kind, venue: f.venue.trim(), guests: Math.max(0, Math.min(2000, Number(f.guests) || 0)) });
       setSent(true);
     } catch (err) {
       setProblem((err as Error).message);
@@ -403,6 +409,26 @@ function EnquiryForm({ slug, name }: { slug: string; name: string }) {
       <strong className="text-[24px] font-normal" style={{ fontFamily: serif }}>
         Ask about your date
       </strong>
+      {plan && (
+        <Link to={`/admin/${encodeURIComponent(plan.id)}/account/planner?view=vendors&request=${encodeURIComponent(slug)}`} className="inline-flex items-center min-h-[44px] text-[15px] font-semibold" style={{ color: INK }}>
+          Planning with {BRAND}? Ask from your plan (your date, numbers and venue filled in) →
+        </Link>
+      )}
+      <div role="radiogroup" aria-label="What you’d like" className="flex flex-wrap gap-2">
+        {REQUEST_KINDS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="radio"
+            aria-checked={kind === k}
+            onClick={() => setKind(k)}
+            className="min-h-[44px] px-4 rounded-full border text-[15px] cursor-pointer"
+            style={kind === k ? { background: INK, borderColor: INK, color: '#fbf8f2' } : { background: '#fff', borderColor: '#c6b794', color: INK }}
+          >
+            {REQUEST_KIND_LABEL[k]}
+          </button>
+        ))}
+      </div>
       <label className="flex flex-col gap-1 text-[14px]">
         Your names
         <input required value={f.name} onChange={set('name')} autoComplete="name" className={field} />
@@ -426,6 +452,10 @@ function EnquiryForm({ slug, name }: { slug: string; name: string }) {
         </label>
       </div>
       <label className="flex flex-col gap-1 text-[14px]">
+        Venue (optional)
+        <input value={f.venue} maxLength={160} onChange={set('venue')} className={field} />
+      </label>
+      <label className="flex flex-col gap-1 text-[14px]">
         Your message
         <textarea required rows={4} minLength={5} maxLength={2000} value={f.message} onChange={set('message')} placeholder="Where you’re marrying, what you have in mind, and anything you’d like to know." className={`${field} resize-y`} />
       </label>
@@ -436,7 +466,7 @@ function EnquiryForm({ slug, name }: { slug: string; name: string }) {
         </p>
       )}
       <button type="submit" disabled={busy} className={btn} style={{ background: INK, color: '#fbf8f2' }}>
-        {busy ? 'Sending…' : 'Send enquiry'}
+        {busy ? 'Sending…' : `Send ${REQUEST_KIND_LABEL[kind].toLowerCase()} request`}
       </button>
     </form>
   );

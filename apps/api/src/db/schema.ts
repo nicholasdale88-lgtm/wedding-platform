@@ -727,6 +727,21 @@ export const vendorEnquiry = sqliteTable('vendor_enquiry', {
   /** migration 0051: where it is in the vendor's pipeline, and their private note. */
   stage: text('stage').notNull().default('new'),
   note: text('note').notNull().default(''),
+  /** migration 0062 (Job 18): quote, callback or consult; the venue; what they'd like included (JSON); their wedding. */
+  kind: text('kind').notNull().default('quote'),
+  venue: text('venue').notNull().default(''),
+  includes: text('includes').notNull().default('[]'),
+  weddingId: text('wedding_id'),
+});
+
+/** The thread under a request (migrations/0062). sender: couple or vendor. */
+export const vendorEnquiryMessages = sqliteTable('vendor_enquiry_messages', {
+  id: text('id').primaryKey(),
+  enquiryId: text('enquiry_id').notNull(),
+  sender: text('sender').notNull(),
+  body: text('body').notNull(),
+  createdAt: text('created_at').notNull(),
+  readAt: text('read_at'),
 });
 
 /** migration 0051: dates a vendor is already booked or away. */
