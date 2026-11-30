@@ -794,6 +794,41 @@ export const expoPrefs = sqliteTable('expo_prefs', {
   updatedAt: text('updated_at').notNull(),
 });
 
+/** Couples' suggestions of unlisted vendors, and booked couples' recommends (migrations/0066, routes/recs.ts). */
+export const vendorSuggestions = sqliteTable('vendor_suggestions', {
+  id: text('id').primaryKey(),
+  weddingId: text('wedding_id').notNull(),
+  name: text('name').notNull(),
+  nameKey: text('name_key').notNull(),
+  category: text('category').notNull(),
+  website: text('website').notNull().default(''),
+  webKey: text('web_key').notNull().default(''),
+  email: text('email').notNull().default(''),
+  note: text('note').notNull().default(''),
+  createdAt: text('created_at').notNull(),
+  seenAt: text('seen_at').notNull(),
+});
+export const vendorSuggestionSightings = sqliteTable(
+  'vendor_suggestion_sightings',
+  {
+    suggestionId: text('suggestion_id').notNull(),
+    weddingId: text('wedding_id').notNull(),
+    note: text('note').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.suggestionId, t.weddingId] }) }),
+);
+export const vendorRecommends = sqliteTable(
+  'vendor_recommends',
+  {
+    listingId: text('listing_id').notNull(),
+    weddingId: text('wedding_id').notNull(),
+    note: text('note').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.listingId, t.weddingId] }) }),
+);
+
 /** Every change to a special, append-only (migrations/0064). */
 export const vendorSpecialAudit = sqliteTable('vendor_special_audit', {
   id: text('id').primaryKey(),

@@ -277,6 +277,10 @@ function Glance({ go }: { go: (v: View) => void }) {
           <button type="button" onClick={() => go('vendors')} className="self-start mt-1 p-0 border-0 bg-transparent underline cursor-pointer text-[13px] text-[var(--adm-ink,#33402f)]">
             Get quotes from vendors
           </button>
+          {/* Job 24: a vendor they love who isn't listed (our list only; we don't contact them). */}
+          <a href="?view=vendors&suggest=1" className="self-start inline-flex items-center min-h-[44px] text-[13px] underline !text-[var(--adm-ink,#33402f)]">
+            Know one who isn’t listed? Suggest them
+          </a>
         </section>
 
         <section aria-label="Payments coming up" className="flex flex-col gap-2 p-4 rounded-[16px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)]">

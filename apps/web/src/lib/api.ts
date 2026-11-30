@@ -674,6 +674,15 @@ export const directoryApi = {
   removeLogo: () => send<{ ok: true }>('POST', '/a/vendor/logo/remove', {}),
 };
 
+/** Job 24: a couple suggests an unlisted vendor (internal only), and recommends a vendor they're booked with. */
+export const recsApi = {
+  suggest: (wid: string, b: { name: string; category: string; website: string; email: string; note: string; company: string }) =>
+    send<{ ok: true; filed?: boolean; listed?: { slug: string; name: string; category: string } }>('POST', `${w(wid)}/vendor-recs/suggestions`, b),
+  recommends: (wid: string) => request<{ booked: { id: string; slug: string }[]; recommended: string[] }>(`${w(wid)}/vendor-recs/recommends`),
+  recommend: (wid: string, slug: string, note: string) => send<{ ok: true }>('POST', `${w(wid)}/vendor-recs/recommends`, { slug, note }),
+  withdraw: (wid: string, slug: string) => send<{ ok: true }>('DELETE', `${w(wid)}/vendor-recs/recommends/${encodeURIComponent(slug)}`),
+};
+
 /** Wedding expos (Job 21): a vendor's (Your listing), the search for one already listed, and a couple's alerts. */
 export type ExpoAlert = { vendor: string; slug: string; expo: Expo; km: number };
 export const expoApi = {
@@ -1336,6 +1345,17 @@ export interface CompanyCapacity {
 }
 /** The Ads bot (Promote → Ads). */
 export type CompanyAds = AdsState & { images: { id: string; file: string; label: string }[]; connected: boolean; missing: string[]; canSpend: boolean };
+export interface CompanySuggestion {
+  id: string;
+  name: string;
+  category: string;
+  website: string;
+  email: string;
+  created_at: string;
+  seen_at: string;
+  sightings: number;
+  notes: string;
+}
 /** One venue in the shared list, as the company portal sees it. */
 export interface CompanyVenue {
   id: string;
@@ -1388,6 +1408,8 @@ export const companyApi = {
   portals: (slug: string) => request<{ names: string; groups: { title: string; links: { name: string; what: string; url: string }[] }[] }>(`/a/company/weddings/${encodeURIComponent(slug)}/portals`),
   setPlan: (slug: string, body: { plan?: 'free' | 'basic' | 'essentials' | 'complete'; extraEvents?: number }) => send<{ ok: true }>('PUT', `/a/company/weddings/${encodeURIComponent(slug)}/plan`, body),
   listings: () => request<{ listings: CompanyListing[] }>('/a/company/listings'),
+  /** Couples' suggestions of unlisted vendors (Job 24): no outreach from here. */
+  suggestions: () => request<{ suggestions: CompanySuggestion[] }>('/a/company/suggestions'),
   venues: (q: string, show: string) => request<CompanyVenues>(`/a/company/venues?${new URLSearchParams({ q, show }).toString()}`),
   hideVenue: (id: string, hidden: boolean) => send<{ ok: true }>('PUT', `/a/company/venues/${encodeURIComponent(id)}`, { hidden }),
   suppression: () => request<{ entries: CompanySuppression[] }>('/a/company/suppression'),

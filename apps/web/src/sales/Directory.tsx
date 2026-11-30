@@ -8,6 +8,7 @@ import { BRAND } from './brand';
 import { VendorCouples } from './VendorCouples';
 import { VendorQuotes } from './VendorQuotes';
 import { isVendorDemo } from '../try/vendorDemo';
+import { RecommendButton } from '../admin/planner/Recs';
 import { VendorKit } from './VendorKit';
 import { VendorProposals } from './FeeProposal';
 import { VendorShell, type VendorPlace } from './VendorShell';
@@ -199,6 +200,15 @@ export function DirectoryPage() {
 // ------------------------------------------------------------------------------------------- a vendor's page
 
 /** "1 to 31 March · midweek" / "Until 31 March": plain dates, never a countdown (Job 20). */
+/** Job 24: a signed-in couple this vendor has down as booked can recommend them here too. */
+function ProfileRecommend({ slug }: { slug: string }) {
+  const [wid, setWid] = useState('');
+  useEffect(() => {
+    api.session().then((s) => setWid(s.me?.weddings[0]?.id ?? ''), () => undefined);
+  }, []);
+  return wid ? <RecommendButton wid={wid} slug={slug} /> : null;
+}
+
 /** "Saturday 14 March 2027". */
 const expoDay = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -260,6 +270,11 @@ export function ListingPage() {
             <div className="flex gap-4 flex-wrap text-[15px] mt-2">
               {v.priceFrom > 0 && <strong className="font-semibold">From {aud(v.priceFrom)}</strong>}
               {v.booked > 0 && <span style={{ color: SOFT }}>Booked by {v.booked} {v.booked === 1 ? 'couple' : 'couples'} planning with {BRAND}</span>}
+              {!!v.recommends && (
+                <span style={{ color: SOFT }}>
+                  Recommended by {v.recommends} {v.recommends === 1 ? 'couple' : 'couples'}
+                </span>
+              )}
             </div>
           </div>
           {v.photos.length > 0 && (
@@ -301,7 +316,10 @@ export function ListingPage() {
             )}
           </div>
         </section>
-        <EnquiryForm slug={v.slug} name={v.name} special={offer} onClearSpecial={() => setOffer(undefined)} />
+        <div className="flex flex-col gap-4 self-start">
+          <EnquiryForm slug={v.slug} name={v.name} special={offer} onClearSpecial={() => setOffer(undefined)} />
+          <ProfileRecommend slug={v.slug} />
+        </div>
       </div>
       {!!v.specials?.length && (
         <section aria-labelledby="specials" className="pt-10 flex flex-col gap-3">

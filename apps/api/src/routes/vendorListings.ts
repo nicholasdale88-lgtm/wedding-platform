@@ -11,6 +11,7 @@ import { jsonWritesOnly, requireMember, requireUser, signIn, type AdminEnv } fro
 import { changeDoc } from './planner';
 import { tellCouple, weddingFacts } from '../lib/quoteRequests';
 import { upcomingFor } from './expos';
+import { recommendCounts } from './recs';
 import { auditStatement, currentSpecials, specialOf, statusOf, sydneyToday, type SpecialRow } from '../lib/specials';
 import { slugPart } from './signup';
 import { ensureVendorCode, promoUses, readSetting } from './company';
@@ -420,6 +421,8 @@ export function directoryRoutes() {
       page.specials = (await currentSpecials(c.env.DB, [r.id])).get(r.id) ?? [];
       // Upcoming expos they're at (Job 21): "Find us at".
       page.expos = await upcomingFor(c.env.DB, r.id);
+      // Booked couples who recommend them (Job 24): the count only.
+      page.recommends = (await recommendCounts(c.env.DB, [r.id])).get(r.id) ?? 0;
     }
     // A venue's page (Job 14): vendors who've worked there, then (quieter) those happy to.
     if (r.category === VENUE_CATEGORY && (await portfolioOn(c.env.DB))) {

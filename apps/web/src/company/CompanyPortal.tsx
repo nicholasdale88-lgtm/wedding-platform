@@ -7,7 +7,7 @@ import { Login } from '../admin/Login';
 import { ProfileSwitch } from '../lib/ProfileSwitch';
 import { LogoMark } from '../sales/Art';
 import { chargeCents, COST_GUIDE, type CostKind, PERM_INFO, staffPermsOf, planOf, STAFF_INFO, STAFF_PERMS, STAFF_ROLES, type StaffAccess, type StaffPerm, STAFF_ABILITIES, STAFF_ABILITY_KEYS, type StaffAbility } from '@wp/shared';
-import { api, companyApi, staffJoinApi, type VendorProspect, type CompanyActivity, type CompanyRole, type CompanyTodo, type CompanyAccountRow, type CompanyMoney, type CompanyFeedback, type CompanyListing, type CompanyPromo, type CompanySuppression, type CompanyVenue, type CompanyVenues, type CompanySettings, type CompanyStaff, type CompanyWedding, type CompanyTraffic } from '../lib/api';
+import { api, companyApi, staffJoinApi, type VendorProspect, type CompanyActivity, type CompanyRole, type CompanyTodo, type CompanyAccountRow, type CompanyMoney, type CompanyFeedback, type CompanyListing, type CompanyPromo, type CompanySuggestion, type CompanySuppression, type CompanyVenue, type CompanyVenues, type CompanySettings, type CompanyStaff, type CompanyWedding, type CompanyTraffic } from '../lib/api';
 import { PreviewTab } from './PreviewTab';
 
 /**
@@ -1101,9 +1101,49 @@ function Vendors({ onNote }: { onNote: (s: string) => void }) {
           ))}
         </ul>
       )}
+      <Suggestions />
       <VenueList onNote={onNote} />
       <RemoveMe onNote={onNote} />
     </section>
+  );
+}
+
+/**
+ * Couples' suggestions of vendors who aren't listed (Job 24): name, what they do, any contact given, why, how many
+ * couples, when. Read only: outreach needs Nick's OK, so there is no email or invite button here.
+ */
+function Suggestions() {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<CompanySuggestion[] | null>(null);
+  useEffect(() => {
+    if (open && !list) void companyApi.suggestions().then((r) => setList(r.suggestions), () => setList([]));
+  }, [open, list]);
+  return (
+    <details className="rounded-[14px] border border-[#ecdcd2] bg-white" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer min-h-[44px] flex items-center px-4 text-[15px] font-semibold">Couples’ suggestions{list ? `: ${list.length}` : ''}</summary>
+      <div className="flex flex-col gap-3 px-4 pb-4">
+        <p className="m-0 text-[13px] font-semibold text-[#7a5a14]">Outreach to any of these needs Nick’s OK first. Nothing has been sent to them.</p>
+        {!list ? (
+          <p className="m-0 text-[#6e6068]">Loading…</p>
+        ) : !list.length ? (
+          <p className="m-0 text-[#6e6068]">None yet.</p>
+        ) : (
+          <ul className="m-0 p-0 list-none flex flex-col gap-2">
+            {list.map((x) => (
+              <li key={x.id} className="flex flex-col gap-1 p-3 rounded-[12px] border border-[#ecdcd2]">
+                <strong className="text-[15px]">
+                  {x.name} <span className="font-normal text-[#6e6068]">· {x.category} · {x.sightings} {x.sightings === 1 ? 'couple' : 'couples'}</span>
+                </strong>
+                <span className="text-[13px] text-[#6e6068]">
+                  {[x.website, x.email].filter(Boolean).join(' · ') || 'No contact given'} · first {day(x.created_at)}, last {day(x.seen_at)}
+                </span>
+                {x.notes && <span className="text-[14px]">“{x.notes}”</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </details>
   );
 }
 

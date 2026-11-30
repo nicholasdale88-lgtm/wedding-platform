@@ -518,11 +518,11 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
   const [problem, setProblem] = useState('');
   // A lead opened from Overview's Next 3 things or the email's button (?lead=), else none: tap a card to open it.
   const lead = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('lead');
-  const [openId, setOpenId] = useState<string | null>(lead);
+  const [opened, setOpened] = useState<Set<string>>(() => new Set(lead ? [lead] : []));
   useEffect(() => {
     const id = lead;
     if (!id) return;
-    setOpenId(id);
+    setOpened((o) => new Set([...o, id]));
     if (!data.enquiries.some((e) => e.id === id)) return;
     setFilter('all');
     window.setTimeout(() => document.getElementById(`lead-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120);
@@ -612,11 +612,11 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
               const st = stageOf(e);
               const clash = clashOn(e.date, couples, data.busy);
               const note = notes[e.id] ?? e.note ?? '';
-              const isOpen = openId === e.id;
+              const isOpen = opened.has(e.id);
               const due = e.followUpOn && !booked(st) && st !== 'lost' && e.followUpOn <= today();
               return (
                 <article key={e.id} id={`lead-${e.id}`} aria-label={`Enquiry from ${e.name}`} className={`scroll-mt-24 flex flex-col gap-2 p-4 rounded-[16px] border bg-white ${st === 'new' || due ? 'border-[#b39563] shadow-[0_0_0_1px_#b39563]' : 'border-[#e2d7bc]'}`}>
-                  <button type="button" aria-expanded={isOpen} onClick={() => setOpenId(isOpen ? null : e.id)} className="flex flex-col items-start gap-1 p-0 border-0 bg-transparent text-left cursor-pointer min-h-[44px]">
+                  <button type="button" aria-expanded={isOpen} onClick={() => setOpened((o) => { const n = new Set(o); if (n.has(e.id)) n.delete(e.id); else n.add(e.id); return n; })} className="flex flex-col items-start gap-1 p-0 border-0 bg-transparent text-left cursor-pointer min-h-[44px]">
                     <span className="flex justify-between gap-2 flex-wrap items-baseline w-full">
                       <strong className="text-[17px]" style={{ color: INK }}>
                         {e.name}

@@ -13,6 +13,7 @@ import { vendorHubKey } from './vendorHub';
 import { recordUse, searchDirectory } from '../lib/directory';
 import { listedNear, taggedAtVenue, venueIdsFor } from './vendorListings';
 import { currentSpecials } from '../lib/specials';
+import { recommendCounts } from './recs';
 import { hasFeature, needsUpgrade, roomFor } from '../lib/plan';
 import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './auth';
 import { PLACES, REAL_INVITATION } from '../lib/realGuests';
@@ -454,9 +455,11 @@ export function plannerRoutes() {
     // A quiet Special tag on cards with an offer showing today (Job 20).
     const all = [...tagged.worked, ...tagged.happy, ...listed];
     const specials = await currentSpecials(db, all.map((h) => h.id.replace(/^v:/, '')));
+    // "Recommended by N couples" (Job 24): genuine booked couples only; never changes the order.
+    const recs = await recommendCounts(db, all.map((h) => h.id.replace(/^v:/, '')));
     const tag = <T extends { id: string }>(hs: T[]) => hs.map((h) => {
       const sp = specials.get(h.id.replace(/^v:/, ''))?.[0];
-      return { ...h, special: sp ? { id: sp.id, title: sp.title } : null };
+      return { ...h, special: sp ? { id: sp.id, title: sp.title } : null, recommends: recs.get(h.id.replace(/^v:/, '')) ?? 0 };
     });
     return c.json({
       venue: { event: ev.name, lat: lat0, lon: lon0 },

@@ -348,4 +348,47 @@ describe('venues', () => {
     expect((await json<{ expos: unknown[] }>(await call('/directory/v/wildflower-studio'))).expos).toEqual([]);
     expect((await alerts()).alerts).toEqual([]);
   });
+
+  it('Job 24: a suggestion is internal (never emailed), one row per business with sightings, a listed one is offered instead; a recommend needs Booked, shows as a count from 1, and goes on withdraw or Lost', async () => {
+    const jess = cookieOf(await join({ name: 'Wildflower Studio', category: 'florist', region: 'central-coast', email: 'jess@wildflower.example' }));
+    const boss = await owner();
+    const wid = ((await json<{ weddings: { id: string }[] }>(await call('/a/me', {}, boss))).weddings[0]!).id;
+    const sent = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', sent);
+    env = { ...env, RESEND_API_KEY: 're_test', EMAIL_FROM: 'The Yes List <hello@example.com>' } as Env;
+    const suggest = (w: string, cookie: string, b: Record<string, unknown>) => call(`/a/w/${w}/vendor-recs/suggestions`, { method: 'POST', body: JSON.stringify({ category: 'florist', website: '', email: '', note: '', company: '', ...b }) }, cookie);
+    expect(await json(await suggest(wid, boss, { name: 'Bloom Co', website: 'https://bloomco.com.au', note: 'Gorgeous natives' }))).toMatchObject({ filed: true });
+    // Another couple suggests the same business by its website: a sighting, not a second row.
+    const other = await call('/a/signup', { method: 'POST', body: JSON.stringify({ firstName: 'Ava', partnerName: 'Sam', email: 'ava@couple.example', passcode: 'long-enough-1', date: '2027-05-01', plan: 'essentials', marketing: false, website: '' }) }, '', '6.6.6.6');
+    expect(other.status).toBe(200);
+    const ava = cookieOf(other);
+    const wid2 = ((await other.json()) as { weddingId: string }).weddingId;
+    expect(await json(await suggest(wid2, ava, { name: 'Bloom Company', website: 'bloomco.com.au', note: 'Best in town' }))).toMatchObject({ filed: true });
+    expect((await t.db.prepare(`SELECT COUNT(*) AS n FROM vendor_suggestions`).first<{ n: number }>())!.n).toBe(1);
+    // A listing that already exists is offered instead.
+    await t.db.prepare(`UPDATE vendor_listing SET approved_at = '2026-11-30' WHERE email = 'jess@wildflower.example'`).run();
+    expect(await json(await suggest(wid, boss, { name: 'Wildflower Studio' }))).toMatchObject({ listed: { slug: 'wildflower-studio' } });
+    expect(sent).not.toHaveBeenCalled(); // nothing to Bloom, nothing to anyone
+    const list = await json<{ suggestions: { name: string; sightings: number; notes: string }[] }>(await call('/a/company/suggestions', {}, await owner()));
+    expect(list.suggestions).toEqual([expect.objectContaining({ name: 'Bloom Co', sightings: 2 })]);
+    expect(list.suggestions[0]!.notes).toContain('Best in town');
+    // Recommend: not until Jess has them down as booked.
+    const rec = () => call(`/a/w/${wid}/vendor-recs/recommends`, { method: 'POST', body: JSON.stringify({ slug: 'wildflower-studio', note: 'She was wonderful' }) }, boss);
+    expect((await rec()).status).toBe(403);
+    const count = async () => (await json<{ recommends?: number }>(await call('/directory/v/wildflower-studio'))).recommends;
+    expect(await count()).toBe(0);
+    const { id } = await json<{ id: string }>(await call(`/a/w/${wid}/requests`, { method: 'POST', body: JSON.stringify({ slug: 'wildflower-studio', kind: 'quote', message: 'Hi' }) }, boss));
+    const stage = (s: string) => call(`/a/vendor/enquiries/${id}`, { method: 'PUT', body: JSON.stringify({ stage: s }) }, jess);
+    await stage('booked');
+    expect((await rec()).status).toBe(200);
+    expect(await count()).toBe(1);
+    // The note is never public.
+    expect(JSON.stringify(await json(await call('/directory/v/wildflower-studio')))).not.toContain('She was wonderful');
+    // Withdrawn: hidden again. Recommended again, then Lost: withdrawn by itself.
+    expect((await call(`/a/w/${wid}/vendor-recs/recommends/wildflower-studio`, { method: 'DELETE' }, boss)).status).toBe(200);
+    expect(await count()).toBe(0);
+    expect((await rec()).status).toBe(200);
+    await stage('lost');
+    expect(await count()).toBe(0);
+  });
 });

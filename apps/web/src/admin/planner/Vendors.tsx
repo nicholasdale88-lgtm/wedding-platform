@@ -14,6 +14,7 @@ import { useDocSave } from './useDocSave';
 import { VendorMessages } from './VendorMessages';
 import { VendorFinder, type FinderHit } from './VendorFinder';
 import { RequestSheet, RequestsPanel } from './RequestSheet';
+import { RecommendButton, SuggestSheet } from './Recs';
 import { useSearchParams } from 'react-router-dom';
 import { H2, inputCls, Pill, useToast } from '../ui';
 
@@ -110,6 +111,8 @@ export function Vendors() {
   const askSlug = params.get('request');
   const askSpecial = params.get('special');
   const [specialsOnly, setSpecialsOnly] = useState(false);
+  // Job 24: Suggest a vendor (from the finder, or ?suggest=1 from Still to book).
+  const [suggesting, setSuggesting] = useState<string | null>(() => (params.get('suggest') ? (params.get('category') ?? '') : null));
   useEffect(() => {
     if (!askSlug) return;
     directoryApi.listing(askSlug).then(
@@ -281,9 +284,25 @@ export function Vendors() {
             </>
           )}
           extraFilter={{ label: 'Specials', on: specialsOnly, toggle: () => setSpecialsOnly((x) => !x), test: (h) => !!h.special }}
+          footer={(category) => (
+            <button type="button" onClick={() => setSuggesting(category)} className="self-start min-h-[44px] p-0 border-0 bg-transparent underline cursor-pointer text-[14px] text-[var(--adm-ink,#33402f)]">
+              Can’t find them? Suggest a vendor
+            </button>
+          )}
         />
       )}
       {shown === 1 && <RequestsPanel wid={wid} refresh={sentCount} />}
+      {suggesting !== null && (
+        <SuggestSheet
+          wid={wid}
+          category={suggesting}
+          onClose={() => setSuggesting(null)}
+          onListed={(l) => {
+            setSuggesting(null);
+            setAsking({ slug: l.slug, name: l.name, category: l.category });
+          }}
+        />
+      )}
       {asking && (
         <RequestSheet
           wid={wid}
@@ -1156,6 +1175,12 @@ function CheckIn({ v, ctx, onArrival, onDone, onClose }: { v: Vendor; ctx: Check
   );
 }
 
+/** Job 24: Recommend, on a booked vendor's card (only when they have the couple down as booked). */
+function RecommendSlot({ listingId }: { listingId: string }) {
+  const { wid } = useAdmin();
+  return <RecommendButton wid={wid} listingId={listingId} />;
+}
+
 function VendorCard({ v, open, onToggle, onChange, onRemove }: { v: Vendor; open: boolean; onToggle: () => void; onChange: (p: Partial<Vendor>, done?: string) => void; onRemove: () => void }) {
   const { wid, overview } = useAdmin();
   // Text fields save when you leave them; choices save straight away.
@@ -1175,6 +1200,11 @@ function VendorCard({ v, open, onToggle, onChange, onRemove }: { v: Vendor; open
     onChange({ accepted: q.id, quote: q.amount, deposit: q.deposit, status: 'booked' }, `${v.name} booked at ${aud(q.amount)}`);
   return (
     <article id={`vendor-${v.id}`} className="rounded-[14px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)] scroll-mt-4">
+      {v.status === 'booked' && v.dirId.startsWith('v:') && (
+        <div className="px-4 pt-3">
+          <RecommendSlot listingId={v.dirId.slice(2)} />
+        </div>
+      )}
       <button type="button" onClick={onToggle} aria-expanded={open} className="w-full flex justify-between items-center gap-3 py-3 px-4 border-0 bg-transparent text-left cursor-pointer">
         <span className="min-w-0">
           <span className="block font-medium truncate">{v.name}</span>

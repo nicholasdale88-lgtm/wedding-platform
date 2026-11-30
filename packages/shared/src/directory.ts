@@ -272,6 +272,19 @@ export const ExpoPrefs = z
   })
   .strict();
 export type ExpoPrefs = z.infer<typeof ExpoPrefs>;
+/** Job 24: a couple suggests a business that isn't listed (internal only; the business is never contacted). */
+export const VendorSuggestion = z
+  .object({
+    name: z.string().trim().min(2, 'Add the business’s name.').max(100),
+    category,
+    website: z.string().trim().max(300).default(''),
+    email: z.union([z.literal(''), z.string().trim().toLowerCase().email('Check the email address.').max(200)]).default(''),
+    note: z.string().trim().max(500).default(''),
+    company: z.string().max(200).default(''),
+  })
+  .strict();
+/** Job 24: a booked couple's recommend (the note is kept for the company only). */
+export const Recommend = z.object({ slug: z.string().min(1).max(120), note: z.string().trim().max(200).default('') }).strict();
 /** A reply in a request's thread. */
 export const ThreadReply = z.object({ body: z.string().trim().min(1, 'Write a reply first.').max(4000) }).strict();
 
@@ -309,6 +322,8 @@ export interface Listing extends ListingCard {
   specials?: Special[];
   /** Job 21: upcoming expos they're at ("Find us at"). */
   expos?: Expo[];
+  /** Job 24: booked couples who recommend them (shown only when 1 or more). */
+  recommends?: number;
 }
 
 /** The places in a vendor's account menu, in order. */

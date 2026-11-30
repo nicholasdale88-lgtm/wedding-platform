@@ -18,6 +18,7 @@ import { recordError, recordHit, traffic } from '../lib/stats';
 import { readDoc } from './planner';
 import { vendorHubKey } from './vendorHub';
 import { suppress } from '../lib/venues';
+import { suggestionsForCompany } from './recs';
 
 /**
  * The company portal (/api/a/company): for the people who run the app (staff), each route gated by what
@@ -1080,6 +1081,9 @@ export function companyRoutes() {
     ]);
     return c.json({ venues: results, counts: { total: counts?.total ?? 0, unclaimed: counts?.unclaimed ?? 0, claimed: counts?.claimed ?? 0, hidden: counts?.hidden ?? 0, seeded: counts?.seeded ?? 0 } });
   });
+  /** Couples' suggestions of vendors who aren't listed (Job 24): for the vendor BDM; no outreach from here. */
+  app.get('/suggestions', can('vendors'), async (c) => c.json({ suggestions: await suggestionsForCompany(c.env.DB) }));
+
   /** Hide a venue from the shared list (search, the tag picker), or show it again. Nothing is deleted. */
   app.put('/venues/:id', can('vendors'), async (c) => {
     const b = z.object({ hidden: z.boolean(), reason: z.string().trim().max(200).default('') }).strict().safeParse(await readJson(c.req.raw));
