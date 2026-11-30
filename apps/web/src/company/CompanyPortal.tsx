@@ -1365,7 +1365,7 @@ function Settings({ onNote }: { onNote: (s: string) => void }) {
           Venue portfolios
         </label>
         <label className="flex items-center gap-2 text-[15px] cursor-pointer min-h-[44px]">
-          <input type="checkbox" checked={s.partnersPage ?? false} onChange={(e) => setS({ ...s, partnersPage: e.target.checked })} className="w-[20px] h-[20px] accent-[#7a3b4f]" />
+          <input type="checkbox" checked={s.partnersPage ?? true} onChange={(e) => setS({ ...s, partnersPage: e.target.checked })} className="w-[20px] h-[20px] accent-[#7a3b4f]" />
           The “For venues &amp; vendors” page
         </label>
       </section>

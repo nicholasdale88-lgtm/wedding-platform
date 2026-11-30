@@ -33,9 +33,10 @@ export const SiteSettings = z.object({
   venuePortfolio: z.boolean().default(true),
   /**
    * The "For venues & vendors" page (/for-vendors, build-specs-03 Jobs 22 and 23) and its links on the couples'
-   * front page and legal pages. Off: /for-vendors is the not-found page and nothing links to it.
+   * front page and legal pages. On (Nick approved the page, send-17); the company portal can switch it off, and
+   * then /for-vendors is the not-found page and nothing links to it.
    */
-  partnersPage: z.boolean().default(false),
+  partnersPage: z.boolean().default(true),
 });
 export type SiteSettings = z.infer<typeof SiteSettings>;
 

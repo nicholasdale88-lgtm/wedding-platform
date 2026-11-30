@@ -991,3 +991,48 @@ test('send-18: add a guest, then Add another guest (cleared, same group, first n
   expect(await sideways(page)).toBeLessThanOrEqual(1);
   expect(problems).toEqual([]);
 });
+
+test('send-17: /for-vendors (partnersPage on): eight sections, Join free and Claim your venue, framed lazy WebP shots, no directory; the front page links to it once in the footer', async ({ page }, info) => {
+  const problems = await watch(page);
+  await page.goto('/for-vendors');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
+  await expect(page).toHaveTitle('For venues & vendors · The Yes List');
+  for (const name of [/venue portfolio/i, /Quote requests/i, /Enquiries, kept simple/i, /Specials, free/i, /How it works/i, /Questions/i, /Ready when you are/i]) await expect(page.getByRole('heading', { name })).toBeAttached();
+  const join = page.getByRole('link', { name: 'Join free' }).locator('visible=true').first();
+  await expect(join).toHaveAttribute('href', '/vendors/join');
+  expect((await join.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const claim = page.getByRole('link', { name: 'Claim your venue' }).first();
+  await expect(claim).toHaveAttribute('href', '/vendors/join?intent=claim');
+  expect((await claim.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.locator('a[href="/vendors"]').count()).toBe(0);
+  const imgs = page.locator('[data-app-preview] img');
+  expect(await imgs.count()).toBeGreaterThanOrEqual(6);
+  expect(await imgs.first().getAttribute('loading')).toBe('eager');
+  for (const img of (await imgs.all()).slice(1)) expect(await img.getAttribute('loading')).toBe('lazy');
+  // Every shot loads.
+  for (const img of await imgs.all()) {
+    await img.scrollIntoViewIfNeeded().catch(() => undefined);
+    await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0), { timeout: 15_000 }).toBe(true);
+  }
+  expect(await sideways(page)).toBeLessThanOrEqual(1);
+  // Claim your venue: Venues chosen on the join form.
+  await page.goto('/vendors/join?intent=claim');
+  await expect(page.getByRole('combobox', { name: 'What you do' })).toHaveValue('venue', { timeout: 20_000 });
+  await expect(page.getByText(/Claiming your venue\?/)).toBeVisible();
+  // The front page: the link in the header on a computer, in the menu on a phone, once in the footer.
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
+  if (phone(info.project.name)) {
+    await expect(page.locator('header').first().getByRole('link', { name: 'For venues & vendors' })).toBeHidden();
+    await page.getByRole('region', { name: 'Start your wedding' }).getByRole('button', { name: 'Menu' }).click();
+    const item = page.getByRole('dialog', { name: 'Menu' }).getByRole('link', { name: 'For venues & vendors' });
+    await expect(item).toBeVisible();
+    expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.keyboard.press('Escape');
+  } else {
+    await expect(page.locator('header').first().getByRole('link', { name: 'For venues & vendors' })).toBeVisible();
+  }
+  await expect(page.locator('footer').getByRole('link', { name: 'For venues & vendors' })).toHaveCount(1);
+  expect(await sideways(page)).toBeLessThanOrEqual(1);
+  expect(problems).toEqual([]);
+});
