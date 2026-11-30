@@ -1,0 +1,73 @@
+{
+  "label": "before",
+  "at": "2026-11-30T21:35:01.006Z",
+  "lcp": {
+    "arch": {
+      "median": 3769,
+      "element": "DIV http://localhost:5173/themes/ivory-arch/bg.svg",
+      "runs": [
+        3752,
+        3769,
+        3823
+      ],
+      "firstPaintThemeFiles": [
+        "/themes/ivory-arch/bg.svg"
+      ]
+    },
+    "home": {
+      "median": 2497,
+      "element": "IMG http://localhost:5173/marketing/sample-closed-390.webp",
+      "runs": [
+        2497,
+        2497,
+        2528
+      ],
+      "firstPaintThemeFiles": []
+    }
+  },
+  "overflow": {
+    "vineyard-390": [
+      390,
+      390
+    ],
+    "arch-390": [
+      390,
+      390
+    ],
+    "coastal-390": [
+      390,
+      390
+    ],
+    "natives-390": [
+      390,
+      390
+    ],
+    "outback-390": [
+      390,
+      390
+    ],
+    "vineyard-1280": [
+      1280,
+      1280
+    ],
+    "arch-1280": [
+      1280,
+      1280
+    ],
+    "coastal-1280": [
+      1280,
+      1280
+    ],
+    "natives-1280": [
+      1280,
+      1280
+    ],
+    "outback-1280": [
+      1280,
+      1280
+    ]
+  },
+  "reducedRequests": [
+    "/themes/ivory-arch/bg.svg"
+  ]
+}
