@@ -1,4 +1,4 @@
-import { DEFAULT_VENDOR_LOOK, PACKAGE_UNITS, regionOf, REGIONS, VENDOR_MENU, VENDOR_SEARCH, VENUE_CATEGORY, REQUEST_KINDS, REQUEST_KIND_LABEL, MAX_LIVE_SPECIALS, MAX_UPCOMING_EXPOS, type Expo, type RequestKind, type Special, type SpecialFields, type Listing, type ListingCard, type ListingFields, type ListingPackage, type VendorLook, type VenueHit } from '@wp/shared';
+import { DEFAULT_VENDOR_LOOK, PACKAGE_UNITS, regionOf, REGIONS, VENDOR_MENU, VENDOR_SEARCH, VENUE_CATEGORY, REQUEST_KINDS, REQUEST_KIND_LABEL, MAX_LIVE_SPECIALS, MAX_UPCOMING_EXPOS, type Expo, type RequestKind, type Special, type SpecialFields, type Listing, type ListingCard, type ListingFields, type ListingPackage, type VendorLook, type VenueHit, type VenuePhoto } from '@wp/shared';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ProfileSwitch } from '../lib/ProfileSwitch';
@@ -386,6 +386,23 @@ export function ListingPage() {
             Vendors who’ve worked here
           </h2>
           {v.workedHere.length ? <VendorCards list={v.workedHere} /> : <p className="m-0 text-[15px]" style={{ color: SOFT }}>Vendors who work here can add photos from this venue.</p>}
+        </section>
+      )}
+      {!!v.venuePhotos?.length && (
+        <section aria-labelledby="venue-photos" className="pt-8 flex flex-col gap-3">
+          <h2 id="venue-photos" className="m-0 text-[22px] font-normal" style={{ fontFamily: serif }}>
+            Photos from this venue
+          </h2>
+          <ul className="m-0 p-0 list-none grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {v.venuePhotos.map((ph) => (
+              <li key={ph.id} className="flex flex-col gap-1">
+                <img src={ph.url} alt={`At ${v.name}, by ${ph.by}`} width={ph.width} height={ph.height} loading="lazy" decoding="async" className="block w-full aspect-[4/3] object-cover rounded-[12px]" />
+                <Link to={`/vendors/${encodeURIComponent(ph.slug)}`} className="inline-flex items-center min-h-[44px] text-[13px]" style={{ color: SOFT }}>
+                  by {ph.by}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       {!!v.happyHere?.length && (
@@ -1089,7 +1106,7 @@ function SpecialsEditor() {
  * and suburb). Saved as they're added; nothing here is ever shown with a couple's own venue.
  */
 function VenuesPicker({ region }: { region: string }) {
-  const [mine, setMine] = useState<{ worked: VenueHit[]; interests: VenueHit[]; max: { worked: number; interests: number } } | null>(null);
+  const [mine, setMine] = useState<{ worked: VenueHit[]; interests: VenueHit[]; max: { worked: number; interests: number; photos?: number }; photosOpen?: boolean } | null>(null);
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<VenueHit[]>([]);
   const [adding, setAdding] = useState<{ name: string; suburb: string } | null>(null);
@@ -1159,6 +1176,19 @@ function VenuesPicker({ region }: { region: string }) {
                 {list === 'worked' ? 'None yet.' : 'Add venues you’d be happy to work at. Couples planning there will see you even if you’re further away.'}
               </span>
             )}
+            {list === 'worked' && !!items.length && mine?.photosOpen && (
+              <details className="rounded-[12px] border border-[#e2d7bc] bg-white px-3">
+                <summary className="min-h-[44px] flex items-center cursor-pointer text-[14px] font-semibold">Photos from these venues</summary>
+                <p className="m-0 mb-2 text-[13px]" style={{ color: SOFT }}>
+                  Up to {mine.max.photos ?? 6} a venue. They show on the venue’s page, under “Photos from this venue”, with your name. Only your own photos, please.
+                </p>
+                <div className="flex flex-col gap-3 pb-3">
+                  {items.map((v) => (
+                    <TagPhotos key={v.id} venue={v} max={mine.max.photos ?? 6} onChange={(photos) => setMine((m) => (m ? { ...m, worked: m.worked.map((w) => (w.id === v.id ? { ...w, photos } : w)) } : m))} />
+                  ))}
+                </div>
+              </details>
+            )}
           </div>
         );
       })}
@@ -1217,6 +1247,100 @@ function VenuesPicker({ region }: { region: string }) {
         </p>
       )}
     </section>
+  );
+}
+
+/** A photo from the vendor's phone or computer, shrunk in the browser to at most 1600 px, as WebP (or JPEG). */
+async function shrinkPhoto(file: File): Promise<{ type: 'image/webp' | 'image/jpeg'; data: string; width: number; height: number }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const width = Math.max(1, Math.round(img.naturalWidth * k));
+    const height = Math.max(1, Math.round(img.naturalHeight * k));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d')!.drawImage(img, 0, 0, width, height);
+    const blobOf = (type: string, q: number) => new Promise<Blob | null>((ok) => canvas.toBlob(ok, type, q));
+    let blob = await blobOf('image/webp', 0.82);
+    let type: 'image/webp' | 'image/jpeg' = 'image/webp';
+    if (!blob || blob.type !== 'image/webp') {
+      blob = await blobOf('image/jpeg', 0.82);
+      type = 'image/jpeg';
+    }
+    if (!blob) throw new Error('That photo could not be read.');
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { type, data: btoa(bin), width, height };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** One venue's photos on the vendor's worked-at list: thumbnails with Remove, and Add a photo (send-19). */
+function TagPhotos({ venue, max, onChange }: { venue: VenueHit; max: number; onChange: (photos: VenuePhoto[]) => void }) {
+  const photos = venue.photos ?? [];
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const add = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    setProblem('');
+    try {
+      onChange((await venuesApi.addPhoto(venue.id, await shrinkPhoto(file))).photos);
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div role="group" aria-label={`Photos from ${venue.name}`} className="flex flex-col gap-2">
+      <strong className="text-[14px]">
+        {venue.name}{' '}
+        <span className="font-normal" style={{ color: SOFT }}>
+          ({photos.length} of {max})
+        </span>
+      </strong>
+      <ul className="m-0 p-0 list-none flex flex-wrap gap-2">
+        {photos.map((ph) => (
+          <li key={ph.id} className="relative">
+            <img src={ph.url} alt={`Your photo from ${venue.name}`} width={96} height={96} loading="lazy" className="block w-[96px] h-[96px] object-cover rounded-[10px]" />
+            <button
+              type="button"
+              aria-label={`Remove this photo from ${venue.name}`}
+              onClick={() => void venuesApi.removePhoto(venue.id, ph.id).then((r) => onChange(r.photos), (e: Error) => setProblem(e.message))}
+              className="absolute -top-2 -right-2 w-11 h-11 inline-flex items-center justify-center rounded-full border border-[#d3c6a4] bg-white cursor-pointer text-[18px]"
+            >
+              ×
+            </button>
+          </li>
+        ))}
+        {photos.length < max && (
+          <li>
+            <label className={`w-[96px] h-[96px] inline-flex flex-col items-center justify-center gap-1 rounded-[10px] border border-dashed border-[#c6b794] text-[13px] text-center cursor-pointer ${busy ? 'opacity-60' : ''}`} style={{ color: INK }}>
+              <span aria-hidden className="text-[22px] leading-none">+</span>
+              {busy ? 'Adding…' : 'Add a photo'}
+              <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} className="sr-only" onChange={(e) => {
+                  const input = e.currentTarget;
+                  void add(input.files?.[0]).finally(() => {
+                    input.value = '';
+                  });
+                }} />
+            </label>
+          </li>
+        )}
+      </ul>
+      {problem && (
+        <p role="alert" className="m-0 text-[13px] text-[#7a4a37]">
+          {problem}
+        </p>
+      )}
+    </div>
   );
 }
 

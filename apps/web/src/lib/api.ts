@@ -1,4 +1,4 @@
-import type { VendorLook, AdDraft, AdsSettings, AdsState, GuestCounts, Tools } from '@wp/shared';
+import type { OwnVenueView, VenuePhoto, VendorLook, AdDraft, AdsSettings, AdsState, GuestCounts, Tools } from '@wp/shared';
 import type { AssistantAction, CompanyHelpPack, DayChecklist, Enquiry, FeeProposal, FeeProposalRevision, ProposalSummary, ProposalView, GuideContent, InvitationContent, Listing, ListingCard, ListingFields, VenueHit, RequestKind, EnquiryStageKey, Special, SpecialFields, Expo, ExpoPrefs, PartyRunsheet, PartySetup, PlannerKind, SeatChanges, SeatStage, Side, TableShape, TaskTotals, ContactGap } from '@wp/shared';
 import { isDemo } from '../try/demoMode';
 import { isVendorDemo, vendorDemo } from '../try/vendorDemo';
@@ -687,6 +687,14 @@ export const recsApi = {
   withdraw: (wid: string, slug: string) => send<{ ok: true }>('DELETE', `${w(wid)}/vendor-recs/recommends/${encodeURIComponent(slug)}`),
 };
 
+/** A couple's own venue (Job 12, the minimum): chosen from the shared list or added by hand, seen only by them. */
+export const ownVenueApi = {
+  get: (wid: string) => request<{ venue: OwnVenueView | null }>(`${w(wid)}/own-venue`),
+  search: (wid: string, q: string) => request<{ venues: VenueHit[] }>(`${w(wid)}/own-venue/search?q=${encodeURIComponent(q)}`),
+  save: (wid: string, b: { listedId?: string; name?: string; address?: string; lat?: number | null; lon?: number | null }) => send<{ venue: OwnVenueView | null }>('PUT', `${w(wid)}/own-venue`, b),
+  remove: (wid: string) => send<{ venue: null }>('DELETE', `${w(wid)}/own-venue`),
+};
+
 /** Wedding expos (Job 21): a vendor's (Your listing), the search for one already listed, and a couple's alerts. */
 export type ExpoAlert = { vendor: string; slug: string; expo: Expo; km: number };
 export const expoApi = {
@@ -711,7 +719,10 @@ export const specialsApi = {
 /** The shared venue list (Job 10): search, and a vendor's own venue lists. */
 export const venuesApi = {
   search: (q: string) => request<{ results: VenueHit[] }>(`/directory/venues?q=${encodeURIComponent(q)}`),
-  mine: () => request<{ worked: VenueHit[]; interests: VenueHit[]; max: { worked: number; interests: number } }>('/a/vendor/venues'),
+  mine: () => request<{ worked: VenueHit[]; interests: VenueHit[]; max: { worked: number; interests: number; photos?: number }; photosOpen?: boolean }>('/a/vendor/venues'),
+  addPhoto: (venueId: string, b: { type: 'image/jpeg' | 'image/png' | 'image/webp'; data: string; width: number; height: number }) =>
+    send<{ ok: true; photos: VenuePhoto[] }>('POST', `/a/vendor/venues/${encodeURIComponent(venueId)}/photos`, b),
+  removePhoto: (venueId: string, photoId: string) => send<{ ok: true; photos: VenuePhoto[] }>('DELETE', `/a/vendor/venues/${encodeURIComponent(venueId)}/photos/${encodeURIComponent(photoId)}`),
   add: (b: { list: 'worked' | 'interest'; venueId?: string; name?: string; suburb?: string; region?: string }) => send<{ ok: true; venue: VenueHit }>('POST', '/a/vendor/venues', b),
   remove: (id: string, list: 'worked' | 'interest') => send<{ ok: true }>('DELETE', `/a/vendor/venues/${encodeURIComponent(id)}?list=${list}`),
 };
