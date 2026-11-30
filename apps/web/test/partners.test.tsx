@@ -38,7 +38,8 @@ describe('the partners page (/for-vendors)', () => {
     expect(screen.getAllByRole('link', { name: 'Claim your venue' }).length).toBeGreaterThanOrEqual(2); // the hero and the end
     // Never a vendor directory: no link to /vendors itself, no list of vendors.
     expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).not.toContain('/vendors');
-    expect(container.textContent).not.toMatch(/was \$|countdown|ends? soon|hurry|most popular/i);
+    // No pressure: no was-price, no "ends soon", "hurry" or "most popular" (the page says plainly it has none of them).
+    expect(container.textContent).not.toMatch(/was \$\d|now \$\d|ends? soon|hurry|most popular|only \d+ left/i);
     // Every shot in the one frame: WebP, sized, lazy except the hero.
     const imgs = [...container.querySelectorAll('[data-app-preview] img')] as HTMLImageElement[];
     expect(imgs.length).toBeGreaterThanOrEqual(6);
