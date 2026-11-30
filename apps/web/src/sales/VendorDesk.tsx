@@ -651,6 +651,9 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
                           {clash ?? 'You’re free that day'}
                         </span>
                       )}
+                      {e.special && (
+                        <span className="self-start py-[3px] px-3 rounded-full text-[12px] font-semibold bg-[#f3ecd6] text-[#6b5320]">About their special: {e.special}</span>
+                      )}
                       {!!e.includes?.length && (
                         <span className="text-[14px]" style={{ color: INK }}>
                           Would like: {e.includes.join(', ')}

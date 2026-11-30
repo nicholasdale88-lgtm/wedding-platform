@@ -7,6 +7,7 @@ import { hashPasscode } from '../src/lib/auth';
 import { sendEmail } from '../src/lib/email';
 import { emailHashOf, keyOf, webKeyOf } from '../src/lib/venues';
 import { buildSeed } from '../src/seed/build';
+import { expireSpecials, sydneyToday } from '../src/lib/specials';
 import { testD1 } from './support/d1';
 
 /**
@@ -271,5 +272,43 @@ describe('venues', () => {
     expect((await call('/directory/v/wildflower-studio/enquire', { method: 'POST', body: JSON.stringify({ name: 'Ava', email: 'ava@example.com', phone: '', message: 'Free in May?', company: '' }) }, '', '7.7.7.7')).status).toBe(200);
     const visitor = (await json<{ enquiries: { id: string; name: string }[] }>(await call('/a/vendor', {}, jess))).enquiries.find((e) => e.name === 'Ava')!;
     expect((await call(`/a/vendor/enquiries/${visitor.id}`, { method: 'PUT', body: JSON.stringify({ stage: 'booked' }) }, jess)).status).toBe(200);
+  });
+
+  it('Job 20: specials are free and plain (no was-price or hurry), three at most, a Special tag for couples, Request this offer attaches it; past its end it hides (query and cron), every change audited', async () => {
+    const jess = cookieOf(await join({ name: 'Wildflower Studio', category: 'florist', region: 'central-coast', email: 'jess@wildflower.example' }));
+    const today = sydneyToday();
+    const inDays = (n: number) => new Date(Date.parse(`${today}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+    const add = (over: Record<string, unknown> = {}) =>
+      call('/a/vendor/specials', { method: 'POST', body: JSON.stringify({ title: 'Midweek flowers at Larkwood', inclusions: 'Bouquet, buttonholes and two arrangements', validFrom: today, validTo: inDays(30), applies: { midweek: true }, terms: 'Weddings Monday to Thursday.', ...over }) }, jess);
+    // ACCC-safe: no was-price, no hurry.
+    expect((await add({ title: 'Was $900 now $600' })).status).toBe(400);
+    expect((await add({ inclusions: 'Hurry, only 3 left!' })).status).toBe(400);
+    const first = await json<{ special: { id: string; status: string } }>(await add());
+    expect(first.special.status).toBe('live');
+    // The couple's finder: a Special tag on Wildflower's card.
+    const boss = await owner();
+    const wid = ((await json<{ weddings: { id: string }[] }>(await call('/a/me', {}, boss))).weddings[0]!).id;
+    const card = async () => (await json<{ listed: { name: string; special: { id: string; title: string } | null }[] }>(await call(`/a/w/${wid}/planner/vendors/search?category=florist&km=100&map=0`, {}, boss))).listed[0]!;
+    expect((await card()).special).toEqual({ id: first.special.id, title: 'Midweek flowers at Larkwood' });
+    // Request this offer: the lead carries it.
+    expect((await call(`/a/w/${wid}/requests`, { method: 'POST', body: JSON.stringify({ slug: 'wildflower-studio', kind: 'quote', message: 'About the midweek special', specialId: first.special.id }) }, boss)).status).toBe(200);
+    expect((await json<{ enquiries: { special: string }[] }>(await call('/a/vendor', {}, jess))).enquiries[0]!.special).toBe('Midweek flowers at Larkwood');
+    // Three showing at once; a fourth is refused; one starting later is fine.
+    expect((await add({ title: 'Off-peak arbour' })).status).toBe(200);
+    expect((await add({ title: 'Winter posies' })).status).toBe(200);
+    expect((await add({ title: 'A fourth one' })).status).toBe(400);
+    expect((await add({ title: 'Next season', validFrom: inDays(60), validTo: inDays(90) })).status).toBe(200);
+    // Editing the title writes a new audit row; the old ones stay.
+    expect((await call(`/a/vendor/specials/${first.special.id}`, { method: 'PUT', body: JSON.stringify({ title: 'Midweek flowers', inclusions: '', validFrom: today, validTo: inDays(30), applies: {}, terms: '' }) }, jess)).status).toBe(200);
+    const audit = (await t.db.prepare(`SELECT action FROM vendor_special_audit WHERE special_id = ? ORDER BY at`).bind(first.special.id).all<{ action: string }>()).results.map((r) => r.action);
+    expect(audit).toEqual(['created', 'edited']);
+    // Past its last day: the query hides it at once (no cron yet), then the cron marks it expired and audits it.
+    await t.db.prepare(`UPDATE vendor_specials SET valid_from = ?, valid_to = ? WHERE listing_id IN (SELECT id FROM vendor_listing WHERE slug = 'wildflower-studio')`).bind(inDays(-40), inDays(-1)).run();
+    expect((await card()).special).toBeNull();
+    expect((await json<{ specials?: unknown[] }>(await call('/directory/v/wildflower-studio'))).specials).toEqual([]);
+    expect((await expireSpecials(t.db)).expired).toBe(4);
+    expect((await t.db.prepare(`SELECT COUNT(*) AS n FROM vendor_special_audit WHERE action = 'expired'`).first<{ n: number }>())!.n).toBe(4);
+    // The request about it is still there.
+    expect((await json<{ enquiries: unknown[] }>(await call('/a/vendor', {}, jess))).enquiries).toHaveLength(1);
   });
 });

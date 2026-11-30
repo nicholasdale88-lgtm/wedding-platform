@@ -1,4 +1,4 @@
-import { CoupleRequest, ENQUIRY_STAGES, isBookedStage, LeadUpdate, Vendor as VendorShape, DEFAULT_VENDOR_LOOK, Enquiry, REQUEST_KIND_LABEL, RFQ_LINES, ThreadReply, VENDOR_SEARCH, ListingFields, ListingJoin, ListingPackage, MAX_INTEREST_VENUES, MAX_WORKED_VENUES, Promos, regionOf, REGIONS, VENUE_CATEGORY, VendorLook, VenueTag, type Listing, type ListingCard } from '@wp/shared';
+import { CoupleRequest, MAX_LIVE_SPECIALS, SpecialFields, ENQUIRY_STAGES, isBookedStage, LeadUpdate, Vendor as VendorShape, DEFAULT_VENDOR_LOOK, Enquiry, REQUEST_KIND_LABEL, RFQ_LINES, ThreadReply, VENDOR_SEARCH, ListingFields, ListingJoin, ListingPackage, MAX_INTEREST_VENUES, MAX_WORKED_VENUES, Promos, regionOf, REGIONS, VENUE_CATEGORY, VendorLook, VenueTag, type Listing, type ListingCard } from '@wp/shared';
 import { Hono, type Context } from 'hono';
 import type { Env } from '../env';
 import { z } from 'zod';
@@ -10,6 +10,7 @@ import { readJson } from '../lib/security';
 import { jsonWritesOnly, requireMember, requireUser, signIn, type AdminEnv } from './auth';
 import { changeDoc } from './planner';
 import { tellCouple, weddingFacts } from '../lib/quoteRequests';
+import { auditStatement, currentSpecials, specialOf, statusOf, sydneyToday, type SpecialRow } from '../lib/specials';
 import { slugPart } from './signup';
 import { ensureVendorCode, promoUses, readSetting } from './company';
 import { linkByEmail } from './vendorCouples';
@@ -242,10 +243,12 @@ export async function fileEnquiry(
   e: { name: string; email: string; phone: string; date: string; guests: number; message: string; kind: 'quote' | 'callback' | 'consult'; venue: string; includes: string[]; weddingId: string | null; specialId?: string | null },
 ): Promise<string> {
   const id = crypto.randomUUID();
+  // The special it's about (Job 20): only one of this vendor's own, and only while it's showing.
+  const special = e.specialId ? (await currentSpecials(env.DB, [l.id])).get(l.id)?.find((s) => s.id === e.specialId) : undefined;
   await env.DB.prepare(
-    `INSERT INTO vendor_enquiry (id, listing_id, name, email, phone, date, guests, message, read, created_at, kind, venue, includes, wedding_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+    `INSERT INTO vendor_enquiry (id, listing_id, name, email, phone, date, guests, message, read, created_at, kind, venue, includes, wedding_id, special_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(id, l.id, e.name, e.email, e.phone, e.date, e.guests, e.message, new Date().toISOString(), e.kind, e.venue, JSON.stringify(e.includes), e.weddingId)
+    .bind(id, l.id, e.name, e.email, e.phone, e.date, e.guests, e.message, new Date().toISOString(), e.kind, e.venue, JSON.stringify(e.includes), e.weddingId, special?.id ?? null)
     .run();
   const when = longDate(e.date);
   const what = REQUEST_KIND_LABEL[e.kind] ?? 'Quote';
@@ -253,6 +256,7 @@ export async function fileEnquiry(
     heading: `${what} request for ${l.name}`,
     lines: [
       `${e.name}${when ? `, marrying ${when}` : ''}${e.venue ? ` at ${e.venue}` : ''}${e.guests ? `, about ${e.guests} guests` : ''}.`,
+      ...(special ? [`About your special: ${special.title}.`] : []),
       ...(e.includes.length ? [`They'd like: ${e.includes.join(', ')}.`] : []),
       ...(e.message ? [e.message.slice(0, 600)] : []),
       e.weddingId ? 'Reply in the app: they see it on their plan.' : `Reply in the app, or to them at ${e.email}${e.phone ? ` or ${e.phone}` : ''}.`,
@@ -410,6 +414,8 @@ export function directoryRoutes() {
     const r = await c.env.DB.prepare(`SELECT l.*, ${BOOKED} AS booked FROM vendor_listing l WHERE l.slug = ? AND l.hidden = 0 AND l.approved_at IS NOT NULL`).bind(c.req.param('slug')).first<Row>();
     if (!r) return err(c, 404, 'not_found', 'That vendor isn’t listed any more.');
     const page = full(r);
+    // Its specials showing today (Job 20): the title, what's included, the dates, when it applies, the terms.
+    if (await portfolioOn(c.env.DB)) page.specials = (await currentSpecials(c.env.DB, [r.id])).get(r.id) ?? [];
     // A venue's page (Job 14): vendors who've worked there, then (quieter) those happy to.
     if (r.category === VENUE_CATEGORY && (await portfolioOn(c.env.DB))) {
       const v = await c.env.DB.prepare(`SELECT id FROM venues WHERE listing_id = ? AND visibility = 'public'`).bind(r.id).first<{ id: string }>();
@@ -600,6 +606,7 @@ export function vendorAccountRoutes() {
     const { results } = await c.env.DB.prepare(
       `SELECT id, name, email, phone, date, guests, message, read, stage, note, created_at, kind, venue, includes, wedding_id, quote_amount, deposit_amount, follow_up_on,
               (SELECT COUNT(*) FROM vendor_enquiry_messages m WHERE m.enquiry_id = vendor_enquiry.id) AS replies,
+              (SELECT s.title FROM vendor_specials s WHERE s.id = vendor_enquiry.special_id) AS special_title,
               (SELECT COUNT(*) FROM vendor_enquiry_messages m WHERE m.enquiry_id = vendor_enquiry.id AND m.sender = 'couple' AND m.read_at IS NULL) AS unread
          FROM vendor_enquiry WHERE listing_id = ? ORDER BY created_at DESC LIMIT 200`,
     )
@@ -607,7 +614,7 @@ export function vendorAccountRoutes() {
       .all<{
         id: string; name: string; email: string; phone: string; date: string; guests: number; message: string; read: number; stage: string; note: string; created_at: string;
         kind: string; venue: string; includes: string; wedding_id: string | null; replies: number; unread: number;
-        quote_amount: number; deposit_amount: number; follow_up_on: string | null;
+        quote_amount: number; deposit_amount: number; follow_up_on: string | null; special_title: string | null;
       }>();
     const codes = await readSetting(c.env.DB, 'promos', Promos);
     const code = codes.codes.find((p) => p.note === `vendor:${r.id}`)?.code ?? '';
@@ -620,7 +627,7 @@ export function vendorAccountRoutes() {
       enquiries: results.map((e) => ({
         id: e.id, name: e.name, email: e.email, phone: e.phone, date: e.date, guests: e.guests, message: e.message, read: !!e.read, stage: stageOf(e.stage), note: e.note, at: e.created_at,
         kind: e.kind, venue: e.venue, includes: list(e.includes), couple: !!e.wedding_id, replies: e.replies, unread: e.unread,
-        quoteAmount: e.quote_amount, depositAmount: e.deposit_amount, followUpOn: e.follow_up_on ?? '',
+        quoteAmount: e.quote_amount, depositAmount: e.deposit_amount, followUpOn: e.follow_up_on ?? '', special: e.special_title ?? '',
       })),
       busy: await busyOf(c.env.DB, r.id),
     });
@@ -775,6 +782,76 @@ export function vendorAccountRoutes() {
     if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
     const table = c.req.query('list') === 'interest' ? 'vendor_venue_interests' : 'vendor_venues';
     await c.env.DB.prepare(`DELETE FROM ${table} WHERE listing_id = ? AND venue_id = ?`).bind(r.id, c.req.param('venueId')).run();
+    return c.json({ ok: true });
+  });
+
+  /**
+   * Their specials (Job 20): free, under Your listing. Add, edit, end early; at most three showing at once (ones
+   * waiting to start or past their dates don't count). Every change is kept in the audit trail.
+   */
+  app.get('/specials', async (c) => {
+    const r = await mine(c);
+    if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
+    const today = sydneyToday();
+    const { results } = await c.env.DB.prepare(`SELECT * FROM vendor_specials WHERE listing_id = ? ORDER BY created_at DESC LIMIT 50`).bind(r.id).all<SpecialRow>();
+    return c.json({ specials: results.map((x) => specialOf(x, today)), max: MAX_LIVE_SPECIALS });
+  });
+  /** Showing today, other than `except`: the cap's count. */
+  const liveCount = async (db: D1Database, listingId: string, except = '') => {
+    const today = sydneyToday();
+    const { results } = await db.prepare(`SELECT status, valid_from, valid_to FROM vendor_specials WHERE listing_id = ? AND id <> ?`).bind(listingId, except).all<{ status: string; valid_from: string; valid_to: string }>();
+    return results.filter((x) => statusOf(x, today) === 'live').length;
+  };
+  const tooMany = `Up to ${MAX_LIVE_SPECIALS} specials can show at once. End one, or start this one later.`;
+  app.post('/specials', async (c) => {
+    const r = await mine(c);
+    if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
+    const b = SpecialFields.safeParse(await readJson(c.req.raw));
+    if (!b.success) return err(c, 400, 'invalid', b.error.issues[0]?.message ?? 'Please check the special.');
+    const s = b.data;
+    const today = sydneyToday();
+    const status = statusOf({ status: '', valid_from: s.validFrom, valid_to: s.validTo }, today);
+    if (status === 'expired') return err(c, 400, 'invalid', 'That special has already finished: choose an end date from today on.');
+    if (status === 'live' && (await liveCount(c.env.DB, r.id)) >= MAX_LIVE_SPECIALS) return err(c, 400, 'too_many', tooMany);
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    await c.env.DB.batch([
+      c.env.DB.prepare(`INSERT INTO vendor_specials (id, listing_id, title, inclusions, valid_from, valid_to, applies, terms, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
+        id, r.id, s.title, s.inclusions, s.validFrom, s.validTo, JSON.stringify(s.applies), s.terms, status, now, now,
+      ),
+      auditStatement(c.env.DB, id, 'created', c.get('user').id, { ...s, status }),
+    ]);
+    return c.json({ ok: true, special: { ...s, id, status } });
+  });
+  app.put('/specials/:id', async (c) => {
+    const r = await mine(c);
+    if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
+    const old = await c.env.DB.prepare(`SELECT * FROM vendor_specials WHERE id = ? AND listing_id = ?`).bind(c.req.param('id'), r.id).first<SpecialRow>();
+    if (!old) return err(c, 404, 'not_found', 'That special isn’t here any more.');
+    if (old.status === 'ended') return err(c, 409, 'ended', 'That special has ended. Add a new one instead.');
+    const b = SpecialFields.safeParse(await readJson(c.req.raw));
+    if (!b.success) return err(c, 400, 'invalid', b.error.issues[0]?.message ?? 'Please check the special.');
+    const s = b.data;
+    const status = statusOf({ status: '', valid_from: s.validFrom, valid_to: s.validTo }, sydneyToday());
+    if (status === 'live' && (await liveCount(c.env.DB, r.id, old.id)) >= MAX_LIVE_SPECIALS) return err(c, 400, 'too_many', tooMany);
+    await c.env.DB.batch([
+      c.env.DB.prepare(`UPDATE vendor_specials SET title = ?, inclusions = ?, valid_from = ?, valid_to = ?, applies = ?, terms = ?, status = ?, updated_at = ? WHERE id = ?`).bind(
+        s.title, s.inclusions, s.validFrom, s.validTo, JSON.stringify(s.applies), s.terms, status, new Date().toISOString(), old.id,
+      ),
+      auditStatement(c.env.DB, old.id, 'edited', c.get('user').id, { ...s, status }),
+    ]);
+    return c.json({ ok: true, special: { ...s, id: old.id, status } });
+  });
+  /** End a special early: it stops showing at once; requests about it stay. */
+  app.post('/specials/:id/end', async (c) => {
+    const r = await mine(c);
+    if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
+    const old = await c.env.DB.prepare(`SELECT * FROM vendor_specials WHERE id = ? AND listing_id = ?`).bind(c.req.param('id'), r.id).first<SpecialRow>();
+    if (!old) return err(c, 404, 'not_found', 'That special isn’t here any more.');
+    await c.env.DB.batch([
+      c.env.DB.prepare(`UPDATE vendor_specials SET status = 'ended', updated_at = ? WHERE id = ?`).bind(new Date().toISOString(), old.id),
+      auditStatement(c.env.DB, old.id, 'ended', c.get('user').id, { ...specialOf(old, sydneyToday()), status: 'ended' }),
+    ]);
     return c.json({ ok: true });
   });
 

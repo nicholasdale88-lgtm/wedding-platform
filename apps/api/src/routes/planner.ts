@@ -12,6 +12,7 @@ import { partyCalKey } from './partyCalendar';
 import { vendorHubKey } from './vendorHub';
 import { recordUse, searchDirectory } from '../lib/directory';
 import { listedNear, taggedAtVenue, venueIdsFor } from './vendorListings';
+import { currentSpecials } from '../lib/specials';
 import { hasFeature, needsUpgrade, roomFor } from '../lib/plan';
 import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './auth';
 import { PLACES, REAL_INVITATION } from '../lib/realGuests';
@@ -450,13 +451,20 @@ export function plannerRoutes() {
     const withMap = c.req.query('map') !== '0';
     const found: Awaited<ReturnType<typeof searchDirectory>> = withMap ? await searchDirectory(db, asked, lat0, lon0, km, wid(c)) : { results: [], price: null, offline: false };
     if (found.offline && !listed.length) return err(c, 502, 'unavailable', 'The map search is busy. Please try again in a minute.');
+    // A quiet Special tag on cards with an offer showing today (Job 20).
+    const all = [...tagged.worked, ...tagged.happy, ...listed];
+    const specials = await currentSpecials(db, all.map((h) => h.id.replace(/^v:/, '')));
+    const tag = <T extends { id: string }>(hs: T[]) => hs.map((h) => {
+      const sp = specials.get(h.id.replace(/^v:/, ''))?.[0];
+      return { ...h, special: sp ? { id: sp.id, title: sp.title } : null };
+    });
     return c.json({
       venue: { event: ev.name, lat: lat0, lon: lon0 },
       km,
       category: cat.label,
-      worked: tagged.worked,
-      happy: tagged.happy,
-      listed,
+      worked: tag(tagged.worked),
+      happy: tag(tagged.happy),
+      listed: tag(listed),
       results: found.results.filter((r) => !r.id.startsWith('v:')),
       price: found.price,
     });

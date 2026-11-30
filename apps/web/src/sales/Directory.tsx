@@ -1,8 +1,8 @@
-import { DEFAULT_VENDOR_LOOK, PACKAGE_UNITS, regionOf, REGIONS, VENDOR_MENU, VENDOR_SEARCH, VENUE_CATEGORY, REQUEST_KINDS, REQUEST_KIND_LABEL, type RequestKind, type Listing, type ListingCard, type ListingFields, type ListingPackage, type VendorLook, type VenueHit } from '@wp/shared';
+import { DEFAULT_VENDOR_LOOK, PACKAGE_UNITS, regionOf, REGIONS, VENDOR_MENU, VENDOR_SEARCH, VENUE_CATEGORY, REQUEST_KINDS, REQUEST_KIND_LABEL, MAX_LIVE_SPECIALS, type RequestKind, type Special, type SpecialFields, type Listing, type ListingCard, type ListingFields, type ListingPackage, type VendorLook, type VenueHit } from '@wp/shared';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ProfileSwitch } from '../lib/ProfileSwitch';
-import { api, ApiError, directoryApi, proposalsApi, vendorCouplesApi, venuesApi, type MyListing, type VendorCouple } from '../lib/api';
+import { api, ApiError, directoryApi, proposalsApi, specialsApi, vendorCouplesApi, venuesApi, type MyListing, type VendorCouple } from '../lib/api';
 import { EnquiryPipeline, VendorCalendar, VendorOverview } from './VendorDesk';
 import { BRAND } from './brand';
 import { VendorCouples } from './VendorCouples';
@@ -198,9 +198,19 @@ export function DirectoryPage() {
 
 // ------------------------------------------------------------------------------------------- a vendor's page
 
+/** "1 to 31 March · midweek" / "Until 31 March": plain dates, never a countdown (Job 20). */
+function specialWhen(s: Pick<Special, 'validFrom' | 'validTo' | 'applies'>) {
+  const d = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const when = s.validFrom <= new Date().toISOString().slice(0, 10) ? `Until ${d(s.validTo)}` : `${d(s.validFrom)} to ${d(s.validTo)}`;
+  const applies = [s.applies.midweek ? 'midweek' : '', s.applies.offPeak ? 'off-peak' : '', s.applies.dates.length ? `on ${s.applies.dates.map(d).join(', ')}` : ''].filter(Boolean).join(', ');
+  return applies ? `${when} · ${applies}` : when;
+}
+
 export function ListingPage() {
   const { slug = '' } = useParams();
   const [v, setV] = useState<Listing | null>(null);
+  // The special a visitor asks about (Job 20: Request this offer).
+  const [offer, setOffer] = useState<{ id: string; title: string } | undefined>(undefined);
   const [problem, setProblem] = useState('');
   useEffect(() => {
     directoryApi
@@ -288,8 +298,42 @@ export function ListingPage() {
             )}
           </div>
         </section>
-        <EnquiryForm slug={v.slug} name={v.name} />
+        <EnquiryForm slug={v.slug} name={v.name} special={offer} onClearSpecial={() => setOffer(undefined)} />
       </div>
+      {!!v.specials?.length && (
+        <section aria-labelledby="specials" className="pt-10 flex flex-col gap-3">
+          <h2 id="specials" className="m-0 text-[26px] font-normal" style={{ fontFamily: serif }}>
+            Specials
+          </h2>
+          <ul className="m-0 p-0 list-none grid gap-3 md:grid-cols-2">
+            {v.specials.map((s) => (
+              <li key={s.id} className="flex flex-col gap-2 p-4 rounded-[16px] border border-[#e2d7bc] bg-[#fbf8f0]">
+                <strong className="text-[18px] font-semibold">{s.title}</strong>
+                {s.inclusions && <p className="m-0 text-[15px] whitespace-pre-line">{s.inclusions}</p>}
+                <span className="text-[14px]" style={{ color: SOFT }}>
+                  {specialWhen(s)}
+                </span>
+                {s.terms && (
+                  <span className="text-[13px]" style={{ color: SOFT }}>
+                    {s.terms}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOffer({ id: s.id, title: s.title });
+                    document.getElementById('ask')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  className="self-start inline-flex items-center min-h-[44px] px-5 rounded-full border text-[15px] font-semibold cursor-pointer bg-white"
+                  style={{ borderColor: INK, color: INK }}
+                >
+                  Request this offer
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {v.workedHere && (
         <section aria-labelledby="worked-here" className="pt-10 flex flex-col gap-3">
           <h2 id="worked-here" className="m-0 text-[26px] font-normal" style={{ fontFamily: serif }}>
@@ -370,7 +414,7 @@ function Packages({ list }: { list: ListingPackage[] }) {
   );
 }
 
-function EnquiryForm({ slug, name }: { slug: string; name: string }) {
+function EnquiryForm({ slug, name, special, onClearSpecial }: { slug: string; name: string; special?: { id: string; title: string }; onClearSpecial?: () => void }) {
   const [f, setF] = useState({ name: '', email: '', phone: '', date: '', guests: '', venue: '', message: '', company: '' });
   // Job 18: a quote, a call back or a first consult (visitors keep this form; a signed-in couple asks from their plan).
   const [kind, setKind] = useState<RequestKind>('quote');
@@ -387,7 +431,7 @@ function EnquiryForm({ slug, name }: { slug: string; name: string }) {
     setBusy(true);
     setProblem('');
     try {
-      await directoryApi.enquire(slug, { ...f, kind, venue: f.venue.trim(), guests: Math.max(0, Math.min(2000, Number(f.guests) || 0)) });
+      await directoryApi.enquire(slug, { ...f, kind, venue: f.venue.trim(), guests: Math.max(0, Math.min(2000, Number(f.guests) || 0)), ...(special ? { specialId: special.id } : {}) });
       setSent(true);
     } catch (err) {
       setProblem((err as Error).message);
@@ -405,12 +449,24 @@ function EnquiryForm({ slug, name }: { slug: string; name: string }) {
       </aside>
     );
   return (
-    <form onSubmit={(e) => void submit(e)} className="self-start p-5 rounded-[16px] bg-[#fbf8f0] border border-[#e2d7bc] flex flex-col gap-3">
+    <form id="ask" onSubmit={(e) => void submit(e)} className="scroll-mt-6 self-start p-5 rounded-[16px] bg-[#fbf8f0] border border-[#e2d7bc] flex flex-col gap-3">
       <strong className="text-[24px] font-normal" style={{ fontFamily: serif }}>
         Ask about your date
       </strong>
+      {special && (
+        <p className="m-0 flex items-center justify-between gap-2 py-2 px-3 rounded-[12px] bg-[#f3ecd6] text-[14px]">
+          <span>
+            About their special: <strong>{special.title}</strong>
+          </span>
+          {onClearSpecial && (
+            <button type="button" aria-label="Not about the special" onClick={onClearSpecial} className="w-11 h-11 flex-none rounded-full border-0 bg-transparent cursor-pointer text-[18px]">
+              ×
+            </button>
+          )}
+        </p>
+      )}
       {plan && (
-        <Link to={`/admin/${encodeURIComponent(plan.id)}/account/planner?view=vendors&request=${encodeURIComponent(slug)}`} className="inline-flex items-center min-h-[44px] text-[15px] font-semibold" style={{ color: INK }}>
+        <Link to={`/admin/${encodeURIComponent(plan.id)}/account/planner?view=vendors&request=${encodeURIComponent(slug)}${special ? `&special=${encodeURIComponent(special.id)}` : ''}`} className="inline-flex items-center min-h-[44px] text-[15px] font-semibold" style={{ color: INK }}>
           Planning with {BRAND}? Ask from your plan (your date, numbers and venue filled in) →
         </Link>
       )}
@@ -699,6 +755,144 @@ function ListingForm({ value, onChange }: { value: ListingFields; onChange: (v: 
         <input value={value.abn} maxLength={14} inputMode="numeric" placeholder="11 digits" onChange={(e) => set('abn', e.target.value)} className={field} />
       </label>
     </>
+  );
+}
+
+const SPECIAL_BLANK: SpecialFields = { title: '', inclusions: '', validFrom: '', validTo: '', applies: { midweek: false, offPeak: false, dates: [] }, terms: '' };
+/**
+ * Your listing → Specials (Job 20): free. Add, edit, end early; at most three showing at once. What's included,
+ * never a price cut: no was-price, no countdown, no "hurry" (the server refuses those words too).
+ */
+function SpecialsEditor() {
+  const [list, setList] = useState<Special[] | null>(null);
+  const [editing, setEditing] = useState<{ id?: string; f: SpecialFields } | null>(null);
+  const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = () => specialsApi.mine().then((r) => setList(r.specials), () => setList([]));
+  useEffect(() => void load(), []);
+  const save = async () => {
+    if (!editing) return;
+    setBusy(true);
+    setProblem('');
+    try {
+      if (editing.id) await specialsApi.save(editing.id, editing.f);
+      else await specialsApi.add(editing.f);
+      setEditing(null);
+      await load();
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    setBusy(false);
+  };
+  const end = async (s: Special) => {
+    setProblem('');
+    try {
+      await specialsApi.end(s.id);
+      await load();
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  };
+  const statusWord: Record<Special['status'], string> = { live: 'Showing now', scheduled: 'Starts soon', expired: 'Finished', ended: 'Ended' };
+  const f = editing?.f;
+  const setF = (p: Partial<SpecialFields>) => editing && setEditing({ ...editing, f: { ...editing.f, ...p } });
+  return (
+    <section aria-label="Specials" className="flex flex-col gap-3 p-5 rounded-[16px] bg-[#fbf8f0] border border-[#e2d7bc]">
+      <h2 className="m-0 text-[22px] font-normal" style={{ fontFamily: serif }}>
+        Specials
+      </h2>
+      {list && !list.length && !editing && (
+        <p className="m-0 text-[14px]" style={{ color: SOFT }}>
+          Add a special if you have one — a midweek rate, an off-peak date, or something extra included. Couples will see a Special tag on your card.
+        </p>
+      )}
+      {!!list?.length && (
+        <ul className="m-0 p-0 list-none flex flex-col gap-2">
+          {list.map((s) => (
+            <li key={s.id} className="flex flex-wrap items-center gap-2 p-3 rounded-[12px] border border-[#e2d7bc] bg-white">
+              <span className="flex-1 min-w-[180px] flex flex-col">
+                <strong className="text-[15px]">{s.title}</strong>
+                <span className="text-[13px]" style={{ color: SOFT }}>
+                  {statusWord[s.status]} · {specialWhen(s)}
+                </span>
+              </span>
+              {(s.status === 'live' || s.status === 'scheduled') && (
+                <>
+                  <button type="button" onClick={() => setEditing({ id: s.id, f: { title: s.title, inclusions: s.inclusions, validFrom: s.validFrom, validTo: s.validTo, applies: s.applies, terms: s.terms } })} className={`${btn} min-h-[44px] !py-2 !px-4 !text-[14px] border`} style={{ borderColor: INK, color: INK }}>
+                    Edit
+                  </button>
+                  <button type="button" onClick={() => void end(s)} className={`${btn} min-h-[44px] !py-2 !px-4 !text-[14px] border`} style={{ borderColor: '#c6b794', color: INK }}>
+                    End now
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!editing ? (
+        <button type="button" onClick={() => setEditing({ f: SPECIAL_BLANK })} className={`${btn} self-start min-h-[44px]`} style={{ background: INK, color: '#fbf8f2' }}>
+          Add a special
+        </button>
+      ) : (
+        f && (
+          <div className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1 text-[14px]">
+              Title
+              <input value={f.title} maxLength={80} placeholder="Midweek flowers at Larkwood" onChange={(e) => setF({ title: e.target.value })} className={field} />
+            </label>
+            <label className="flex flex-col gap-1 text-[14px]">
+              What’s included
+              <textarea rows={3} maxLength={600} value={f.inclusions} onChange={(e) => setF({ inclusions: e.target.value })} className={`${field} resize-y`} />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1 text-[14px] min-w-0">
+                From
+                <input type="date" value={f.validFrom} onChange={(e) => setF({ validFrom: e.target.value })} className={field} />
+              </label>
+              <label className="flex flex-col gap-1 text-[14px] min-w-0">
+                Until
+                <input type="date" value={f.validTo} onChange={(e) => setF({ validTo: e.target.value })} className={field} />
+              </label>
+            </div>
+            <fieldset className="m-0 p-0 border-0 flex flex-wrap gap-x-5">
+              <legend className="text-[14px] pb-1">Applies to (optional)</legend>
+              {(
+                [
+                  ['midweek', 'Midweek'],
+                  ['offPeak', 'Off-peak'],
+                ] as const
+              ).map(([k, t]) => (
+                <label key={k} className="flex items-center gap-2 min-h-[44px] text-[15px] cursor-pointer">
+                  <input type="checkbox" checked={f.applies[k]} onChange={(e) => setF({ applies: { ...f.applies, [k]: e.target.checked } })} className="w-5 h-5 accent-[#33402f]" />
+                  {t}
+                </label>
+              ))}
+            </fieldset>
+            <label className="flex flex-col gap-1 text-[14px]">
+              Terms (optional)
+              <textarea rows={2} maxLength={600} value={f.terms} onChange={(e) => setF({ terms: e.target.value })} className={`${field} resize-y`} />
+            </label>
+            <p className="m-0 text-[13px]" style={{ color: SOFT }}>
+              Free to post. Say what’s included; no was-prices, countdowns or “hurry” words. Up to {MAX_LIVE_SPECIALS} can show at once, and each one stops showing after its last day.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busy || f.title.trim().length < 3 || !f.validFrom || !f.validTo} onClick={() => void save()} className={`${btn} min-h-[44px]`} style={{ background: INK, color: '#fbf8f2' }}>
+                {busy ? 'Saving…' : 'Save special'}
+              </button>
+              <button type="button" onClick={() => setEditing(null)} className={`${btn} min-h-[44px] border`} style={{ borderColor: '#c6b794', color: INK }}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )
+      )}
+      {problem && (
+        <p role="alert" className="m-0 text-[14px] text-[#7a4a37]">
+          {problem}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -1142,6 +1336,7 @@ export function VendorHomePage() {
         </section>
         )}
         {tab === 'listing' && f.category && f.category !== VENUE_CATEGORY && <VenuesPicker region={f.region} />}
+        {tab === 'listing' && <SpecialsEditor />}
       </div>
     </VendorShell>
   );

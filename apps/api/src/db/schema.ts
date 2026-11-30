@@ -736,6 +736,33 @@ export const vendorEnquiry = sqliteTable('vendor_enquiry', {
   quoteAmount: integer('quote_amount').notNull().default(0),
   depositAmount: integer('deposit_amount').notNull().default(0),
   followUpOn: text('follow_up_on'),
+  /** migration 0064 (Job 20): the special a request is about. */
+  specialId: text('special_id'),
+});
+
+/** A vendor's specials (migrations/0064, lib/specials.ts). */
+export const vendorSpecials = sqliteTable('vendor_specials', {
+  id: text('id').primaryKey(),
+  listingId: text('listing_id').notNull(),
+  title: text('title').notNull(),
+  inclusions: text('inclusions').notNull().default(''),
+  validFrom: text('valid_from').notNull(),
+  validTo: text('valid_to').notNull(),
+  applies: text('applies').notNull().default('{}'),
+  terms: text('terms').notNull().default(''),
+  status: text('status').notNull().default('scheduled'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+/** Every change to a special, append-only (migrations/0064). */
+export const vendorSpecialAudit = sqliteTable('vendor_special_audit', {
+  id: text('id').primaryKey(),
+  specialId: text('special_id').notNull(),
+  action: text('action').notNull(),
+  actor: text('actor').notNull(),
+  at: text('at').notNull(),
+  content: text('content').notNull(),
 });
 
 /** The thread under a request (migrations/0062). sender: couple or vendor. */

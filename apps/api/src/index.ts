@@ -21,6 +21,7 @@ import { runCopies } from './photos/store';
 import { runBackups } from './lib/backup';
 import { runDigests } from './lib/digest';
 import { runQuoteFollowUps } from './lib/quoteRequests';
+import { expireSpecials } from './lib/specials';
 import { applyConnections } from './lib/connections';
 import { runAdsDaily } from './routes/ads';
 import { companyRoutes, feedbackRoutes, siteRoutes, staffJoinRoutes } from './routes/company';
@@ -183,12 +184,14 @@ export async function scheduled(env: Env, deps: (env: Env) => EngineDeps = engin
   // The couple's daily summary email, at about 6pm their time (only with news, only once a day).
   const digests = await runDigests(env).catch((e) => ({ error: String(e) }));
   const quoteFollowUps = await runQuoteFollowUps(env).catch((e) => ({ error: String(e) }));
+  // Vendors' specials past their end date stop showing (the reads check the dates too; this keeps status true).
+  const specials = await expireSpecials(env.DB).catch((e) => ({ error: String(e) }));
   // The same messages by email, for guests who get email (free; today's allowance, the rest tomorrow).
   const emails = await runEmailCampaigns(env, d).catch((e) => ({ error: String(e) }));
   // The Ads bot's daily check (once a Sydney day, after 8am; only when Meta is connected and an ad has run).
   const ads = await runAdsDaily(env).catch((e) => `error: ${String(e)}`);
   await purgeExpired(env.DB, d.now()).catch(() => undefined);
-  console.log(JSON.stringify({ cron: 'sms', swept, ...report, photos, payReminders, backups, digests, quoteFollowUps, emails, ads }));
+  console.log(JSON.stringify({ cron: 'sms', swept, ...report, photos, payReminders, backups, digests, quoteFollowUps, specials, emails, ads }));
   await noteCronRun(env.DB, d.now(), report).catch(() => undefined);
   return { swept, ...report };
 }

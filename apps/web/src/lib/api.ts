@@ -1,5 +1,5 @@
 import type { VendorLook, AdDraft, AdsSettings, AdsState, GuestCounts, Tools } from '@wp/shared';
-import type { AssistantAction, CompanyHelpPack, DayChecklist, Enquiry, FeeProposal, FeeProposalRevision, ProposalSummary, ProposalView, GuideContent, InvitationContent, Listing, ListingCard, ListingFields, VenueHit, RequestKind, EnquiryStageKey, PartyRunsheet, PartySetup, PlannerKind, SeatChanges, SeatStage, Side, TableShape, TaskTotals, ContactGap } from '@wp/shared';
+import type { AssistantAction, CompanyHelpPack, DayChecklist, Enquiry, FeeProposal, FeeProposalRevision, ProposalSummary, ProposalView, GuideContent, InvitationContent, Listing, ListingCard, ListingFields, VenueHit, RequestKind, EnquiryStageKey, Special, SpecialFields, PartyRunsheet, PartySetup, PlannerKind, SeatChanges, SeatStage, Side, TableShape, TaskTotals, ContactGap } from '@wp/shared';
 import { isDemo } from '../try/demoMode';
 import { isVendorDemo, vendorDemo } from '../try/vendorDemo';
 /** Typed client for the Worker API (same origin, cookies included). Errors carry the server's plain-English message. */
@@ -641,6 +641,8 @@ export interface MyListing {
     kind?: RequestKind; venue?: string; includes?: string[]; couple?: boolean; replies?: number; unread?: number;
     /** Job 19: the vendor's quote and deposit (whole AUD, a record only) and a follow-up date. */
     quoteAmount?: number; depositAmount?: number; followUpOn?: string;
+    /** Job 20: the special they asked about (its title). */
+    special?: string;
   }[];
   /** Days they've marked unavailable (yyyy-mm-dd). */
   busy?: { date: string; note: string }[];
@@ -670,6 +672,14 @@ export const directoryApi = {
   /** Their logo (base64), already made small. */
   setLogo: (type: string, data: string) => send<{ ok: true; logo: string }>('PUT', '/a/vendor/logo', { type, data }),
   removeLogo: () => send<{ ok: true }>('POST', '/a/vendor/logo/remove', {}),
+};
+
+/** A vendor's specials (Job 20): free, under Your listing. */
+export const specialsApi = {
+  mine: () => request<{ specials: Special[]; max: number }>('/a/vendor/specials'),
+  add: (s: SpecialFields) => send<{ ok: true; special: Special }>('POST', '/a/vendor/specials', s),
+  save: (id: string, s: SpecialFields) => send<{ ok: true; special: Special }>('PUT', `/a/vendor/specials/${encodeURIComponent(id)}`, s),
+  end: (id: string) => send<{ ok: true }>('POST', `/a/vendor/specials/${encodeURIComponent(id)}/end`, {}),
 };
 
 /** The shared venue list (Job 10): search, and a vendor's own venue lists. */

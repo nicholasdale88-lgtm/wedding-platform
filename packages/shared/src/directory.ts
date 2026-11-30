@@ -202,6 +202,37 @@ export const LeadUpdate = z
   })
   .strict()
   .refine((v) => Object.values(v).some((x) => x !== undefined), 'Send a change.');
+/**
+ * A vendor's special (Job 20): free, and ACCC-safe. What's included, not a discount: no price field, and the words
+ * may not carry a was-price, a countdown or a hurry ("was $", "now only", "ending soon", "only 3 left", "hurry").
+ * A plain end date ("Until 31 March") is fine.
+ */
+const ymd = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Dates look like 2027-03-14.');
+const PRESSURE = /\bwas\s*\$|\bnow\s+only\b|\bsave\s*\$|\bhurry\b|ending\s+soon|ends\s+soon|only\s+\d+\s+(left|remaining)|\blimited\s+time\b|\bcountdown\b|\blast\s+chance\b|\d+\s*%\s*off\b/i;
+const calm = (s: string) => !PRESSURE.test(s);
+const CALM_MESSAGE = 'Say what’s included: no was-prices, countdowns or “hurry” words.';
+export const SPECIAL_STATUSES = ['scheduled', 'live', 'expired', 'ended'] as const;
+export type SpecialStatus = (typeof SPECIAL_STATUSES)[number];
+export const MAX_LIVE_SPECIALS = 3;
+export const SpecialFields = z
+  .object({
+    title: z.string().trim().min(3, 'Give it a title.').max(80).refine(calm, CALM_MESSAGE),
+    inclusions: z.string().trim().max(600).refine(calm, CALM_MESSAGE).default(''),
+    validFrom: ymd,
+    validTo: ymd,
+    applies: z
+      .object({ midweek: z.boolean().default(false), offPeak: z.boolean().default(false), dates: z.array(ymd).max(30).default([]) })
+      .strict()
+      .default({}),
+    terms: z.string().trim().max(600).refine(calm, CALM_MESSAGE).default(''),
+  })
+  .strict()
+  .refine((s) => s.validTo >= s.validFrom, { message: 'The end date is before the start.', path: ['validTo'] });
+export type SpecialFields = z.infer<typeof SpecialFields>;
+export interface Special extends SpecialFields {
+  id: string;
+  status: SpecialStatus;
+}
 /** A reply in a request's thread. */
 export const ThreadReply = z.object({ body: z.string().trim().min(1, 'Write a reply first.').max(4000) }).strict();
 
@@ -235,6 +266,8 @@ export interface Listing extends ListingCard {
   /** A venue's page: vendors who've worked there, and (quieter) vendors who'd be happy to. */
   workedHere?: ListingCard[];
   happyHere?: ListingCard[];
+  /** Job 20: their specials showing today. */
+  specials?: Special[];
 }
 
 /** The places in a vendor's account menu, in order. */

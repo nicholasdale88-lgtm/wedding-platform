@@ -108,14 +108,20 @@ export function Vendors() {
   const [sentCount, setSentCount] = useState(0);
   const [params, setParams] = useSearchParams();
   const askSlug = params.get('request');
+  const askSpecial = params.get('special');
+  const [specialsOnly, setSpecialsOnly] = useState(false);
   useEffect(() => {
     if (!askSlug) return;
     directoryApi.listing(askSlug).then(
-      (l) => setAsking({ slug: l.slug, name: l.name, category: l.category }),
+      (l) => {
+        const sp = askSpecial ? l.specials?.find((s) => s.id === askSpecial) : undefined;
+        setAsking({ slug: l.slug, name: l.name, category: l.category, ...(sp ? { special: { id: sp.id, title: sp.title } } : {}) });
+      },
       () => undefined,
     );
     const next = new URLSearchParams(params);
     next.delete('request');
+    next.delete('special');
     setParams(next, { replace: true });
   }, [askSlug]); // eslint-disable-line
 
@@ -265,10 +271,16 @@ export function Vendors() {
             )
           }
           request={(h, category) => (
-            <Pill kind="primary" onClick={() => setAsking({ slug: h.slug, name: h.name, category })}>
-              Request a quote
-            </Pill>
+            <>
+              {h.special && (
+                <Pill onClick={() => setAsking({ slug: h.slug, name: h.name, category, special: h.special ?? undefined })}>Request this offer</Pill>
+              )}
+              <Pill kind="primary" onClick={() => setAsking({ slug: h.slug, name: h.name, category })}>
+                Request a quote
+              </Pill>
+            </>
           )}
+          extraFilter={{ label: 'Specials', on: specialsOnly, toggle: () => setSpecialsOnly((x) => !x), test: (h) => !!h.special }}
         />
       )}
       {shown === 1 && <RequestsPanel wid={wid} refresh={sentCount} />}
