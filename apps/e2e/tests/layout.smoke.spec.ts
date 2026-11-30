@@ -933,3 +933,61 @@ test('send-15 (4): on a phone nothing stays under the bars (Invitation Extras, t
   await expect(coming.first()).toBeVisible({ timeout: 20_000 });
   await clear(coming.nth(1), 'the vendor Coming up second row');
 });
+
+test('send-18: add a guest, then Add another guest (cleared, same group, first name focused), then Done: back to the list, no duplicates, nothing under the bars', async ({ page }, info) => {
+  const problems = await watch(page);
+  const n = Date.now() % 1_000_000;
+  const res = await page.request.post('/api/a/signup', {
+    headers: { 'CF-Connecting-IP': `10.79.${n % 250}.${(n >> 8) % 250}` },
+    data: { firstName: 'Harriet', partnerName: 'Theo', email: `guests-${n}@example.com`, passcode: 'guests-passcode-1', date: '2027-03-20', guests: 80 },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+  const wid = ((await res.json()) as { weddingId: string }).weddingId;
+  await page.goto(`/admin/${wid}/wedding/guests`);
+  await page.getByRole('button', { name: 'Add guest' }).first().click();
+  const sheet = page.getByRole('dialog', { name: /^Guest: / });
+  const first = sheet.getByLabel("Main contact's first name");
+  await expect(first).toBeFocused({ timeout: 20_000 });
+  // Phones: the first screen is names, mobile, email and seats; the rest is folded, closed for a new guest.
+  const more = sheet.locator('details', { hasText: 'More details' });
+  if (phone(info.project.name)) {
+    await expect(more).toHaveCount(1);
+    expect(await more.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false);
+    await more.locator('summary').click();
+  }
+  await sheet.getByLabel('Group (for seating)').fill('Uni friends');
+  await first.fill('Ava');
+  await sheet.getByLabel("Main contact's last name").fill('Lee');
+  await sheet.getByLabel("Main contact's last name").press('Tab');
+  const another = sheet.getByRole('button', { name: 'Add another guest' });
+  await expect(another).toBeVisible({ timeout: 20_000 });
+  // The two buttons: 44px, on top (no bar or note over them), inside the screen.
+  const vh = page.viewportSize()!.height;
+  for (const b of [another, sheet.getByRole('button', { name: 'Done', exact: true })]) {
+    const box = (await b.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.y + box.height).toBeLessThanOrEqual(vh + 0.5);
+    expect(await b.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!hit && (hit === el || el.contains(hit));
+    })).toBe(true);
+  }
+  await another.click();
+  // A clean sheet for the next guest: no name, the first name focused, the same group.
+  await expect(sheet.getByRole('heading', { name: 'New guest' })).toBeVisible({ timeout: 20_000 });
+  await expect(sheet.getByLabel("Main contact's first name")).toHaveValue('');
+  await expect(sheet.getByLabel("Main contact's first name")).toBeFocused();
+  if (phone(info.project.name)) await sheet.locator('details', { hasText: 'More details' }).locator('summary').click();
+  await expect(sheet.getByLabel('Group (for seating)')).toHaveValue('Uni friends');
+  await sheet.getByLabel("Main contact's first name").fill('Ben');
+  await sheet.getByLabel("Main contact's first name").press('Tab');
+  await sheet.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/admin/${wid}/wedding/guests`));
+  expect(new URL(page.url()).searchParams.get('g')).toBeNull();
+  // Two guests, no blank or doubled one.
+  await expect.poll(async () => ((await (await page.request.get(`/api/a/w/${wid}/guests`)).json()) as { guests: { people: { name: string }[] }[] }).guests.map((g) => g.people[0]?.name ?? '').sort(), { timeout: 15_000 }).toEqual(['Ava Lee', 'Ben']);
+  expect(await sideways(page)).toBeLessThanOrEqual(1);
+  expect(problems).toEqual([]);
+});

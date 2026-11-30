@@ -52,6 +52,7 @@ jobs:
           case "$LABEL" in
             simplify2-*) BASE=http://localhost:5173 LABEL="${LABEL#simplify2-}" OUT=../../docs/screens/simplify-02 WIDTHS=375,390,1280 EXTRA=1 node screens/simplify.mjs ;;
             simplify-*) BASE=http://localhost:5173 LABEL="${LABEL#simplify-}" OUT=../../docs/screens/simplify-01 node screens/simplify.mjs ;;
+            addguest-*) BASE=http://localhost:5173 LABEL="${LABEL#addguest-}" OUT=../../docs/screens/add-guest-01 node screens/addGuest.mjs ;;
             phonefix-*) BASE=http://localhost:5173 LABEL="${LABEL#phonefix-}" OUT=../../docs/screens/phone-fixes-01 node screens/phoneFixes.mjs ;;
             venues2-*) BASE=http://localhost:5173 LABEL="${LABEL#venues2-}" OUT=../../docs/screens/venue-launch-02 node screens/venueLaunch.mjs ;;
             partners-*) BASE=http://localhost:5173 OUT=../../docs/screens/partners-src node screens/partners.mjs ;;

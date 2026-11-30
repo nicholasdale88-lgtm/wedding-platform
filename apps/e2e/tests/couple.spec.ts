@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
  * A couple's admin, tapped through like a phone: sign up (a throwaway local account), add a guest, change
@@ -50,8 +50,15 @@ async function addGuest(page: Page, name: string) {
   return drawer;
 }
 
+/** A phone folds a new guest's details after the first screen under "More details" (send-18): open it. */
+async function moreDetails(drawer: Locator) {
+  const more = drawer.locator('details', { hasText: 'More details' }).first();
+  if ((await more.count()) && !(await more.evaluate((el) => (el as HTMLDetailsElement).open))) await more.locator('summary').first().click();
+}
+
 test('add a guest: details open at once, and every choice shows the moment it is made', async ({ page }) => {
   const drawer = await addGuest(page, 'Charlotte Hale');
+  await moreDetails(drawer);
 
   const sendBy = drawer.getByLabel('Send them messages by');
   await sendBy.selectOption('email');
@@ -98,6 +105,7 @@ test('a guest left blank is not kept in the list', async ({ page }) => {
 
 test('wedding party: choosing a role sticks straight away, and their page can be sent once their email is in', async ({ page }) => {
   const drawer = await addGuest(page, 'Priya Nair');
+  await moreDetails(drawer);
   await drawer.locator('summary', { hasText: 'Wedding party' }).click();
   const role = drawer.getByLabel("Priya Nair's wedding party role");
   await expect(role).toBeEnabled();

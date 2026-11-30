@@ -219,7 +219,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={show}>
       {children}
       {toast && (
-        <div role="status" className="fixed left-1/2 bottom-[calc(20px+env(safe-area-inset-bottom))] -translate-x-1/2 z-40 w-max max-w-[calc(100vw-32px)] py-3 px-5 rounded-[22px] bg-[var(--adm-text,#33402f)] text-[#f3ecd6] text-[14px] shadow-[0_8px_24px_rgba(51,64,47,.25)] flex items-center gap-4">
+        <div role="status" className="fixed left-1/2 bottom-[calc(20px+env(safe-area-inset-bottom))] max-[759px]:bottom-[calc(84px+env(safe-area-inset-bottom))] -translate-x-1/2 z-40 w-max max-w-[calc(100vw-32px)] py-3 px-5 rounded-[22px] bg-[var(--adm-text,#33402f)] text-[#f3ecd6] text-[14px] shadow-[0_8px_24px_rgba(51,64,47,.25)] flex items-center gap-4">
           {toast.text}
           {toast.action && (
             <button
@@ -311,8 +311,9 @@ export function Drawer({ onClose, label, children }: { onClose: () => void; labe
   return (
     <>
     {/* Phones: a solid sheet under the panel, so the list behind never shows through while the keyboard moves. */}
-    <div aria-hidden className="sm:hidden fixed inset-0 z-20 bg-[var(--adm-card,#f6f0e2)]" />
-    <div ref={box} className="fixed inset-0 z-20 flex justify-end">
+    {/* Above the phone's tab bar and action bar (z 30 and 29), so nothing sits over the panel (send-18). */}
+    <div aria-hidden className="sm:hidden fixed inset-0 z-[36] bg-[var(--adm-card,#f6f0e2)]" />
+    <div ref={box} className="fixed inset-0 z-[36] flex justify-end">
       <div onClick={onClose} className="yl-backdrop absolute inset-0 bg-[rgba(51,64,47,.32)]" />
       <aside
         role="dialog"
