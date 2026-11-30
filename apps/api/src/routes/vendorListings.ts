@@ -1,4 +1,4 @@
-import { CoupleRequest, Vendor as VendorShape, DEFAULT_VENDOR_LOOK, Enquiry, REQUEST_KIND_LABEL, RFQ_LINES, ThreadReply, VENDOR_SEARCH, ListingFields, ListingJoin, ListingPackage, MAX_INTEREST_VENUES, MAX_WORKED_VENUES, Promos, regionOf, REGIONS, VENUE_CATEGORY, VendorLook, VenueTag, type Listing, type ListingCard } from '@wp/shared';
+import { CoupleRequest, ENQUIRY_STAGES, isBookedStage, LeadUpdate, Vendor as VendorShape, DEFAULT_VENDOR_LOOK, Enquiry, REQUEST_KIND_LABEL, RFQ_LINES, ThreadReply, VENDOR_SEARCH, ListingFields, ListingJoin, ListingPackage, MAX_INTEREST_VENUES, MAX_WORKED_VENUES, Promos, regionOf, REGIONS, VENUE_CATEGORY, VendorLook, VenueTag, type Listing, type ListingCard } from '@wp/shared';
 import { Hono, type Context } from 'hono';
 import type { Env } from '../env';
 import { z } from 'zod';
@@ -9,7 +9,7 @@ import { allow } from '../lib/rateLimit';
 import { readJson } from '../lib/security';
 import { jsonWritesOnly, requireMember, requireUser, signIn, type AdminEnv } from './auth';
 import { changeDoc } from './planner';
-import { weddingFacts } from '../lib/quoteRequests';
+import { tellCouple, weddingFacts } from '../lib/quoteRequests';
 import { slugPart } from './signup';
 import { ensureVendorCode, promoUses, readSetting } from './company';
 import { linkByEmail } from './vendorCouples';
@@ -527,14 +527,52 @@ export function directoryRoutes() {
   return app;
 }
 
-/** Where an enquiry is in the vendor's sales pipeline. */
-const STAGES = ['new', 'replied', 'quoted', 'booked', 'lost'] as const;
-type Stage = (typeof STAGES)[number];
-const stageOf = (s: string): Stage => ((STAGES as readonly string[]).includes(s) ? (s as Stage) : 'new');
-const EnquiryUpdate = z
-  .object({ stage: z.enum(STAGES).optional(), note: z.string().max(2000, 'That note is too long.').optional() })
-  .strict()
-  .refine((v) => v.stage !== undefined || v.note !== undefined, 'Send a stage or a note.');
+/** Where an enquiry is in the vendor's pipeline (Job 19); an old "replied" is "followup". */
+type Stage = (typeof ENQUIRY_STAGES)[number];
+const stageOf = (s: string): Stage => (s === 'replied' ? 'followup' : (ENQUIRY_STAGES as readonly string[]).includes(s) ? (s as Stage) : 'new');
+
+/**
+ * Job 19: a lead with a wedding moves onto or off Booked. On: the vendor is booked on the couple's plan (added if
+ * they weren't on it; the quote and deposit filled in if the couple hadn't), so "still need a florist" clears. Off
+ * (an earlier stage, or Lost): no longer booked there (quoted if there's a quote, else asked), and the prompt can
+ * come back. Either way a short note goes in the request's thread, and an email when the site's email is on.
+ * Nothing is charged: the amounts are a record.
+ */
+async function syncBooking(env: Env, l: { id: string; name: string; category: string; phone: string; website: string }, e: { id: string; wedding_id: string; quote_amount: number; deposit_amount: number }, booked: boolean) {
+  const db = env.DB;
+  const dir = `v:${l.id}`;
+  await changeDoc(db, e.wedding_id, 'vendors', '', (d) => {
+    const v = d.list.find((x) => x.dirId === dir);
+    if (booked) {
+      if (v) {
+        v.status = 'booked';
+        if (!v.quote && e.quote_amount) v.quote = e.quote_amount;
+        if (!v.deposit && e.deposit_amount) v.deposit = e.deposit_amount;
+        return;
+      }
+      if (d.list.length >= 200) return false;
+      d.list.push({
+        ...VendorShape.parse({ id: crypto.randomUUID().slice(0, 12), name: l.name.slice(0, 120) }),
+        category: (VENDOR_SEARCH[l.category]?.label ?? l.category).slice(0, 60),
+        status: 'booked',
+        phone: l.phone.slice(0, 40),
+        website: l.website.slice(0, 300),
+        dirId: dir,
+        quote: e.quote_amount,
+        deposit: e.deposit_amount,
+      });
+      return;
+    }
+    if (!v || v.status !== 'booked') return false;
+    v.status = v.quotes.length || v.quote ? 'quoted' : 'requested';
+  }).catch(() => false);
+  // Job 24: a couple's recommend only stands while they're booked.
+  if (!booked) await db.prepare(`DELETE FROM vendor_recommends WHERE listing_id = ? AND wedding_id = ?`).bind(l.id, e.wedding_id).run().catch(() => undefined);
+  const note = booked ? `${l.name} has you down as booked. It's marked booked on your plan.` : `${l.name} no longer has you down as booked. It's back to quoted on your plan.`;
+  await db.prepare(`INSERT INTO vendor_enquiry_messages (id, enquiry_id, sender, body, created_at) VALUES (?, ?, 'vendor', ?, ?)`).bind(crypto.randomUUID(), e.id, note, new Date().toISOString()).run();
+  const f = await weddingFacts(db, e.wedding_id);
+  if (f) await tellCouple(env, f, booked ? `${l.name}: you're booked` : `${l.name}: no longer booked`, [note]);
+}
 const BusyDates = z
   .object({
     dates: z
@@ -560,7 +598,7 @@ export function vendorAccountRoutes() {
     const r = await mine(c);
     if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
     const { results } = await c.env.DB.prepare(
-      `SELECT id, name, email, phone, date, guests, message, read, stage, note, created_at, kind, venue, includes, wedding_id,
+      `SELECT id, name, email, phone, date, guests, message, read, stage, note, created_at, kind, venue, includes, wedding_id, quote_amount, deposit_amount, follow_up_on,
               (SELECT COUNT(*) FROM vendor_enquiry_messages m WHERE m.enquiry_id = vendor_enquiry.id) AS replies,
               (SELECT COUNT(*) FROM vendor_enquiry_messages m WHERE m.enquiry_id = vendor_enquiry.id AND m.sender = 'couple' AND m.read_at IS NULL) AS unread
          FROM vendor_enquiry WHERE listing_id = ? ORDER BY created_at DESC LIMIT 200`,
@@ -569,6 +607,7 @@ export function vendorAccountRoutes() {
       .all<{
         id: string; name: string; email: string; phone: string; date: string; guests: number; message: string; read: number; stage: string; note: string; created_at: string;
         kind: string; venue: string; includes: string; wedding_id: string | null; replies: number; unread: number;
+        quote_amount: number; deposit_amount: number; follow_up_on: string | null;
       }>();
     const codes = await readSetting(c.env.DB, 'promos', Promos);
     const code = codes.codes.find((p) => p.note === `vendor:${r.id}`)?.code ?? '';
@@ -581,6 +620,7 @@ export function vendorAccountRoutes() {
       enquiries: results.map((e) => ({
         id: e.id, name: e.name, email: e.email, phone: e.phone, date: e.date, guests: e.guests, message: e.message, read: !!e.read, stage: stageOf(e.stage), note: e.note, at: e.created_at,
         kind: e.kind, venue: e.venue, includes: list(e.includes), couple: !!e.wedding_id, replies: e.replies, unread: e.unread,
+        quoteAmount: e.quote_amount, depositAmount: e.deposit_amount, followUpOn: e.follow_up_on ?? '',
       })),
       busy: await busyOf(c.env.DB, r.id),
     });
@@ -616,22 +656,28 @@ export function vendorAccountRoutes() {
   app.put('/enquiries/:id', async (c) => {
     const r = await mine(c);
     if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
-    const b = EnquiryUpdate.safeParse(await readJson(c.req.raw));
+    const b = LeadUpdate.safeParse(await readJson(c.req.raw));
     if (!b.success) return err(c, 400, 'invalid', b.error.issues[0]?.message ?? 'Please check the form.');
+    const before = await c.env.DB.prepare(`SELECT id, stage, wedding_id FROM vendor_enquiry WHERE id = ? AND listing_id = ?`).bind(c.req.param('id'), r.id).first<{ id: string; stage: string; wedding_id: string | null }>();
+    if (!before) return err(c, 404, 'not_found', 'That enquiry isn’t here any more.');
     const sets = ['read = 1'];
-    const args: (string | number)[] = [];
-    if (b.data.stage !== undefined) {
-      sets.push('stage = ?');
-      args.push(b.data.stage);
+    const args: (string | number | null)[] = [];
+    const put = (col: string, v: string | number | null | undefined) => {
+      if (v === undefined) return;
+      sets.push(`${col} = ?`);
+      args.push(v);
+    };
+    put('stage', b.data.stage);
+    put('note', b.data.note);
+    put('quote_amount', b.data.quoteAmount);
+    put('deposit_amount', b.data.depositAmount);
+    put('follow_up_on', b.data.followUpOn === undefined ? undefined : b.data.followUpOn || null);
+    await c.env.DB.prepare(`UPDATE vendor_enquiry SET ${sets.join(', ')} WHERE id = ? AND listing_id = ?`).bind(...args, before.id, r.id).run();
+    // Onto or off Booked, with a couple's wedding: their plan follows (Job 19).
+    if (b.data.stage !== undefined && before.wedding_id && isBookedStage(stageOf(before.stage)) !== isBookedStage(b.data.stage)) {
+      const e = await c.env.DB.prepare(`SELECT id, wedding_id, quote_amount, deposit_amount FROM vendor_enquiry WHERE id = ?`).bind(before.id).first<{ id: string; wedding_id: string; quote_amount: number; deposit_amount: number }>();
+      if (e) await syncBooking(c.env, r, e, isBookedStage(b.data.stage));
     }
-    if (b.data.note !== undefined) {
-      sets.push('note = ?');
-      args.push(b.data.note);
-    }
-    const res = await c.env.DB.prepare(`UPDATE vendor_enquiry SET ${sets.join(', ')} WHERE id = ? AND listing_id = ?`)
-      .bind(...args, c.req.param('id'), r.id)
-      .run();
-    if (!res.meta.changes) return err(c, 404, 'not_found', 'That enquiry isn’t here any more.');
     return c.json({ ok: true });
   });
 

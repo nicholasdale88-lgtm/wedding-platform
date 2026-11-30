@@ -241,4 +241,35 @@ describe('venues', () => {
     // Not their wedding: no.
     expect((await call(`/a/w/${wid}/requests`, {}, jess)).status).toBe(404);
   });
+
+  it("Job 19: the lead's stages, quote, deposit and follow-up; Booked marks the vendor booked on the couple's plan (and tells them), Lost reverses it; nothing is charged", async () => {
+    const jess = cookieOf(await join({ name: 'Wildflower Studio', category: 'florist', region: 'central-coast', email: 'jess@wildflower.example' }));
+    const boss = await owner();
+    const wid = ((await json<{ weddings: { id: string }[] }>(await call('/a/me', {}, boss))).weddings[0]!).id;
+    const { id } = await json<{ id: string }>(await call(`/a/w/${wid}/requests`, { method: 'POST', body: JSON.stringify({ slug: 'wildflower-studio', kind: 'quote', message: 'Garden style' }) }, boss));
+    const lead = async () => (await json<{ enquiries: { id: string; stage: string; quoteAmount: number; depositAmount: number; followUpOn: string }[] }>(await call('/a/vendor', {}, jess))).enquiries.find((e) => e.id === id)!;
+    expect((await lead()).stage).toBe('new');
+    const put = (b: Record<string, unknown>) => call(`/a/vendor/enquiries/${id}`, { method: 'PUT', body: JSON.stringify(b) }, jess);
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    expect((await put({ stage: 'quoted', quoteAmount: 4200, depositAmount: 800, followUpOn: tomorrow })).status).toBe(200);
+    expect(await lead()).toMatchObject({ stage: 'quoted', quoteAmount: 4200, depositAmount: 800, followUpOn: tomorrow });
+    expect((await put({ stage: 'replied' })).status).toBe(400); // the old stage name is gone
+    const plan = async () => (await json<{ data: { list: { dirId: string; status: string; quote: number; deposit: number }[] } }>(await call(`/a/w/${wid}/planner/doc/vendors`, {}, boss))).data.list.find((v) => v.dirId.startsWith('v:'))!;
+    expect((await plan()).status).toBe('requested');
+    // Booked: booked on their plan, with the quote and deposit; a note in their thread.
+    expect((await put({ stage: 'booked' })).status).toBe(200);
+    expect(await plan()).toMatchObject({ status: 'booked', quote: 4200, deposit: 800 });
+    const thread = async () => (await json<{ requests: { thread: { body: string }[] }[] }>(await call(`/a/w/${wid}/requests`, {}, boss))).requests[0]!.thread.map((m) => m.body);
+    expect((await thread()).at(-1)).toMatch(/has you down as booked/);
+    // Deposit paid is still booked (no second note); Lost reverses it.
+    expect((await put({ stage: 'deposit' })).status).toBe(200);
+    expect((await thread()).length).toBe(1);
+    expect((await put({ stage: 'lost' })).status).toBe(200);
+    expect((await plan()).status).toBe('quoted');
+    expect((await thread()).at(-1)).toMatch(/no longer has you down as booked/);
+    // A visitor's enquiry (no wedding) only moves the vendor's pipeline.
+    expect((await call('/directory/v/wildflower-studio/enquire', { method: 'POST', body: JSON.stringify({ name: 'Ava', email: 'ava@example.com', phone: '', message: 'Free in May?', company: '' }) }, '', '7.7.7.7')).status).toBe(200);
+    const visitor = (await json<{ enquiries: { id: string; name: string }[] }>(await call('/a/vendor', {}, jess))).enquiries.find((e) => e.name === 'Ava')!;
+    expect((await call(`/a/vendor/enquiries/${visitor.id}`, { method: 'PUT', body: JSON.stringify({ stage: 'booked' }) }, jess)).status).toBe(200);
+  });
 });

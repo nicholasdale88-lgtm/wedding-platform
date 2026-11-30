@@ -1066,7 +1066,25 @@ export function VendorHomePage() {
       )}
       {tab === 'home' && (
         <div>
-          <VendorOverview data={data!} couples={couples.list} unread={couples.unread} quotesOpen={couples.quotesOpen} changes={changes} go={setTab} />
+          <VendorOverview
+            data={data!}
+            couples={couples.list}
+            unread={couples.unread}
+            quotesOpen={couples.quotesOpen}
+            changes={changes}
+            go={setTab}
+            openLead={(id) =>
+              setParams(
+                (p) => {
+                  const n = new URLSearchParams(p);
+                  n.set('tab', 'enquiries');
+                  n.set('lead', id);
+                  return n;
+                },
+                { replace: true },
+              )
+            }
+          />
         </div>
       )}
       {tab === 'quotes' && (

@@ -44,10 +44,14 @@ describe('the vendor’s desk', () => {
   it('Enquiries: filtered by stage, with a clash warning and a first reply written for them', () => {
     render(<EnquiryPipeline data={data} couples={couples} onChanged={async () => {}} />);
     const grace = screen.getByRole('article', { name: 'Enquiry from Grace Wu' });
+    // Grouped by stage (Job 19); tap a lead to open it.
+    expect(screen.getByRole('group', { name: 'New enquiry, 1' })).toContainElement(grace);
+    fireEvent.click(within(grace).getByRole('button', { name: /Grace Wu/ }));
+    fireEvent.click(within(screen.getByRole('article', { name: 'Enquiry from Tom Reid' })).getByRole('button', { name: /Tom Reid/ }));
     expect(within(grace).getByText('You’re booked that day: Ella & Kai')).toBeInTheDocument();
     expect(within(grace).getByRole('link', { name: 'Reply by email' }).getAttribute('href')).toMatch(/already%20booked/);
     expect(within(screen.getByRole('article', { name: 'Enquiry from Tom Reid' })).getByText('You’re free that day')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: /Quoted/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Quote sent/ }));
     expect(screen.queryByRole('article', { name: 'Enquiry from Grace Wu' })).toBeNull();
   });
 

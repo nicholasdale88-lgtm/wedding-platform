@@ -178,6 +178,30 @@ export const CoupleRequest = z
   })
   .strict();
 export type CoupleRequest = z.infer<typeof CoupleRequest>;
+/** Enquiries as a light CRM (Job 19): the stages, in order, and their names. Booked, deposit and balance are booked. */
+export const ENQUIRY_STAGES = ['new', 'quoted', 'followup', 'booked', 'deposit', 'balance', 'lost'] as const;
+export type EnquiryStageKey = (typeof ENQUIRY_STAGES)[number];
+export const ENQUIRY_STAGE_LABEL: Record<EnquiryStageKey, string> = {
+  new: 'New enquiry',
+  quoted: 'Quote sent',
+  followup: 'Follow up',
+  booked: 'Booked',
+  deposit: 'Deposit paid',
+  balance: 'Balance paid',
+  lost: 'Lost',
+};
+export const isBookedStage = (s: string) => s === 'booked' || s === 'deposit' || s === 'balance';
+/** A change to a lead: its stage, the vendor's note, the quote and deposit (whole AUD, a record only), a follow-up date. */
+export const LeadUpdate = z
+  .object({
+    stage: z.enum(ENQUIRY_STAGES).optional(),
+    note: z.string().max(2000, 'That note is too long.').optional(),
+    quoteAmount: z.number().int().min(0).max(10_000_000).optional(),
+    depositAmount: z.number().int().min(0).max(10_000_000).optional(),
+    followUpOn: z.union([z.literal(''), z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Dates look like 2027-03-14.')]).optional(),
+  })
+  .strict()
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Send a change.');
 /** A reply in a request's thread. */
 export const ThreadReply = z.object({ body: z.string().trim().min(1, 'Write a reply first.').max(4000) }).strict();
 

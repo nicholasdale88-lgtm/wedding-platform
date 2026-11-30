@@ -732,6 +732,10 @@ export const vendorEnquiry = sqliteTable('vendor_enquiry', {
   venue: text('venue').notNull().default(''),
   includes: text('includes').notNull().default('[]'),
   weddingId: text('wedding_id'),
+  /** migration 0063 (Job 19): the vendor's quote and deposit (whole AUD, a record only) and a follow-up date. */
+  quoteAmount: integer('quote_amount').notNull().default(0),
+  depositAmount: integer('deposit_amount').notNull().default(0),
+  followUpOn: text('follow_up_on'),
 });
 
 /** The thread under a request (migrations/0062). sender: couple or vendor. */

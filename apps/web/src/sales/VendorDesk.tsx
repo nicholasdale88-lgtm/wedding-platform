@@ -1,6 +1,6 @@
-import { dateIn, localParts, REQUEST_KIND_LABEL } from '@wp/shared';
+import { dateIn, ENQUIRY_STAGE_LABEL, ENQUIRY_STAGES, localParts, REQUEST_KIND_LABEL } from '@wp/shared';
 import { useEffect, useMemo, useState } from 'react';
-import { directoryApi, type EnquiryStage, type MyListing, type ThreadMessage, type VendorCouple } from '../lib/api';
+import { directoryApi, type EnquiryStage, type MyListing, type RequestMessage, type VendorCouple } from '../lib/api';
 import { FeeProposalBuilder } from './FeeProposal';
 
 /**
@@ -51,15 +51,10 @@ const daysTo = (d: string) => Math.round((Date.parse(`${day(d)}T12:00:00Z`) - Da
 const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 0 ? `in ${n} days` : `${-n} days ago`);
 const first = (s: string) => s.trim().split(/\s+/)[0] ?? s;
 
-export const STAGES: [EnquiryStage, string][] = [
-  ['new', 'New'],
-  ['replied', 'Replied'],
-  ['quoted', 'Quoted'],
-  ['booked', 'Booked'],
-  ['lost', 'Not going ahead'],
-];
-const stageOf = (e: Enquiry): EnquiryStage => e.stage ?? (e.read ? 'replied' : 'new');
-const open = (e: Enquiry) => !['booked', 'lost'].includes(stageOf(e));
+/** The pipeline's stages, in order (Job 19): New enquiry … Booked, Deposit paid, Balance paid, Lost. */
+export const STAGES: [EnquiryStage, string][] = ENQUIRY_STAGES.map((k) => [k, ENQUIRY_STAGE_LABEL[k]]);
+const stageOf = (e: Enquiry): EnquiryStage => e.stage ?? (e.read ? 'followup' : 'new');
+const open = (e: Enquiry) => !['booked', 'deposit', 'balance', 'lost'].includes(stageOf(e));
 
 /** What's already on that date: a booked couple, or a day they marked unavailable. */
 function clashOn(date: string, couples: VendorCouple[], busy: MyListing['busy']) {
@@ -88,7 +83,24 @@ export function listingStrength(l: MyListing['listing']) {
 
 // ---------------------------------------------------------------------------------------------- Overview
 
-export function VendorOverview({ data, couples, unread, quotesOpen, changes = [], go }: { data: MyListing; couples: VendorCouple[]; unread: number; quotesOpen: number; changes?: { to: string; title: string; message: string }[]; go: (t: DeskGo) => void }) {
+export function VendorOverview({
+  data,
+  couples,
+  unread,
+  quotesOpen,
+  changes = [],
+  go,
+  openLead,
+}: {
+  data: MyListing;
+  couples: VendorCouple[];
+  unread: number;
+  quotesOpen: number;
+  changes?: { to: string; title: string; message: string }[];
+  go: (t: DeskGo) => void;
+  /** Job 19: open one lead in Enquiries (a follow-up due). */
+  openLead?: (id: string) => void;
+}) {
   const l = data.listing;
   const now = today();
   const ahead = couples.filter((c) => c.status === 'booked' && day(c.date) >= now).sort((a, b) => a.date.localeCompare(b.date));
@@ -99,7 +111,10 @@ export function VendorOverview({ data, couples, unread, quotesOpen, changes = []
   const hello = `${hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'}${l.contactName ? `, ${first(l.contactName)}` : ''}`;
 
   // What needs them, most pressing first.
-  const needs: { text: string; detail: string; to: DeskGo; urgent?: boolean; request?: boolean }[] = [];
+  const needs: { text: string; detail: string; to: DeskGo; urgent?: boolean; request?: boolean; lead?: string }[] = [];
+  // Follow-ups due today or overdue (Job 19), first: "Follow up Harriet & Theo".
+  for (const e of data.enquiries.filter((x) => x.followUpOn && x.followUpOn <= now && open(x)).sort((a, b) => (a.followUpOn ?? '').localeCompare(b.followUpOn ?? '')))
+    needs.push({ text: `Follow up ${e.name}`, detail: [e.followUpOn === now ? 'Due today' : `Due ${inDays(daysTo(e.followUpOn!))}`, e.quoteAmount ? `quote $${e.quoteAmount.toLocaleString('en-AU')}` : ''].filter(Boolean).join(' · '), to: 'enquiries', urgent: true, request: true, lead: e.id });
   for (const c of couples.filter((x) => x.unread)) needs.push({ text: `${c.couple} wrote to you`, detail: c.last?.body ?? '', to: 'couples', urgent: true });
   for (const p of changes) needs.push({ text: `${p.to} asked for changes`, detail: `${p.title}: ${p.message}`.slice(0, 160), to: 'proposals', urgent: true, request: true });
   for (const e of newEnq) needs.push({ text: `New enquiry from ${e.name}`, detail: [e.date && longDate(e.date), e.guests ? `${e.guests} guests` : ''].filter(Boolean).join(' · '), to: 'enquiries', urgent: true, request: true });
@@ -169,7 +184,7 @@ export function VendorOverview({ data, couples, unread, quotesOpen, changes = []
           </h3>
           {!needs.length && <p className="m-0 text-[20px] italic" style={{ fontFamily: serif, color: INK }}>All caught up.</p>}
           {needs.slice(0, 3).map((n, i) => (
-            <button key={i} type="button" onClick={() => go(n.to)} className="flex items-start gap-3 py-2 border-t border-[#efe6d0] first-of-type:border-t-0 bg-transparent text-left cursor-pointer min-h-[44px]">
+            <button key={i} type="button" onClick={() => (n.lead && openLead ? openLead(n.lead) : go(n.to))} className="flex items-start gap-3 py-2 border-t border-[#efe6d0] first-of-type:border-t-0 bg-transparent text-left cursor-pointer min-h-[44px]">
               <span aria-hidden className="mt-[6px] flex-none w-[9px] h-[9px] rounded-full" style={{ background: n.urgent ? '#a4553c' : GOLD }} />
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-semibold" style={{ color: INK }}>
@@ -450,7 +465,7 @@ export function VendorCalendar({ data, couples, onBusy }: { data: MyListing; cou
 /** A lead's thread with the couple (Job 18): replies in the app (the couple sees them on their plan). */
 function LeadThread({ id, name, count, unread, couple }: { id: string; name: string; count: number; unread: number; couple: boolean }) {
   const [open, setOpen] = useState(false);
-  const [thread, setThread] = useState<ThreadMessage[] | null>(null);
+  const [thread, setThread] = useState<RequestMessage[] | null>(null);
   const [draft, setDraft] = useState('');
   const [problem, setProblem] = useState('');
   useEffect(() => {
@@ -501,13 +516,24 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [proposing, setProposing] = useState<string | null>(null);
   const [problem, setProblem] = useState('');
+  // A lead opened from Overview's Next 3 things or the email's button (?lead=), else none: tap a card to open it.
+  const lead = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('lead');
+  const [openId, setOpenId] = useState<string | null>(lead);
+  useEffect(() => {
+    const id = lead;
+    if (!id) return;
+    setOpenId(id);
+    if (!data.enquiries.some((e) => e.id === id)) return;
+    setFilter('all');
+    window.setTimeout(() => document.getElementById(`lead-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120);
+  }, [lead, data.enquiries]);
   const l = data.listing;
   const list = useMemo(
     () => data.enquiries.filter((e) => (filter === 'all' ? true : filter === 'open' ? open(e) : stageOf(e) === filter)).sort((a, b) => (stageOf(a) === 'new' ? 0 : 1) - (stageOf(b) === 'new' ? 0 : 1) || b.at.localeCompare(a.at)),
     [data.enquiries, filter],
   );
   const count = (s: EnquiryStage) => data.enquiries.filter((e) => stageOf(e) === s).length;
-  const set = async (e: Enquiry, patch: { stage?: EnquiryStage; note?: string }) => {
+  const set = async (e: Enquiry, patch: { stage?: EnquiryStage; note?: string; quoteAmount?: number; depositAmount?: number; followUpOn?: string }) => {
     setProblem('');
     try {
       await directoryApi.updateEnquiry(e.id, patch);
@@ -530,6 +556,11 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
     ...STAGES.map(([k, t]) => [k, t, count(k)] as [typeof filter, string, number]),
     ['all', 'All', data.enquiries.length],
   ];
+  // Grouped by stage (Job 19): a list of groups on a phone, columns on a computer; each heading with its count.
+  const groups = STAGES.map(([k, t]) => [k, t, list.filter((e) => stageOf(e) === k)] as const).filter(([k, , es]) => es.length || filter === k);
+  const booked = (s: EnquiryStage) => s === 'booked' || s === 'deposit' || s === 'balance';
+  const money = (n?: number) => (n ? `$${n.toLocaleString('en-AU')}` : '');
+  const amount = (v: string) => Math.max(0, Math.min(10_000_000, Math.round(Number(v.replace(/[^\d.]/g, '')) || 0)));
   return (
     <section aria-label="Enquiries" className="flex flex-col gap-4">
       <div className="flex justify-between items-end gap-3 flex-wrap">
@@ -538,12 +569,12 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
             Enquiries
           </h2>
           <p className="m-0 text-[14px]" style={{ color: SOFT }}>
-            From couples who found you in the directory. Move each one along as it goes; notes are only for you.
+            Every request, by stage. Move each one along as it goes; amounts and notes are only for you (nothing is charged).
           </p>
         </div>
         {data.enquiries.length > 0 && (
           <span className="text-[14px]" style={{ color: SOFT }}>
-            {Math.round((count('booked') / Math.max(1, count('booked') + count('lost'))) * 100)}% of decided enquiries booked
+            {Math.round((data.enquiries.filter((e) => booked(stageOf(e))).length / Math.max(1, data.enquiries.filter((e) => booked(stageOf(e)) || stageOf(e) === 'lost').length)) * 100)}% of decided enquiries booked
           </span>
         )}
       </div>
@@ -567,93 +598,156 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
           {problem}
         </p>
       )}
-      {!list.length && <p className="m-0 text-[15px]" style={{ color: SOFT }}>{data.enquiries.length ? 'Nothing here.' : 'None yet. Couples’ questions about their date will appear here.'}</p>}
-      <div className="grid gap-3 lg:grid-cols-2">
-        {list.map((e) => {
-          const st = stageOf(e);
-          const clash = clashOn(e.date, couples, data.busy);
-          const note = notes[e.id] ?? e.note ?? '';
-          return (
-            <article key={e.id} aria-label={`Enquiry from ${e.name}`} className={`flex flex-col gap-2 p-4 rounded-[16px] border bg-white ${st === 'new' ? 'border-[#b39563] shadow-[0_0_0_1px_#b39563]' : 'border-[#e2d7bc]'}`}>
-              <div className="flex justify-between gap-2 flex-wrap items-baseline">
-                <strong className="text-[17px]" style={{ color: INK }}>
-                  {e.name}
-                </strong>
-                <span className="text-[13px]" style={{ color: SOFT }}>
-                  Asked {inDays(daysTo(e.at))}
-                </span>
-              </div>
-              <span className="text-[14px]" style={{ color: INK }}>
-                {[e.date && `Wedding ${longDate(e.date)}${daysTo(e.date) > 0 ? ` (${inDays(daysTo(e.date))})` : ''}`, e.guests ? `about ${e.guests} guests` : ''].filter(Boolean).join(' · ')}
+      {!list.length && <p className="m-0 text-[15px]" style={{ color: SOFT }}>{data.enquiries.length ? 'Nothing here.' : 'None yet. Couples’ requests appear here.'}</p>}
+      <div className="flex flex-col gap-5 lg:grid lg:grid-flow-col lg:auto-cols-[minmax(270px,1fr)] lg:gap-4 lg:overflow-x-auto lg:pb-2">
+        {groups.map(([k, t, es]) => (
+          <div key={k} role="group" aria-label={`${t}, ${es.length}`} className="flex flex-col gap-3 min-w-0">
+            <h3 className="m-0 flex items-center gap-2 text-[13px] font-semibold tracking-[.12em] uppercase" style={{ color: SOFT }}>
+              {t}
+              <span className="min-w-[24px] h-[24px] px-2 rounded-full inline-flex items-center justify-center text-[12px] tracking-normal" style={{ background: '#efe7d3', color: INK }}>
+                {es.length}
               </span>
-              {e.date && (
-                <span className={`self-start py-[3px] px-3 rounded-full text-[12px] font-semibold ${clash ? 'bg-[#fbe9e4] text-[#7a2e20]' : 'bg-[#e7eedb] text-[#3d5a2c]'}`}>
-                  {clash ?? 'You’re free that day'}
-                </span>
-              )}
-              {(e.kind || e.venue || e.includes?.length) && (
-                <span className="text-[14px]" style={{ color: INK }}>
-                  {[e.kind ? `${REQUEST_KIND_LABEL[e.kind]} request` : '', e.venue ? `at ${e.venue}` : ''].filter(Boolean).join(' ')}
-                  {e.includes?.length ? ` · would like: ${e.includes.join(', ')}` : ''}
-                </span>
-              )}
-              <p className="m-0 text-[15px] whitespace-pre-line" style={{ color: INK }}>
-                {e.message}
-              </p>
-              <LeadThread id={e.id} name={e.name} count={e.replies ?? 0} unread={e.unread ?? 0} couple={!!e.couple} />
-              <label className="flex items-center gap-2 text-[13px]" style={{ color: SOFT }}>
-                Stage
-                <select aria-label={`${e.name}’s stage`} value={st} onChange={(ev) => void set(e, { stage: ev.target.value as EnquiryStage })} className="py-[6px] px-2 rounded-[10px] border border-[#c6b794] bg-white text-[14px]" style={{ color: INK }}>
-                  {STAGES.map(([k, t]) => (
-                    <option key={k} value={k}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <textarea
-                aria-label={`Your note about ${e.name}`}
-                rows={2}
-                maxLength={2000}
-                value={note}
-                placeholder="A note for you: what they want, what you quoted, when to follow up…"
-                onChange={(ev) => setNotes((x) => ({ ...x, [e.id]: ev.target.value }))}
-                onBlur={() => note !== (e.note ?? '') && void set(e, { note })}
-                className="w-full py-2 px-3 rounded-[10px] border border-[#e2d7bc] bg-[#fbf8f0] text-[15px] resize-y"
-                style={{ color: INK }}
-              />
-              <div className="flex gap-x-4 gap-y-1 flex-wrap text-[14px]">
-                <a
-                  href={draft(e)}
-                  onClick={() => st === 'new' && void set(e, { stage: 'replied' })}
-                  className="inline-flex items-center min-h-[44px] font-semibold"
-                  style={{ color: INK }}
-                >
-                  Reply by email
-                </a>
-                {e.phone && (
-                  <a href={`tel:${e.phone.replace(/[^\d+]/g, '')}`} className="inline-flex items-center min-h-[44px]" style={{ color: INK }}>
-                    Call {e.phone}
-                  </a>
-                )}
-                {proposing !== e.id && (
-                  <button type="button" onClick={() => setProposing(e.id)} className="inline-flex items-center min-h-[44px] p-0 border-0 bg-transparent underline cursor-pointer text-[14px] font-semibold" style={{ color: INK }}>
-                    Send a fee proposal
+            </h3>
+            {es.map((e) => {
+              const st = stageOf(e);
+              const clash = clashOn(e.date, couples, data.busy);
+              const note = notes[e.id] ?? e.note ?? '';
+              const isOpen = openId === e.id;
+              const due = e.followUpOn && !booked(st) && st !== 'lost' && e.followUpOn <= today();
+              return (
+                <article key={e.id} id={`lead-${e.id}`} aria-label={`Enquiry from ${e.name}`} className={`scroll-mt-24 flex flex-col gap-2 p-4 rounded-[16px] border bg-white ${st === 'new' || due ? 'border-[#b39563] shadow-[0_0_0_1px_#b39563]' : 'border-[#e2d7bc]'}`}>
+                  <button type="button" aria-expanded={isOpen} onClick={() => setOpenId(isOpen ? null : e.id)} className="flex flex-col items-start gap-1 p-0 border-0 bg-transparent text-left cursor-pointer min-h-[44px]">
+                    <span className="flex justify-between gap-2 flex-wrap items-baseline w-full">
+                      <strong className="text-[17px]" style={{ color: INK }}>
+                        {e.name}
+                      </strong>
+                      <span className="text-[13px]" style={{ color: SOFT }}>
+                        {e.kind ? `${REQUEST_KIND_LABEL[e.kind]} · ` : ''}asked {inDays(daysTo(e.at))}
+                      </span>
+                    </span>
+                    <span className="text-[14px]" style={{ color: INK }}>
+                      {[e.date && `Wedding ${longDate(e.date)}`, e.venue, e.guests ? `about ${e.guests} guests` : ''].filter(Boolean).join(' · ')}
+                    </span>
+                    {(e.quoteAmount || e.depositAmount || e.followUpOn) && (
+                      <span className="text-[13px]" style={{ color: due ? '#7a2e20' : SOFT }}>
+                        {[e.quoteAmount ? `Quote ${money(e.quoteAmount)}` : '', e.depositAmount ? `deposit ${money(e.depositAmount)}` : '', e.followUpOn ? `follow up ${inDays(daysTo(e.followUpOn))}` : ''].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
                   </button>
-                )}
-              </div>
-              {proposing === e.id && (
-                <FeeProposalBuilder key={e.id} to={{ enquiry: e.id }} toName={e.name} packages={l.packages ?? []} onClose={() => {
-                    setProposing(null);
-                    void onChanged();
-                  }} />
-              )}
-            </article>
-          );
-        })}
+                  <label className="flex items-center gap-2 text-[13px]" style={{ color: SOFT }}>
+                    Stage
+                    <select aria-label={`${e.name}’s stage`} value={st} onChange={(ev) => void set(e, { stage: ev.target.value as EnquiryStage })} className="min-h-[44px] py-[6px] px-2 rounded-[10px] border border-[#c6b794] bg-white text-[14px] flex-1 min-w-0" style={{ color: INK }}>
+                      {STAGES.map(([sk, stl]) => (
+                        <option key={sk} value={sk}>
+                          {stl}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {isOpen && (
+                    <>
+                      {e.date && (
+                        <span className={`self-start py-[3px] px-3 rounded-full text-[12px] font-semibold ${clash ? 'bg-[#fbe9e4] text-[#7a2e20]' : 'bg-[#e7eedb] text-[#3d5a2c]'}`}>
+                          {clash ?? 'You’re free that day'}
+                        </span>
+                      )}
+                      {!!e.includes?.length && (
+                        <span className="text-[14px]" style={{ color: INK }}>
+                          Would like: {e.includes.join(', ')}
+                        </span>
+                      )}
+                      <p className="m-0 text-[15px] whitespace-pre-line" style={{ color: INK }}>
+                        {e.message}
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="flex flex-col gap-1 text-[13px]" style={{ color: SOFT }}>
+                          Quote ($)
+                          <input
+                            inputMode="numeric"
+                            aria-label={`${e.name}: quote`}
+                            defaultValue={e.quoteAmount || ''}
+                            key={`q-${e.quoteAmount}`}
+                            onBlur={(ev) => amount(ev.target.value) !== (e.quoteAmount ?? 0) && void set(e, { quoteAmount: amount(ev.target.value) })}
+                            className="min-h-[44px] px-3 rounded-[10px] border border-[#c6b794] bg-white text-[15px] w-full min-w-0"
+                            style={{ color: INK }}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1 text-[13px]" style={{ color: SOFT }}>
+                          Deposit ($)
+                          <input
+                            inputMode="numeric"
+                            aria-label={`${e.name}: deposit`}
+                            defaultValue={e.depositAmount || ''}
+                            key={`d-${e.depositAmount}`}
+                            onBlur={(ev) => amount(ev.target.value) !== (e.depositAmount ?? 0) && void set(e, { depositAmount: amount(ev.target.value) })}
+                            className="min-h-[44px] px-3 rounded-[10px] border border-[#c6b794] bg-white text-[15px] w-full min-w-0"
+                            style={{ color: INK }}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1 text-[13px] col-span-2" style={{ color: SOFT }}>
+                          Follow up on
+                          <input
+                            type="date"
+                            aria-label={`${e.name}: follow up on`}
+                            value={e.followUpOn ?? ''}
+                            onChange={(ev) => void set(e, { followUpOn: ev.target.value })}
+                            className="min-h-[44px] px-3 rounded-[10px] border border-[#c6b794] bg-white text-[15px] w-full min-w-0"
+                            style={{ color: INK }}
+                          />
+                        </label>
+                      </div>
+                      <span className="text-[12px]" style={{ color: SOFT }}>
+                        Amounts are your record only: nothing is charged through {l.name ? 'the site' : 'us'}.
+                      </span>
+                      <textarea
+                        aria-label={`Your note about ${e.name}`}
+                        rows={2}
+                        maxLength={2000}
+                        value={note}
+                        placeholder="A note for you: what they want, what you quoted, when to follow up…"
+                        onChange={(ev) => setNotes((x) => ({ ...x, [e.id]: ev.target.value }))}
+                        onBlur={() => note !== (e.note ?? '') && void set(e, { note })}
+                        className="w-full py-2 px-3 rounded-[10px] border border-[#e2d7bc] bg-[#fbf8f0] text-[15px] resize-y"
+                        style={{ color: INK }}
+                      />
+                      <LeadThread id={e.id} name={e.name} count={e.replies ?? 0} unread={e.unread ?? 0} couple={!!e.couple} />
+                      <div className="flex gap-x-4 gap-y-1 flex-wrap text-[14px]">
+                        <a href={draft(e)} onClick={() => st === 'new' && void set(e, { stage: 'followup' })} className="inline-flex items-center min-h-[44px] font-semibold" style={{ color: INK }}>
+                          Reply by email
+                        </a>
+                        {e.phone && (
+                          <a href={`tel:${e.phone.replace(/[^\d+]/g, '')}`} className="inline-flex items-center min-h-[44px]" style={{ color: INK }}>
+                            Call {e.phone}
+                          </a>
+                        )}
+                        {proposing !== e.id && (
+                          <button type="button" onClick={() => setProposing(e.id)} className="inline-flex items-center min-h-[44px] p-0 border-0 bg-transparent underline cursor-pointer text-[14px] font-semibold" style={{ color: INK }}>
+                            Send a fee proposal
+                          </button>
+                        )}
+                      </div>
+                      {proposing === e.id && (
+                        <FeeProposalBuilder
+                          key={e.id}
+                          to={{ enquiry: e.id }}
+                          toName={e.name}
+                          packages={l.packages ?? []}
+                          onClose={() => {
+                            setProposing(null);
+                            void onChanged();
+                          }}
+                        />
+                      )}
+                    </>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        ))}
       </div>
       <p className="m-0 text-[13px]" style={{ color: SOFT }}>
-        Reply by email opens your own email with a first reply written for you (it says whether you’re free that day). Edit it before you send.
+        Tap a request to open it. Reply in the app (couples see it on their plan), or by email with a first reply written for you. Booked, deposit and balance mark them booked on a couple’s plan.
       </p>
     </section>
   );
