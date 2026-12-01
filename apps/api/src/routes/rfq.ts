@@ -315,6 +315,8 @@ export function rfqRoutes() {
         v.status = 'quoted';
       }
       rv.quoteId = q.id;
+      // Answering means they opened it (their page's own "opened" can lose a race with others answering).
+      rv.openedOn = rv.openedOn || today;
       rv.answeredOn = today;
       rv.declinedOn = '';
       rv.declinedWhy = '';
@@ -352,6 +354,7 @@ export function rfqRoutes() {
       const rv = r?.vendors.find((x) => x.key === b.data.k);
       const v = rv ? d.list.find((x) => x.id === rv.vendorId) : undefined;
       if (!r || !rv || !v || r.closed) return false;
+      rv.openedOn = rv.openedOn || today;
       rv.declinedOn = today;
       rv.declinedWhy = why;
       if (v.status !== 'booked' && !v.quotes.some((q) => q.rfq !== r.id)) {

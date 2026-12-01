@@ -146,8 +146,12 @@ export async function members(db: D1Database, weddingId: string) {
  * Change a planning document on someone's behalf (a party member's tick, an emailed quote): read it, change
  * it, save only if no one saved in between; retried a few times. False when it couldn't be saved.
  */
+/** How many times a change from a guest's or vendor's link is tried against others saving at the same moment. */
+export const CHANGE_TRIES = 12;
 export async function changeDoc<K extends PlannerKind>(db: D1Database, weddingId: string, kind: K, scope: string, fn: (d: DocOf<K>) => void | false): Promise<boolean> {
-  for (let attempt = 0; attempt < 4; attempt++) {
+  // Each lost race means someone else's change went in, so a crowd saving at once (several vendors answering one
+  // quote request, guests on the board) all get through within as many tries as there are of them.
+  for (let attempt = 0; attempt < CHANGE_TRIES; attempt++) {
     const cur = await readDoc(db, weddingId, kind, scope);
     const next = structuredClone(cur.data);
     if (fn(next) === false) return true; // nothing to change

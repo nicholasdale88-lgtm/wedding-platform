@@ -170,4 +170,35 @@ describe('quote requests: send, remind, attach, one total, decline', () => {
     mail.length = 0;
     expect(await (await call('/rfq/r1/send', { method: 'POST', body: JSON.stringify({ vendorIds: ['va'], remind: true }) })).json()).toEqual({ sent: [], skipped: [] });
   });
+
+  it('several vendors at once (stress run, seed 20261201): every one is marked opened, every answer and "can’t quote" saves', async () => {
+    // All three open their links at the same moment, then answer at the same moment (two quote, one can't).
+    const opened = await Promise.all([keys.a, keys.b, keys.c, keys.a, keys.b, keys.c].map((k) => pub(`?k=${k}`)));
+    expect(opened.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
+    const answers = await Promise.all([
+      pub('', { method: 'POST', body: JSON.stringify({ k: keys.a, lines: [{ id: 'l1', amount: 900 }, { id: 'l2', amount: 300 }] }) }),
+      pub('', { method: 'POST', body: JSON.stringify({ k: keys.b, lines: [], package: true, total: 2500 }) }),
+      pub('/decline', { method: 'POST', body: JSON.stringify({ k: keys.c, why: 'Booked that day' }) }),
+      pub(`?k=${keys.a}`),
+      pub(`?k=${keys.b}`),
+    ]);
+    expect(answers.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+    const d = await doc();
+    const rvs = d.data.rfqs[0]!.vendors as unknown as { vendorId: string; openedOn: string; answeredOn: string; declinedOn: string }[];
+    expect(rvs.every((rv) => rv.openedOn !== '')).toBe(true);
+    expect(rvs.filter((rv) => rv.answeredOn).map((rv) => rv.vendorId).sort()).toEqual(['va', 'vb']);
+    expect(rvs.find((rv) => rv.vendorId === 'vc')!.declinedOn).not.toBe('');
+    expect(d.data.list.find((v) => v.id === 'va')!.quotes).toMatchObject([{ amount: 1200 }]);
+    expect(d.data.list.find((v) => v.id === 'vb')!.quotes).toMatchObject([{ amount: 2500, package: true }]);
+    expect(d.data.list.find((v) => v.id === 'vc')!.status).toBe('declined');
+  });
+
+  it('a vendor who answers without the page marking them opened (it lost a race) still shows as opened', async () => {
+    expect((await pub('', { method: 'POST', body: JSON.stringify({ k: keys.a, lines: [{ id: 'l1', amount: 900 }] }) })).status).toBe(200);
+    expect((await pub('/decline', { method: 'POST', body: JSON.stringify({ k: keys.b, why: '' }) })).status).toBe(200);
+    const rvs = (await doc()).data.rfqs[0]!.vendors as unknown as { vendorId: string; openedOn: string }[];
+    expect(rvs.find((rv) => rv.vendorId === 'va')!.openedOn).not.toBe('');
+    expect(rvs.find((rv) => rv.vendorId === 'vb')!.openedOn).not.toBe('');
+    expect(rvs.find((rv) => rv.vendorId === 'vc')!.openedOn).toBe('');
+  });
 });
