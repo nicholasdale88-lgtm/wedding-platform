@@ -813,7 +813,7 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
       if (c.status === 200) {
         const state = new URL(c.json<{ url: string }>().url).searchParams.get('state') ?? '';
         const cb = await call('GET /oauth/callback', 'GET', `/oauth/callback?code=abc&state=${state}`, { cookie: w.cookie });
-        check(cb.status === 302 && (cb.headers.get('location') ?? '').includes(`linked=${provider}`), 'photo storage links', () => `${cb.status} ${cb.headers.get('location')}`);
+        check(cb.status === 302 && (cb.headers.get('location') ?? '').includes(`linked=${provider}`), 'photo storage links', () => `${cb.status} ${cb.headers.get('location')} | ${logged.filter((l) => /^(link setup|photo link)/.test(l)).slice(-1)[0] ?? 'nothing logged'}`);
       }
     }
     for (const h of w.houses.filter(() => rng.chance(0.1)).slice(0, 5)) {
