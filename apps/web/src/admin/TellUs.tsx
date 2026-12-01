@@ -50,7 +50,7 @@ export function TellUs({ wid, page = 'help', autoFocus = false }: { wid: string;
       </div>
       <textarea value={text} onChange={(e) => (setText(e.target.value), setState(''))} rows={3} maxLength={2000} aria-label="Your message" placeholder="Tell us in a sentence or two" autoFocus={autoFocus} className={inputCls} />
       <div className="flex items-center gap-3 flex-wrap">
-        <button type="button" disabled={text.trim().length < 3 || state === 'sending'} onClick={() => void send()} className="py-[9px] px-5 rounded-full border-0 bg-[#33402f] text-[#fbf8f2] text-[15px] cursor-pointer disabled:opacity-50">
+        <button type="button" disabled={text.trim().length < 3 || state === 'sending'} onClick={() => void send()} className="py-[9px] px-5 min-h-[44px] rounded-full border-0 bg-[#33402f] text-[#fbf8f2] text-[15px] cursor-pointer disabled:opacity-50">
           {state === 'sending' ? 'Sending…' : 'Send'}
         </button>
         {state === 'sent' && (

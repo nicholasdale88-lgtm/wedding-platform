@@ -38,7 +38,7 @@ export function MenusPanel({ menus, set }: { menus: Menus; set: (m: Menus, now?:
       {COURSES.map(([k, label]) => (
         <label key={k} className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
           {label}
-          <input aria-label={`${who}: ${label}`} value={m[k]} maxLength={200} onChange={(e) => onPatch({ [k]: e.target.value } as Partial<Menu>)} className={`${inputCls} !py-2 !text-[14px]`} />
+          <input aria-label={`${who}: ${label}`} value={m[k]} maxLength={200} onChange={(e) => onPatch({ [k]: e.target.value } as Partial<Menu>)} className={`${inputCls} !py-2 min-h-[44px] sm:min-h-0 !text-[14px]`} />
         </label>
       ))}
     </div>
@@ -79,7 +79,7 @@ export function MenusPanel({ menus, set }: { menus: Menus; set: (m: Menus, now?:
             value={menus.set.suits}
             maxLength={200}
             onChange={(e) => set({ ...menus, set: { ...menus.set, suits: e.target.value, name: 'Set menu' } })}
-            className={`${inputCls} !py-2`}
+            className={`${inputCls} !py-2 min-h-[44px] sm:min-h-0`}
           />
         </label>
         {safeChips(menus.set)}
@@ -89,11 +89,11 @@ export function MenusPanel({ menus, set }: { menus: Menus; set: (m: Menus, now?:
           <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] items-end">
             <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
               Menu
-              <input aria-label="Menu name" value={m.name} maxLength={80} onChange={(e) => setSpecial(m.id, { name: e.target.value })} className={`${inputCls} !py-2 font-semibold`} />
+              <input aria-label="Menu name" value={m.name} maxLength={80} onChange={(e) => setSpecial(m.id, { name: e.target.value })} className={`${inputCls} !py-2 min-h-[44px] sm:min-h-0 font-semibold`} />
             </label>
             <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
               Suits guests who wrote
-              <input aria-label={`${m.name}: suits`} placeholder="e.g. vegan, plant based" value={m.suits} maxLength={200} onChange={(e) => setSpecial(m.id, { suits: e.target.value })} className={`${inputCls} !py-2`} />
+              <input aria-label={`${m.name}: suits`} placeholder="e.g. vegan, plant based" value={m.suits} maxLength={200} onChange={(e) => setSpecial(m.id, { suits: e.target.value })} className={`${inputCls} !py-2 min-h-[44px] sm:min-h-0`} />
             </label>
             <button type="button" onClick={() => set({ ...menus, special: menus.special.filter((x) => x.id !== m.id) }, true)} className="pb-2 p-0 border-0 bg-transparent underline cursor-pointer text-[13px] text-[#7a4a37]">
               Remove

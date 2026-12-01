@@ -329,7 +329,7 @@ function MealRow({
         onChange={(e) => setC({ ...c, [k]: e.target.value })}
         onBlur={() => void save(c, `Saved ${first}'s meal`)}
         aria-label={`${label} for ${p.name}`}
-        className={`${inputCls} !py-2 !text-[14px]`}
+        className={`${inputCls} !py-2 !text-[14px] min-h-[44px] sm:min-h-0`}
       />
     </label>
   );
@@ -342,7 +342,7 @@ function MealRow({
         <span className="flex gap-2 items-center flex-wrap text-[14px]">
           {p.diet} {isSerious(p.diet) && <SeriousTag />}
         </span>
-        <select aria-label={`Menu for ${p.name}`} value={special.some((x) => x.id === c.menu) ? c.menu : ''} onChange={(e) => pick(e.target.value)} className={`${inputCls} !py-[6px] !text-[13px] mt-1`}>
+        <select aria-label={`Menu for ${p.name}`} value={special.some((x) => x.id === c.menu) ? c.menu : ''} onChange={(e) => pick(e.target.value)} className={`${inputCls} !py-[6px] !text-[13px] mt-1 min-h-[44px] sm:min-h-0`}>
           <option value="">Set menu</option>
           {special.map((x) => (
             <option key={x.id} value={x.id}>

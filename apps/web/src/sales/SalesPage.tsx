@@ -254,7 +254,7 @@ export function SalesPage() {
       )}
 
       <header className="max-w-[1100px] mx-auto px-4 py-5 flex justify-between items-center gap-3">
-        <Link to="/" aria-label={BRAND} className="no-underline">
+        <Link to="/" aria-label={BRAND} className="no-underline inline-flex items-center min-h-[44px]">
           <Wordmark size={22} />
         </Link>
         <nav aria-label="Main" className="flex items-center gap-3 sm:gap-5 text-[15px]">

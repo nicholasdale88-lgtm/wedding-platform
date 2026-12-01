@@ -48,7 +48,7 @@ export function StageBar({ stage, data, next, busy, onChoose }: { stage: SeatSta
       </div>
       {/* What the stage means, and choosing it by hand: a tap away, so the room comes sooner. */}
       <details className="text-[13px]">
-        <summary className="cursor-pointer text-[var(--adm-muted,#5b6a52)]">About this stage</summary>
+        <summary className="relative cursor-pointer text-[var(--adm-muted,#5b6a52)] before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[12px]">About this stage</summary>
         <p className="m-0 mt-2 text-[14px] text-[var(--adm-ink,#33402f)]">
           {SEAT_STAGES[at]?.hint} <span className="text-[#7a7466]">{why}</span>
         </p>
@@ -57,7 +57,7 @@ export function StageBar({ stage, data, next, busy, onChoose }: { stage: SeatSta
           value={st?.chosen ?? ''}
           disabled={busy}
           onChange={(e) => onChoose((e.target.value || null) as SeatStage | null)}
-          className="mt-2 max-w-full min-w-0 py-[6px] px-2 rounded-[10px] border border-[var(--adm-line,#d3c6a4)] bg-[#fbf8f2] text-[13px] text-[var(--adm-ink,#33402f)]"
+          className="mt-2 max-w-full min-w-0 py-[6px] px-2 min-h-[44px] sm:min-h-0 rounded-[10px] border border-[var(--adm-line,#d3c6a4)] bg-[#fbf8f2] text-[13px] text-[var(--adm-ink,#33402f)]"
         >
           <option value="">Stage: worked out for me ({SEAT_STAGES.find((x) => x.key === st?.auto)?.label ?? 'Concept plan'})</option>
           {SEAT_STAGES.map((x) => (

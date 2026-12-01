@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
  * Release-gate layout checks for the public pages, on a 390px phone (smoke-phone, resized) and a computer
@@ -206,6 +206,12 @@ test('front page questions: each whole row opens its answer (44px or more), not 
   expect((await q.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await q.click({ position: { x: 4, y: 4 } });
   await expect(page.getByText('Nothing renews', { exact: false }).first()).toBeVisible();
+});
+
+test('front page header: the logo (home) is a 44px tap, as on /for-vendors and /try (it was 40px)', async ({ page }) => {
+  await page.goto('/');
+  const logo = page.locator('header').getByRole('link', { name: 'The Yes List' }).first();
+  expect((await logo.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
 });
 
 test('front page sign-up: "Already have one? Sign in" is a 44px tap', async ({ page }) => {
@@ -421,6 +427,49 @@ test('VS-04: the designs are 3:4 portraits with ink names, the filter chips are 
   }
   expect(await sideways(page), 'scrolls sideways').toBeLessThanOrEqual(1);
   expect(problems).toEqual([]);
+});
+
+test('the sample app on a phone: Seating’s About this stage, The rules and Stage, Preview as, the meal boxes and Help’s Send are 44px taps', async ({ page }, info) => {
+  test.skip(!phone(info.project.name), 'phone only');
+  await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
+  const tall = (el: Element) => {
+    el.scrollIntoView({ block: 'center' });
+    const r = el.getBoundingClientRect();
+    const x = r.left + Math.min(r.width / 2, 30);
+    const y = r.top + r.height / 2;
+    return [y - 21, y + 21].map((yy) => {
+      const hit = document.elementFromPoint(x, yy);
+      return !!hit && (hit === el || el.contains(hit));
+    });
+  };
+  const high = async (l: Locator) => (await l.boundingBox())!.height;
+  // Meals: the set menu's boxes and each guest's menu (were 36 to 42px).
+  await page.goto('/admin/demo/wedding/dietary');
+  const entree = page.getByRole('textbox', { name: 'Set menu: Entrée' });
+  await expect(entree).toBeVisible({ timeout: 20_000 });
+  expect(await high(entree)).toBeGreaterThanOrEqual(43.5);
+  for (const m of (await page.getByRole('combobox', { name: /^Menu for / }).all()).slice(0, 3)) expect(await high(m)).toBeGreaterThanOrEqual(43.5);
+  // Help: Send (was 41px).
+  await page.goto('/admin/demo/account/help');
+  const send = page.getByRole('button', { name: 'Send', exact: true }).first();
+  await expect(send).toBeVisible({ timeout: 20_000 });
+  expect(await high(send)).toBeGreaterThanOrEqual(43.5);
+  // Seating (with the sample's stage and rules): About this stage and The rules were 20px, Stage 36px.
+  await page.goto('/admin/demo/wedding/seating');
+  await page.waitForLoadState('networkidle');
+  const about = page.locator('summary', { hasText: 'About this stage' });
+  if (await about.count()) {
+    expect(await about.evaluate(tall)).toEqual([true, true]);
+    await about.click();
+    expect(await high(page.getByRole('combobox', { name: 'Stage' }))).toBeGreaterThanOrEqual(43.5);
+  }
+  const rules = page.getByRole('button', { name: /^The rules \(/ });
+  if (await rules.count()) expect(await rules.evaluate(tall)).toEqual([true, true]);
+  // Invitation pages: Preview as (was 40px).
+  await page.goto('/admin/demo/wedding/pages');
+  await page.waitForLoadState('networkidle');
+  const as = page.locator('select', { has: page.locator('option', { hasText: 'Someone without their link' }) });
+  if (await as.count()) expect(await high(as.first())).toBeGreaterThanOrEqual(43.5);
 });
 
 test('the sample app on a phone: Help, Preview, Group by side and the dietary + chips are 44px taps', async ({ page }, info) => {

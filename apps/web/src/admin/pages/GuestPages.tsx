@@ -338,7 +338,7 @@ export function GuestPages() {
           ))}
         </nav>
         <Label text="Preview as" className="!flex-row items-center gap-2 ml-auto">
-          <select value={sample?.token ?? (asEvents ? pv : '')} onChange={(e) => setParam('as', e.target.value || (laterEvent ? 'none' : ''))} className={`${inputCls} !py-2`}>
+          <select value={sample?.token ?? (asEvents ? pv : '')} onChange={(e) => setParam('as', e.target.value || (laterEvent ? 'none' : ''))} className={`${inputCls} !py-2 min-h-[44px] sm:min-h-0`}>
             <option value="">{page === 'invitation' ? 'Someone without their link' : 'A sample guest'}</option>
             {data.events.length > 1 && (
               <optgroup label="Who's invited to what">
