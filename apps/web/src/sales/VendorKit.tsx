@@ -109,7 +109,7 @@ export function VendorKit({ name, slug, code, percentOff, uses }: { name: string
         </button>
       </div>
       <details className="text-[14px]">
-        <summary className="cursor-pointer" style={{ color: INK }}>
+        <summary className="relative cursor-pointer before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[12px]" style={{ color: INK }}>
           The message
         </summary>
         <p className="m-0 mt-2 p-3 rounded-[10px] bg-white border border-[#e2d7bc] whitespace-pre-line">{message}</p>

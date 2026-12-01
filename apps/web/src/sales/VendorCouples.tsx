@@ -103,7 +103,7 @@ export function VendorCouples({ onUnread, packages = [] }: { onUnread?: (n: numb
         <div className="grid gap-4 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
           <div className="flex flex-col gap-3">
             <div className="flex gap-2 flex-wrap items-center">
-              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a couple" aria-label="Find a couple" className="flex-[1_1_180px] py-2 px-3 rounded-full border border-[#d3c6a4] bg-white text-[15px]" />
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a couple" aria-label="Find a couple" className="flex-[1_1_180px] min-h-[44px] py-2 px-3 rounded-full border border-[#d3c6a4] bg-white text-[15px]" />
               {chips.map(([k, label, n]) => (
                 <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={`relative py-[6px] px-3 rounded-full before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[6px] border text-[13px] cursor-pointer ${filter === k ? 'bg-[#33402f] text-[#f3ecd6] border-[#33402f]' : 'bg-white border-[#c6b794]'}`}>
                   {label} {n}
@@ -240,13 +240,13 @@ function InviteCouple() {
       <strong className="w-full text-[15px]" style={{ color: INK }}>Invite a couple</strong>
       <label className="flex flex-col gap-1 text-[13px] flex-[1_1_160px]">
         Their names
-        <input value={name} onChange={(e) => setName(e.target.value)} className="py-2 px-3 rounded-[10px] border border-[#d3c6a4] bg-white text-[16px]" />
+        <input value={name} onChange={(e) => setName(e.target.value)} className="min-h-[44px] py-2 px-3 rounded-[10px] border border-[#d3c6a4] bg-white text-[16px]" />
       </label>
       <label className="flex flex-col gap-1 text-[13px] flex-[2_1_220px]">
         Their email
-        <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="py-2 px-3 rounded-[10px] border border-[#d3c6a4] bg-white text-[16px]" />
+        <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="min-h-[44px] py-2 px-3 rounded-[10px] border border-[#d3c6a4] bg-white text-[16px]" />
       </label>
-      <button type="submit" disabled={busy} className="py-[10px] px-5 rounded-full border-0 bg-[#33402f] text-[#fbf8f2] text-[15px] cursor-pointer disabled:opacity-60">
+      <button type="submit" disabled={busy} className="min-h-[44px] py-[10px] px-5 rounded-full border-0 bg-[#33402f] text-[#fbf8f2] text-[15px] cursor-pointer disabled:opacity-60">
         {busy ? 'Sending…' : 'Send an invitation'}
       </button>
       {note && <p role="status" className="w-full m-0 text-[14px]" style={{ color: SOFT }}>{note}</p>}

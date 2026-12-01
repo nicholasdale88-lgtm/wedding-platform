@@ -345,13 +345,13 @@ export function VendorCalendar({ data, couples, onBusy }: { data: MyListing; cou
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-start">
       <section aria-label="Calendar" className={card}>
         <div className="flex items-center justify-between gap-3">
-          <button type="button" aria-label="Previous month" onClick={() => shift(-1)} className="w-10 h-10 rounded-full border border-[#c6b794] bg-white cursor-pointer text-[18px]" style={{ color: INK }}>
+          <button type="button" aria-label="Previous month" onClick={() => shift(-1)} className="w-11 h-11 rounded-full border border-[#c6b794] bg-white cursor-pointer text-[18px]" style={{ color: INK }}>
             ‹
           </button>
           <h2 className="m-0 text-[26px] font-normal" style={{ fontFamily: serif, color: INK }}>
             {title}
           </h2>
-          <button type="button" aria-label="Next month" onClick={() => shift(1)} className="w-10 h-10 rounded-full border border-[#c6b794] bg-white cursor-pointer text-[18px]" style={{ color: INK }}>
+          <button type="button" aria-label="Next month" onClick={() => shift(1)} className="w-11 h-11 rounded-full border border-[#c6b794] bg-white cursor-pointer text-[18px]" style={{ color: INK }}>
             ›
           </button>
         </div>

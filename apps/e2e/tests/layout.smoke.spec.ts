@@ -757,6 +757,19 @@ test('the sample app on a phone: the guest filters, Filters and Help’s buttons
   await check(page.getByRole('button', { name: /^Booked you/ }));
   await page.goto('/vendors/me?sample=1&tab=recommend');
   await check(page.getByRole('button', { name: 'Copy your link' }));
+  // 1 December: Recommend us's "The message" (21px), the calendar's month arrows (40px), Couples' search and
+  // invite boxes and Send an invitation (40 to 43px), and the × on Your listing's venue chips (36px).
+  await check(page.locator('summary', { hasText: 'The message' }));
+  await page.goto('/vendors/me?sample=1&tab=calendar');
+  await check(page.getByRole('button', { name: 'Previous month' }));
+  await check(page.getByRole('button', { name: 'Next month' }));
+  await page.goto('/vendors/me?sample=1&tab=couples');
+  await check(page.getByRole('searchbox', { name: 'Find a couple' }));
+  const send = page.getByRole('button', { name: 'Send an invitation' });
+  if (await send.count()) await check(send);
+  await page.goto('/vendors/me?sample=1&tab=listing');
+  const off = page.getByRole('button', { name: /^Take .+ off$/ }).first();
+  if (await off.count()) await check(off);
 });
 
 test('send-11, Jobs 26 and 27: a couple with two events: one menu (the tab bar on a phone, the sidebar on a computer), one event switcher, nothing under the bar', async ({ page }, info) => {
