@@ -163,6 +163,8 @@ interface Wed {
   meals: Record<string, Record<string, { e: string; m: string; d: string }>>;
   photos: { id: string; bytes: Uint8Array }[];
   vendor: { k: number; entryId: string; proposalId: string; total1: number; total2: number } | null;
+  /** A vendor's private quote link key (step 12i), for the cross-wedding probe. */
+  quoteKey?: string;
   done: boolean;
 }
 
@@ -1345,6 +1347,87 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     }
   }
 
+  // 12i. A quote request (Planner → Vendors → Request quotes), priced from each vendor's private link. Two to six
+  //      vendors open it and answer at the same moment: line by line (some lines not included), one total for
+  //      the lot, or "can't quote"; a few change their answer. Each answer is exactly one quote under its vendor,
+  //      its total its lines added up, a change keeps the first price, and nobody's answer is lost to another's.
+  //      A made-up key opens nothing (another wedding's key is tried in crossProbes); the couple's old copy can't
+  //      wipe the answers; once the couple decide, the links take no more.
+  if (w.plan !== 'basic' && rng.chance(0.5)) {
+    type RV = { vendorId: string; key: string; openedOn: string; answeredOn: string; quoteId: string; declinedOn: string };
+    type Q = { id: string; rfq: string; amount: number; before?: number; package?: boolean; lines: { id: string; amount: number | null }[] };
+    type VDoc = { version: number; data: { list: { id: string; status: string; quotes: Q[] }[]; rfqs: { id: string; closed: boolean; vendors: RV[] }[] } };
+    const vdoc = async () => (await must(admin('/planner/doc/:kind', 'GET', '/planner/doc/vendors'), 200, 'vendors doc')).json<VDoc>();
+    const ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const keyOf = () => Array.from({ length: 24 }, () => ABC[rng.int(0, ABC.length - 1)]).join('');
+    const rid = `rfq${w.i}`;
+    const lines = Array.from({ length: rng.int(1, 6) }, (_, k) => ({ id: `l${k}`, label: rng.pick(['Bridal bouquet', 'Table centres', 'Arbour', 'Buttonholes; corsages', 'Delivery & set-up', 'Ünïcode posies']), detail: '' }));
+    const quoters = Array.from({ length: rng.int(2, 6) }, (_, k) => ({ id: `q${w.i}-${k}`, key: keyOf(), plan: rng.pick(['lines', 'lines', 'package', 'decline'] as const), change: rng.chance(0.3) }));
+    const d0 = await vdoc();
+    const entries = quoters.map((q, k) => ({ id: q.id, name: `Quoter ${k + 1}`, category: 'Florist', status: 'requested', email: `quoter${k}@example.com`, quotes: [] }));
+    const rfq = { id: rid, title: 'Wedding flowers', service: 'florist', lines, vendors: quoters.map((q) => ({ vendorId: q.id, key: q.key, sentOn: '2026-11-01' })), createdOn: '2026-11-01' };
+    const mineOnly = (d: VDoc) => JSON.stringify(d.data.list.filter((x) => x.id.startsWith(`q${w.i}-`)));
+    const saved = (await must(admin('/planner/doc/:kind', 'PUT', '/planner/doc/vendors', { list: [...d0.data.list, ...entries], rfqs: [...d0.data.rfqs, rfq] }, { 'If-Match': String(d0.version) }), 200, 'quote request saved')).json<VDoc>();
+    w.quoteKey = quoters[0]!.key;
+    const rq = (method: string, path: string, body?: unknown) => call(`${method} /p/:slug/rfq${path.startsWith('/') ? path : ''}`, method, `/p/${w.slug}/rfq${path}`, { ip: b.ip(), ...(body !== undefined ? { body } : {}) });
+    const expect = new Map<string, { amount: number; first: number; package: boolean } | 'declined'>();
+    const answer = async (q: (typeof quoters)[number], changed: boolean) => {
+      if (q.plan === 'decline') {
+        const r = await rq('POST', '/decline', { k: q.key, why: 'Booked that day' });
+        check(r.status === 200, 'a vendor says they can’t quote while others answer', () => `${r.status} ${r.text.slice(0, 120)}`);
+        if (r.status === 200) expect.set(q.id, 'declined');
+        return;
+      }
+      const pkg = q.plan === 'package';
+      const ls = pkg ? [] : lines.map((l) => ({ id: l.id, amount: rng.chance(0.2) ? null : rng.int(1, 40) * 25 }));
+      const total = pkg ? rng.int(4, 60) * 100 : 0;
+      const amount = pkg ? total : ls.reduce((a, l) => a + (l.amount ?? 0), 0);
+      const r = await rq('POST', '', { k: q.key, lines: ls, package: pkg, total, deposit: 0 });
+      check(r.status === 200, `a vendor’s ${changed ? 'changed ' : ''}quote saves while others answer`, () => `${r.status} ${r.text.slice(0, 120)}`);
+      if (r.status !== 200) return;
+      const was = expect.get(q.id);
+      expect.set(q.id, { amount, first: was && was !== 'declined' ? was.first : amount, package: pkg });
+    };
+    await waves(quoters, 6, async (q) => {
+      const g = await rq('GET', `?k=${q.key}`);
+      check(g.status === 200 && g.json<{ lines: unknown[] }>().lines.length === lines.length, 'a vendor opens their quote link and sees every line', () => `${g.status} ${g.text.slice(0, 120)}`);
+      await answer(q, false);
+    });
+    await waves(quoters.filter((q) => q.change && q.plan !== 'decline'), 6, (q) => answer(q, true));
+    const d1 = await vdoc();
+    const r1 = d1.data.rfqs.find((r) => r.id === rid);
+    check(r1?.vendors.length === quoters.length, 'the quote request reads back with every vendor', () => JSON.stringify(r1).slice(0, 200));
+    for (const q of quoters) {
+      const v = d1.data.list.find((x) => x.id === q.id);
+      const rv = r1?.vendors.find((x) => x.vendorId === q.id);
+      const mine = v?.quotes.filter((x) => x.rfq === rid) ?? [];
+      const want = expect.get(q.id);
+      check(!!rv?.openedOn, 'a vendor who opened their link is marked opened', () => JSON.stringify(rv).slice(0, 200));
+      if (want === 'declined') {
+        check(v?.status === 'declined' && !!rv?.declinedOn && mine.length === 0, 'a vendor who can’t quote is marked so, with no quote', () => `${v?.status} ${JSON.stringify(rv).slice(0, 150)} ${mine.length}`);
+      } else if (want) {
+        const qq = mine[0];
+        const sum = qq ? (qq.package ? qq.amount : qq.lines.reduce((a, l) => a + (l.amount ?? 0), 0)) : -1;
+        check(mine.length === 1 && rv?.quoteId === qq?.id && !!rv?.answeredOn && v?.status === 'quoted', 'each answer is exactly one quote under its vendor, marked quoted', () => `${mine.length} quotes, ${v?.status}, quoteId ${rv?.quoteId}`);
+        check(qq?.amount === want.amount && sum === want.amount && !!qq?.package === want.package, 'a quote’s total is its lines added up (or its one price)', () => `${qq?.amount} sum ${sum} want ${want.amount}`);
+        // The first price is kept once it changes (a $0 first answer, every line left out, isn't a price).
+        const before = want.first && want.first !== want.amount ? want.first : undefined;
+        check(qq?.before === before, 'a changed quote keeps the first price', () => `before ${qq?.before} first ${want.first} now ${want.amount}`);
+      }
+    }
+    check((await rq('GET', `?k=${keyOf()}`)).status === 404, 'a made-up quote link opens nothing');
+    // The couple's page still holds the copy from before the vendors answered: saving it is refused, not a wipe.
+    const stale = await admin('/planner/doc/:kind', 'PUT', '/planner/doc/vendors', saved.data, { 'If-Match': String(saved.version) });
+    check(d1.version === saved.version ? stale.status === 200 : stale.status === 409, 'saving an old copy of the vendors doesn’t wipe the quotes', () => `${stale.status} (doc ${saved.version} → ${d1.version})`);
+    const d2 = await vdoc();
+    check(mineOnly(d2) === mineOnly(d1), 'the quotes are still there after an old copy is saved');
+    await must(admin('/planner/doc/:kind', 'PUT', '/planner/doc/vendors', { ...d2.data, rfqs: d2.data.rfqs.map((r) => (r.id === rid ? { ...r, closed: true } : r)) }, { 'If-Match': String(d2.version) }), 200, 'quote request decided');
+    const late = quoters.find((q) => q.plan !== 'decline') ?? quoters[0]!;
+    const lr = await rq('POST', '', { k: late.key, lines: [], package: true, total: 999, deposit: 0 });
+    check(lr.status === 409 && lr.json<{ error: { code: string } }>().error.code === 'closed', 'once the couple decide, a quote link takes no more answers', () => `${lr.status} ${lr.text.slice(0, 120)}`);
+    check(mineOnly(await vdoc()) === mineOnly(d2), 'a late answer changes nothing');
+  }
+
   // 13. Everything agrees everywhere.
   await checkAll(b, w, check, guests);
   w.done = true;
@@ -1604,6 +1687,7 @@ async function crossProbes(b: Batch, ws: Wed[], check: (i: number) => Check) {
     c((await call('GET /a/w/:wid/guests/:id', 'GET', `/a/w/${a.id}/guests/${h.id}`, { cookie: a.cookie })).status === 404, 'a couple can’t read another wedding’s guest');
     c((await call('PATCH /a/w/:wid/guests/:id', 'PATCH', `/a/w/${a.id}/guests/${h.id}`, { cookie: a.cookie, body: { party: 'Mine now' }, headers: { 'If-Match': '1' } })).status === 404, 'a couple can’t change another wedding’s guest');
     c((await call('PUT /a/w/:wid/people/:pid/meal', 'PUT', `/a/w/${a.id}/people/${h.personIds[0]}/meal`, { cookie: a.cookie, body: { menu: '', entree: '', main: 'x', dessert: '' } })).status === 404, 'a couple can’t give another wedding’s guest a meal');
+    if (o.quoteKey) c((await call('GET /p/:slug/rfq', 'GET', `/p/${a.slug}/rfq?k=${o.quoteKey}`)).status === 404, 'another wedding’s quote link opens nothing here');
     if (o.photos[0]) c((await call('GET /a/w/:wid/photos/:id', 'GET', `/a/w/${a.id}/photos/${o.photos[0].id}`, { cookie: a.cookie })).status === 404, 'a couple can’t open another wedding’s photo');
     if (a.vendor && (!o.vendor || o.vendor.k !== a.vendor.k)) {
       const v = b.vendors[a.vendor.k]!;
