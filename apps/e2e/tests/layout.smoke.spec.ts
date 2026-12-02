@@ -192,7 +192,8 @@ test('the sample app: Help opens Help (it used to land back on the overview)', a
   const problems = await watch(page);
   await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
   await page.goto('/admin/demo/wedding/overview');
-  if (phone(info.project.name)) await page.getByRole('navigation', { name: 'Admin' }).getByRole('button', { name: /^More/ }).click();
+  // The sample has the new menu (send-19): Help is in More on a phone and on a computer.
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('button', { name: /^More/ }).click();
   await page.getByRole('link', { name: 'Help', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Help', level: 1 })).toBeVisible({ timeout: 20_000 });
   expect(new URL(page.url()).pathname).toBe('/admin/demo/account/help');
@@ -501,8 +502,9 @@ test('the sample app on a phone: Help, Preview, Group by side and the dietary + 
   const chip = page.getByRole('button', { name: /^\+ (Vegetarian|Vegan|Gluten free|Dairy free)$/ }).first();
   await expect(chip).toBeVisible({ timeout: 20_000 });
   expect(await chip.evaluate(tall)).toEqual([true, true]);
-  // Every page's ← Home and its own menu's pills (Guest list · Meals & allergies · Seating).
-  for (const t of [page.locator('a:visible', { hasText: /←\s*Home/ }).first(), page.getByRole('navigation', { name: 'Guest planning' }).getByRole('link', { name: 'Seating' })]) {
+  // The guest row's pills (Guest list · Meals & allergies · Seating); the new menu has no ← Home (send-19).
+  await expect(page.locator('a:visible', { hasText: /←\s*Home/ })).toHaveCount(0);
+  for (const t of [page.getByRole('navigation', { name: 'Guest planning' }).getByRole('link', { name: 'Seating' })]) {
     await expect(t).toBeVisible();
     expect(await t.evaluate(tall), await t.evaluate((el) => el.textContent ?? '')).toEqual([true, true]);
   }
@@ -1218,18 +1220,12 @@ async function endsClearOfBars(page: Page) {
       return cs.position === 'fixed' && cs.display !== 'none' && r.height > 0 && r.bottom >= window.innerHeight - 2;
     });
     const top = Math.min(window.innerHeight, ...bars.map((b) => b.getBoundingClientRect().top));
-    const main = document.querySelector('main') ?? document.body;
-    // The deepest last visible thing in the page's content.
-    let el: Element | null = main;
-    while (el && el.lastElementChild) {
-      const kids = [...el.children].filter((k) => {
-        const r = k.getBoundingClientRect();
-        return r.height > 0 && getComputedStyle(k).position !== 'fixed';
-      });
-      if (!kids.length) break;
-      el = kids.reduce((a, b) => (b.getBoundingClientRect().bottom > a.getBoundingClientRect().bottom ? b : a));
-    }
-    const bottom = el ? el.getBoundingClientRect().bottom : 0;
+    // The page's own parts (main's children that are drawn in the flow), at their lowest.
+    const parts = [...document.querySelectorAll('main > *')].filter((k) => {
+      const cs = getComputedStyle(k);
+      return k.getBoundingClientRect().height > 0 && cs.position !== 'fixed' && cs.position !== 'absolute';
+    });
+    const bottom = Math.max(0, ...parts.map((k) => k.getBoundingClientRect().bottom));
     return { bottom: Math.round(bottom), barTop: Math.round(top), clear: bottom <= top + 0.5 };
   });
 }
