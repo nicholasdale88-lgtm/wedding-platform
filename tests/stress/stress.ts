@@ -277,6 +277,8 @@ const lat = new Map<string, number[]>();
 /** Miniflare's Node-to-workerd proxy losing track of a message: "AssertionError ... (message?.id === id)". */
 const TRANSPORT = /message\?\.id === id/;
 let rerunBatches = 0;
+/** Local databases made again because Miniflare's bridge dropped while making one. */
+let reopened = 0;
 const failures: Failure[] = [];
 const serverErrors: ServerError[] = [];
 let checks = 0;
@@ -328,7 +330,19 @@ class Batch {
   }
 
   async open(b: number) {
-    this.t = await testD1();
+    // A fresh local database; if Miniflare's bridge drops while it's being made ("fetch failed / other side
+    // closed": the test's plumbing, before any wedding runs), it's made again.
+    for (let k = 0; ; k++) {
+      try {
+        this.t = await testD1();
+        break;
+      } catch (e) {
+        const why = `${String(e)} ${String((e as { cause?: unknown })?.cause ?? '')}`;
+        if (k >= 3 || !/fetch failed|other side closed|UND_ERR_SOCKET|ECONNRESET/.test(why)) throw e;
+        reopened++;
+        await sleep(2000 * (k + 1));
+      }
+    }
     const bucket = this.bucket;
     this.env = {
       DB: this.t.db,
@@ -1905,7 +1919,7 @@ export function stressPart(part: number, parts: number) {
       for (const f of failures) byCheck.set(f.check, [...(byCheck.get(f.check) ?? []), f]);
       const by5 = new Map<string, ServerError[]>();
       for (const e of serverErrors) by5.set(`${e.status} ${e.route}`, [...(by5.get(`${e.status} ${e.route}`) ?? []), e]);
-      say(`\nStress part ${part}/${parts}, seed ${SEED}: ${passed}/${mine.length} weddings passed; ${checks - failures.length}/${checks} checks passed; ${serverErrors.length} server errors; ${rerunBatches} batches run again (database bridge); ${Math.round((Date.now() - started) / 1000)} s`);
+      say(`\nStress part ${part}/${parts}, seed ${SEED}: ${passed}/${mine.length} weddings passed; ${checks - failures.length}/${checks} checks passed; ${serverErrors.length} server errors; ${rerunBatches} batches run again (database bridge); ${reopened} databases made again; ${Math.round((Date.now() - started) / 1000)} s`);
       say('Slowest routes (p95 ms):');
       for (const r of routes.slice(0, 25)) say(`  ${String(r.p95).padStart(6)}  p50 ${String(r.p50).padStart(5)}  max ${String(r.max).padStart(6)}  n ${String(r.n).padStart(6)}  ${r.route}`);
       for (const [k, fs] of byCheck) say(`FAILED ${fs.length}x ${k}: wedding ${fs[0]!.wedding}: ${fs[0]!.detail}`);
