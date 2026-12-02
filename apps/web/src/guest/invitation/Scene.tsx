@@ -1218,14 +1218,17 @@ export function sceneArt(kind: Exclude<Scene, 'auto' | 'none'>, c: SceneColours,
   if (kind === 'photo') return { mount: photoMountArt(c) };
   // The flagships are painted scenes in files: the closed scene (bg), then two nearer layers loaded on the tap.
   const flag = FLAGSHIP[kind];
-  if (flag) return { bg: `url("/themes/${flag.dir}/bg.svg")`, mid: `url("/themes/${flag.dir}/mid.svg")`, fg: `url("/themes/${flag.dir}/fg.svg")` };
+  if (flag) {
+    const f = flagFiles(flag.dir);
+    return { cover: `${f.cover1080}.webp${V}`, poster: f.poster, bg: `${f.bg}.webp${V}`, mid: `${f.mid}.webp${V}`, fg: `${f.fg}.webp${V}`, particles: f.particles };
+  }
   if (kind === 'letter') return { ground: letterGround(c), top: letterPaper(c, 'top'), mid: letterPaper(c, 'mid'), bottom: letterPaper(c, 'bottom'), wisteria: wisteriaArt(c), seal: sealArt(c.envelope, initials) };
   return { night: nightArt(c) };
 }
 
 const LAYER: CSSProperties = { position: 'absolute', inset: 0, pointerEvents: 'none' };
 /** Scenes on light paper (the name sits in the ink colour on a light scrim). */
-const light3: string[] = ['bow', 'book', 'beach', 'letter', 'arch'];
+const light3: string[] = ['bow', 'book', 'beach', 'letter', 'arch', 'natives'];
 
 /**
  * The flagship scenes: where their layers live and where their light comes from (the focal point the camera
@@ -1235,7 +1238,43 @@ const FLAGSHIP: Partial<Record<Scene, { dir: string; focus: string; glow: string
   vineyard: { dir: 'vineyard-sunset', focus: '62% 42%', glow: '255,226,170' },
   arch: { dir: 'ivory-arch', focus: '50% 44%', glow: '255,248,236' },
   coastal: { dir: 'coastal-garden', focus: '70% 36%', glow: '255,250,232' },
+  natives: { dir: 'native-florals', focus: '50% 42%', glow: '255,246,226' },
+  outback: { dir: 'outback-red-earth', focus: '42% 52%', glow: '255,210,154' },
 };
+
+/**
+ * A flagship's painted files (tools/themes/paint_themes.py). `ART_V` changes whenever they are repainted, so the
+ * long cache on /themes/* (public/_headers) never serves an old picture.
+ */
+const ART_V = '2';
+const V = `?v=${ART_V}`;
+export const flagFiles = (dir: string) => {
+  const f = (name: string) => `/themes/${dir}/${name}`;
+  return {
+    cover750: f('cover-750'),
+    cover1080: f('cover-1080'),
+    landscape: f('cover-landscape-1920'),
+    poster: `${f('poster.webp')}${V}`,
+    bg: f('bg-1080'),
+    mid: f('mid-1080'),
+    fg: f('fg-1080'),
+    particles: `${f('particles.webp')}${V}`,
+    thumb: `${f('thumb-640.webp')}${V}`,
+  };
+};
+
+const IMG: CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center', display: 'block' };
+
+/** One painted layer: AVIF where the browser takes it, WebP otherwise, covering its box. */
+function Painted({ dir, name }: { dir: string; name: string }) {
+  const base = `/themes/${dir}/${name}`;
+  return (
+    <picture>
+      <source type="image/avif" srcSet={`${base}.avif${V}`} />
+      <img src={`${base}.webp${V}`} alt="" decoding="async" style={IMG} />
+    </picture>
+  );
+}
 
 /** Specks of light drifting up through an opening (each its own path and pace, the same every time). */
 function Motes({ colour, from = 0.5, n = 16 }: { colour: string; from?: number; n?: number }) {
@@ -1299,33 +1338,79 @@ export function SceneOverlay({
 
   const flag = FLAGSHIP[kind];
   if (flag) {
-    // About 2.8 s: a small press, then the camera pushes in towards the light while the near layers (loaded
+    // About 2.8 s: a small press, then the camera pushes in towards the light while the near layers (requested
     // only now) sweep past and the glow floods out; then the scene clears onto the card. Transform and opacity
-    // only. With less motion: the closed scene, then a plain fade.
+    // only. The closed scene is one painted still (the cover, the only picture on first paint; the far layer is
+    // fetched once the page is idle). With less motion: the poster, then a plain fade, no drift, no particles.
     const moving = open && !still;
+    const files = flagFiles(flag.dir);
     body = (
       <div style={{ ...LAYER, transformOrigin: flag.focus, animation: moving ? 'ylPress .42s cubic-bezier(.3,0,.2,1)' : undefined }}>
-        <style>{`@keyframes ylFlagDrift { from { transform: scale(1.02) } to { transform: scale(1.06) translateY(-.6%) } } @keyframes ylFlagMid { 0% { opacity: 0; transform: translateY(4%) scale(1) } 25% { opacity: 1 } 100% { opacity: .9; transform: translateY(-7%) scale(1.14) } } @keyframes ylFlagFg { 0% { opacity: 0; transform: scale(1.02) } 18% { opacity: 1 } 70% { opacity: 1 } 100% { opacity: 0; transform: scale(1.75) } } @keyframes ylFlagGlow { 0% { opacity: 0 } 55% { opacity: .55 } 100% { opacity: .9 } }`}</style>
+        <style>{`@keyframes ylFlagDrift { from { transform: scale(1.02) } to { transform: scale(1.06) translateY(-.6%) } } @keyframes ylFlagMid { 0% { opacity: 0; transform: translateY(4%) scale(1) } 25% { opacity: 1 } 100% { opacity: .9; transform: translateY(-7%) scale(1.14) } } @keyframes ylFlagFg { 0% { opacity: 0; transform: scale(1.02) } 18% { opacity: 1 } 70% { opacity: 1 } 100% { opacity: 0; transform: scale(1.75) } } @keyframes ylFlagGlow { 0% { opacity: 0 } 55% { opacity: .55 } 100% { opacity: .9 } } @keyframes ylFlagSpeck { 0% { transform: translate(0,0) rotate(0); opacity: 0 } 15% { opacity: .95 } 100% { transform: translate(var(--dx), -46cqh) rotate(var(--rot)); opacity: 0 } }`}</style>
         {/* The closed scene breathes very slowly (a held shot), then the camera pushes in. */}
         <div style={{ ...LAYER, transformOrigin: flag.focus, animation: moving || still ? undefined : 'ylFlagDrift 16s ease-in-out infinite alternate' }}>
           <div
             style={{
               ...LAYER,
-              backgroundImage: art.bg,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center',
               transformOrigin: flag.focus,
               transform: moving ? 'scale(1.22)' : 'scale(1)',
               transition: moving ? 'transform 2.8s cubic-bezier(.55,0,.18,1) .12s' : undefined,
               willChange: 'transform',
             }}
-          />
+          >
+            {moving && <Painted name="bg-1080" dir={flag.dir} />}
+            {still ? (
+              <img src={files.poster} alt="" decoding="async" style={IMG} />
+            ) : (
+              <div style={{ ...LAYER, opacity: moving ? 0 : 1, transition: 'opacity .7s ease .5s' }}>
+                <picture>
+                  {!contained && <source type="image/avif" media="(min-aspect-ratio: 4/3) and (min-width: 900px)" srcSet={`${files.landscape}.avif${V} 1920w`} sizes="100vw" />}
+                  {!contained && <source type="image/webp" media="(min-aspect-ratio: 4/3) and (min-width: 900px)" srcSet={`${files.landscape}.webp${V} 1920w`} sizes="100vw" />}
+                  <source type="image/avif" srcSet={`${files.cover750}.avif${V} 750w, ${files.cover1080}.avif${V} 1080w`} sizes={contained ? '390px' : '100vw'} />
+                  <img
+                    src={`${files.cover1080}.webp${V}`}
+                    srcSet={`${files.cover750}.webp${V} 750w, ${files.cover1080}.webp${V} 1080w`}
+                    sizes={contained ? '390px' : '100vw'}
+                    alt=""
+                    decoding="async"
+                    {...({ fetchpriority: hint ? 'high' : 'low' } as Record<string, string>)}
+                    style={IMG}
+                  />
+                </picture>
+              </div>
+            )}
+          </div>
         </div>
         {moving && (
           <>
-            <div style={{ ...LAYER, backgroundImage: art.mid, backgroundSize: 'cover', backgroundPosition: 'center', transformOrigin: flag.focus, animation: 'ylFlagMid 2.8s cubic-bezier(.4,0,.2,1) .15s both', willChange: 'transform, opacity' }} />
+            <div style={{ ...LAYER, transformOrigin: flag.focus, animation: 'ylFlagMid 2.8s cubic-bezier(.4,0,.2,1) .15s both', willChange: 'transform, opacity' }}>
+              <Painted name="mid-1080" dir={flag.dir} />
+            </div>
             <div style={{ ...LAYER, background: `radial-gradient(60% 45% at ${flag.focus}, rgba(${flag.glow},.95), rgba(${flag.glow},0) 70%)`, animation: 'ylFlagGlow 2.4s ease-in .5s both' }} />
-            <div style={{ ...LAYER, backgroundImage: art.fg, backgroundSize: 'cover', backgroundPosition: 'center', transformOrigin: flag.focus, animation: 'ylFlagFg 2.6s cubic-bezier(.5,0,.25,1) .1s both', willChange: 'transform, opacity' }} />
+            <div style={{ ...LAYER, transformOrigin: flag.focus, animation: 'ylFlagFg 2.6s cubic-bezier(.5,0,.25,1) .1s both', willChange: 'transform, opacity' }}>
+              <Painted name="fg-1080" dir={flag.dir} />
+            </div>
+            {/* Painted specks (motes, petals or seeds) from the theme's own sheet: eight cells of 128x256. */}
+            {Array.from({ length: 12 }, (_, i) => (
+              <span
+                key={i}
+                style={{
+                  position: 'absolute',
+                  left: `${f1(18 + rnd(i, 31) * 64)}%`,
+                  top: `${f1(48 + rnd(i, 32) * 34)}%`,
+                  width: 'clamp(14px,6cqw,30px)',
+                  aspectRatio: '1 / 2',
+                  backgroundImage: `url("${files.particles}")`,
+                  backgroundSize: '800% 100%',
+                  backgroundPosition: `${f1(((i % 8) / 7) * 100)}% 0`,
+                  opacity: 0,
+                  ['--dx' as string]: `${f1((rnd(i, 33) - 0.5) * 140)}px`,
+                  ['--rot' as string]: `${f1((rnd(i, 34) - 0.5) * 300)}deg`,
+                  animation: `ylFlagSpeck ${f1(2.2 + rnd(i, 35) * 1.4)}s ease-out ${f1(0.5 + rnd(i, 36) * 1.1)}s both`,
+                  willChange: 'transform, opacity',
+                }}
+              />
+            ))}
           </>
         )}
       </div>

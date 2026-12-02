@@ -11,11 +11,21 @@ export const coverSlug = (name: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
 /**
- * Designs whose new portrait cover (the artwork brief's, apps/web/public/themes/covers/<slug>.webp) has landed:
- * add a slug here when its file is committed. Every other design keeps its still in /covers.
+ * Designs whose new portrait cover (the artwork brief's, apps/web/public/themes/covers/<slug>.webp, 780x1040) has
+ * landed: the painted scenes (tools/themes/paint_themes.py). The painting carries no type: the tile sets the sample
+ * couple's names over it, in `ink` (light paintings) or cream (dark ones). Every other design keeps its still in /covers.
  */
-export const NEW_COVERS: ReadonlySet<string> = new Set<string>([]);
+export const NEW_COVERS: ReadonlyMap<string, { ink: string }> = new Map([
+  ['hunter-valley-vineyard-sunset', { ink: '#fbf6ea' }],
+  ['botanical-ivory-arch', { ink: '#3e4a3a' }],
+  ['coastal-garden', { ink: '#24474f' }],
+  ['native-florals', { ink: '#3a4634' }],
+  ['outback-red-earth', { ink: '#fbf6ea' }],
+]);
+/** Bumped whenever the painted covers are repainted (they are cached for a year). */
+const COVER_V = '2';
+export const paintedCover = (name: string) => NEW_COVERS.get(coverSlug(name));
 export const coverOf = (name: string) => {
   const slug = coverSlug(name);
-  return NEW_COVERS.has(slug) ? `/themes/covers/${slug}.webp` : `/covers/${slug}.jpg`;
+  return NEW_COVERS.has(slug) ? `/themes/covers/${slug}.webp?v=${COVER_V}` : `/covers/${slug}.jpg`;
 };

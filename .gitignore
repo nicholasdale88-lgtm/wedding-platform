@@ -18,3 +18,6 @@ __pycache__/
 # Venue and vendor research lists: they hold contact emails, never committed (tools/venues/build_seed.py)
 vendors/*.csv
 vendors/*.xlsx
+
+# Painted masters (tools/themes/paint_themes.py): kept local, only the sized files ship.
+tools/themes/masters/

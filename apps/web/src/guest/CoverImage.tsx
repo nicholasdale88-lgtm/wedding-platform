@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { contrast } from '../sales/tokens';
-import { coverOf } from './covers';
+import { coverOf, paintedCover } from './covers';
 import { nearestWax, WaxSeal } from './invitation/WaxSeal';
 import type { themeOf } from './themeKit';
 
@@ -12,7 +12,8 @@ import type { themeOf } from './themeKit';
 export function CoverImage({ name, active = false, eager = false, className = '', fallback }: { name: string; active?: boolean; eager?: boolean; className?: string; fallback: ReactNode }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <>{fallback}</>;
-  return (
+  const painted = paintedCover(name);
+  const img = (
     <img
       src={coverOf(name)}
       alt=""
@@ -24,6 +25,21 @@ export function CoverImage({ name, active = false, eager = false, className = ''
       onError={() => setFailed(true)}
       className={`block w-full aspect-[3/4] object-cover object-center ${className}`}
     />
+  );
+  if (!painted) return img;
+  // A painted scene (no type in the painting): the sample couple's names set over it, in our own lettering.
+  const dark = painted.ink === '#fbf6ea';
+  return (
+    <span className="relative block w-full">
+      {img}
+      <span
+        aria-hidden
+        className="absolute left-0 right-0 bottom-[10%] text-center font-script text-[22px] leading-none pointer-events-none"
+        style={{ color: painted.ink, textShadow: dark ? '0 1px 8px rgba(0,0,0,.55)' : '0 1px 0 rgba(255,255,255,.7), 0 0 12px rgba(255,255,255,.8)' }}
+      >
+        Harriet &amp; Theo
+      </span>
+    </span>
   );
 }
 

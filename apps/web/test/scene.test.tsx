@@ -48,21 +48,40 @@ describe('opening scenes', () => {
     }
   });
 
-  it('the flagships: a painted closed scene loads first; the nearer layers only once tapped; less motion stays still', () => {
-    for (const [kind, dir] of [['vineyard', 'vineyard-sunset'], ['arch', 'ivory-arch'], ['coastal', 'coastal-garden']] as const) {
+  it('the painted flagships: only the closed cover on first paint; bg, mid, fg and particles only once tapped; less motion shows the poster', () => {
+    const all = [['vineyard', 'vineyard-sunset'], ['arch', 'ivory-arch'], ['coastal', 'coastal-garden'], ['natives', 'native-florals'], ['outback', 'outback-red-earth']] as const;
+    for (const [kind, dir] of all) {
       expect(Object.values(SIGNATURE).some((d) => d.scene === kind)).toBe(true);
       const { container, rerender, unmount } = render(<SceneOverlay kind={kind} phase={0} colours={colours} initials="H & T" guestName="Harriet & Theo" />);
       const html = () => container.innerHTML;
-      expect(html()).toContain(`/themes/${dir}/bg.svg`);
-      expect(html()).not.toContain(`/themes/${dir}/mid.svg`);
-      expect(html()).not.toContain(`/themes/${dir}/fg.svg`);
+      expect(html()).toContain(`/themes/${dir}/cover-1080.webp`);
+      expect(html()).toContain(`/themes/${dir}/cover-750.avif`);
+      for (const later of ['bg-1080', 'mid-1080', 'fg-1080', 'particles.webp']) expect(html()).not.toContain(`/themes/${dir}/${later}`);
+      expect(html()).not.toContain('.svg');
       expect(container.textContent).toContain('Harriet & Theo');
       rerender(<SceneOverlay kind={kind} phase={1} colours={colours} initials="H & T" guestName="Harriet & Theo" />);
-      expect(html()).toContain(`/themes/${dir}/mid.svg`);
-      expect(html()).toContain(`/themes/${dir}/fg.svg`);
+      for (const later of ['bg-1080.avif', 'mid-1080.avif', 'fg-1080.webp', 'particles.webp']) expect(html()).toContain(`/themes/${dir}/${later}`);
       rerender(<SceneOverlay kind={kind} phase={3} colours={colours} initials="H & T" guestName="Harriet & Theo" />);
       expect(container.querySelector('[data-scene]')).toBeNull();
       unmount();
+      // sceneArt names the same files.
+      const art = sceneArt(kind, colours, 'H & T');
+      expect(art.cover).toBe(`/themes/${dir}/cover-1080.webp?v=2`);
+      expect(art.particles).toContain(`/themes/${dir}/particles.webp`);
+    }
+  });
+
+  it('a painted flagship with less motion: the poster, then a plain fade (no layers, no particles)', () => {
+    const mm = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia;
+    try {
+      const { container, rerender } = render(<SceneOverlay kind="arch" phase={0} colours={colours} initials="H & T" guestName="Harriet & Theo" />);
+      expect(container.innerHTML).toContain('/themes/ivory-arch/poster.webp');
+      expect(container.innerHTML).not.toContain('cover-1080');
+      rerender(<SceneOverlay kind="arch" phase={1} colours={colours} initials="H & T" guestName="Harriet & Theo" />);
+      for (const later of ['bg-1080', 'mid-1080', 'fg-1080', 'particles']) expect(container.innerHTML).not.toContain(later);
+    } finally {
+      window.matchMedia = mm;
     }
   });
 

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><defs><radialGradient id="g" cx=".38" cy=".34" r=".75"><stop offset="0" stop-color="#e6c484"/><stop offset=".55" stop-color="#d9a441"/><stop offset="1" stop-color="#8d6b2a"/></radialGradient><filter id="d" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".05" numOctaves="2" seed="140"/><feDisplacementMap in="SourceGraphic" scale="5"/></filter></defs>
+<ellipse cx="84" cy="88" rx="66" ry="64" fill="#2a1a0a" opacity=".28"/>
+<path filter="url(#d)" fill="url(#g)" d="M147.9 80.0Q147.9 80.0 144.7 87.0Q141.6 94.1 139.8 101.0Q138.0 107.9 134.9 114.6Q131.8 121.3 125.5 125.2Q119.2 129.2 114.3 135.0Q109.3 140.9 101.6 141.0Q93.9 141.0 87.0 142.4Q80.0 143.8 72.5 144.8Q65.0 145.8 57.7 143.7Q50.3 141.6 44.8 136.3Q39.3 131.0 32.5 127.1Q25.8 123.3 21.9 116.5Q18.1 109.8 17.8 102.0Q17.5 94.3 16.8 87.1Q16.2 80.0 14.8 72.4Q13.3 64.8 16.3 57.8Q19.3 50.8 22.7 43.9Q26.1 37.0 33.4 33.9Q40.8 30.8 46.0 25.5Q51.2 20.2 58.3 18.3Q65.5 16.4 72.7 15.2Q80.0 14.1 87.5 14.1Q95.0 14.2 102.1 16.9Q109.1 19.5 114.4 24.9Q119.6 30.3 126.6 33.8Q133.6 37.2 137.0 44.1Q140.5 50.9 143.3 57.9Q146.0 64.9 147.0 72.5Z"/>
+<circle cx="80" cy="80" r="47" fill="none" stroke="#8d6b2a" stroke-width="4" opacity=".55"/>
+<circle cx="78" cy="78" r="44" fill="#e6c484" opacity=".18"/>
+<g id="initials" data-initials=""/>
+<path d="M44 46q8-12 22-16" stroke="#fffaf0" stroke-width="4" stroke-linecap="round" fill="none" opacity=".8"/>
+</svg>

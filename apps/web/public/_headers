@@ -15,6 +15,10 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+# The painted themes (tools/themes/paint_themes.py): long-cached; the app asks for them with ?v=<n>, bumped on a repaint.
+/themes/*
+  Cache-Control: public, max-age=31536000, immutable
+
 # The public sales pages and the vendor directory may be found by search engines (everything else stays
 # unlisted: guest links are private).
 /

@@ -70,10 +70,12 @@ export const NAMES_STYLES: Record<NamesStyle, { label: string; font: string; var
  * for it. Any design can have any scene (Setup → Extras → Opening scene); these come with theirs.
  */
 export const SIGNATURE: Record<string, Palette & { style: string; mood: string; scene: Exclude<Scene, 'auto' | 'none'> }> = {
-  // The flagships: painted, layered scenes (apps/web/public/themes, drawn by tools/themes/flagships.py).
-  'Hunter Valley Vineyard Sunset': { paper: '#fbf5ea', ink: '#3b2f26', accent: '#c9934e', soft: '#efd9bd', envelope: '#5a4a32', style: 'Late gold light over the vine rows and soft hills', mood: 'Garden & rustic', scene: 'vineyard' },
+  // The flagships: painted, layered scenes (apps/web/public/themes, painted by tools/themes/paint_themes.py).
+  'Hunter Valley Vineyard Sunset': { paper: '#fbf5ea', ink: '#3b2f26', accent: '#c9934e', soft: '#efd9bd', envelope: '#5a4a32', style: 'Hunter Valley at golden hour: vine rows, gum trees and soft hills', mood: 'Garden & rustic', scene: 'vineyard' },
   'Botanical Ivory Arch': { paper: '#fbf7f0', ink: '#3e4a3a', accent: '#c4a073', soft: '#f1d7cf', envelope: '#efe4d2', style: 'An ivory arch, greenery and blush roses framing your names', mood: 'Romantic', scene: 'arch' },
-  'Coastal Garden': { paper: '#f8f8f3', ink: '#24474f', accent: '#c7a35e', soft: '#cfe4e1', envelope: '#e9dcc0', style: 'A garden path through the dune grass to the sea', mood: 'Coastal & bright', scene: 'coastal' },
+  'Coastal Garden': { paper: '#f8f8f3', ink: '#24474f', accent: '#c7a35e', soft: '#cfe4e1', envelope: '#e9dcc0', style: 'An Australian beach: a sandstone headland, banksia and pigface, soft surf', mood: 'Coastal & bright', scene: 'coastal' },
+  'Native Florals': { paper: '#f8f5ee', ink: '#3a4634', accent: '#b98a3e', soft: '#dfe6d6', envelope: '#e6e0cf', style: 'Waratah, banksia, wattle and eucalyptus leaves, painted on ivory', mood: 'Garden & rustic', scene: 'natives' },
+  'Outback Red Earth': { paper: '#f7efe4', ink: '#4a2a20', accent: '#d9a441', soft: '#efd2bd', envelope: '#c9825a', style: 'Ochre dunes, spinifex and desert peas under a big dusk sky', mood: 'Moody & luxe', scene: 'outback' },
   // Then the finished scenes, the ones still to be brought up to the same bar last (docs/SCENE_AUDIT.md).
   'Rosewood Doors': { paper: '#fbf3f1', ink: '#4a1f2b', accent: '#c9a27a', soft: '#ecd0cf', envelope: '#5c2a35', style: 'Regency romance: pressed floral doors swing open', mood: 'Romantic', scene: 'doors' },
   'Satin Bow': { paper: '#fbf6f3', ink: '#4a1f2b', accent: '#c9a27a', soft: '#f1e3df', envelope: '#7a1f2e', style: 'Classic: a burgundy satin bow and pearl untie', mood: 'Classic', scene: 'bow' },
