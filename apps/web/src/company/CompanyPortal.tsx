@@ -1369,6 +1369,17 @@ function Settings({ onNote }: { onNote: (s: string) => void }) {
           The “For venues &amp; vendors” page
         </label>
       </section>
+      <section className={card} aria-label="Couple admin">
+        <H sub="The new couple menu (one bar on a phone, a slim sidebar on a computer, Seating's Auto-seat and Plan options) and the Home banner photo. Off: only the sample and the company's own wedding have them. On: every wedding. Switching off brings back today's; nothing is lost.">Couple admin</H>
+        <label className="flex items-center gap-2 text-[15px] cursor-pointer min-h-[44px]">
+          <input type="checkbox" checked={s.oneBarNav ?? false} onChange={(e) => setS({ ...s, oneBarNav: e.target.checked })} className="w-[20px] h-[20px] accent-[#7a3b4f]" />
+          The new couple menu, for every wedding
+        </label>
+        <label className="flex items-center gap-2 text-[15px] cursor-pointer min-h-[44px]">
+          <input type="checkbox" checked={s.homeBannerPhoto ?? false} onChange={(e) => setS({ ...s, homeBannerPhoto: e.target.checked })} className="w-[20px] h-[20px] accent-[#7a3b4f]" />
+          The Home banner photo, for every wedding
+        </label>
+      </section>
       {problem && <Problem text={problem} />}
       <button type="button" className={`${primary} self-start`} disabled={busy} onClick={() => void save()}>
         {busy ? 'Saving…' : 'Save settings'}

@@ -6,13 +6,14 @@ import { DEMO_WID } from '../try/demoMode';
 import { themeOf } from '../guest/themeKit';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError, type Me, type Overview } from '../lib/api';
-import { resetMeCache } from '../lib/ProfileSwitch';
+import { resetMeCache, useMe } from '../lib/ProfileSwitch';
 import { rememberPlace } from '../lib/places';
 import { coupleName } from '../lib/remember';
 import { BottomTabBar, TAB_BAR_H, useTabBarScrollPadding, type Tab } from '../lib/BottomTabBar';
 import { DEFAULT_LOOK, lookVars } from './AdminLook';
 import { confirmLeave, LeaveGuard } from './leave';
 import { TellUs } from './TellUs';
+import { OneBarCtx, PAGE_TITLE, useHideOnScroll, useKeyboardOpen } from './chrome';
 import { Pill, useAutoRefresh, useMedia } from './ui';
 import { initialsOf, sealDate, sealWords, WaxSeal } from '../guest/invitation/WaxSeal';
 
@@ -499,19 +500,51 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
   };
   const [more, setMore] = useState(false);
   const [feedback, setFeedback] = useState(false);
+  const [ask, setAsk] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [actions, setActions] = useState(0);
   const add = useCallback((n: number) => setActions((c) => c + n), []);
   const actionsCtx = useMemo(() => ({ slot, add }), [slot, add]);
-  const { items } = useMenu();
+  const { items, tab } = useMenu();
   const go = useNavigate();
   const demo = wid === DEMO_WID;
+  const oneBar = useOneBarFlag(wid, o);
+  const me = useMe();
+  const staff = !demo && !!(me?.user.superAdmin || me?.user.staff);
+  const keyboard = useKeyboardOpen(mob && oneBar);
+  const hideTitle = useHideOnScroll(mob && oneBar && !more && !ask && !keyboard);
   const acts = actions > 0;
   // What sits along the bottom of a phone, above the safe area: the tab bar and the page's actions (the sample's
   // bar is at the top of the page on a phone, in its flow: send-15).
   const below = TAB_BAR_H + (acts ? ACTIONS_H : 0);
   useTabBarScrollPadding(mob, below - TAB_BAR_H);
+  // The new phone title bar: anything scrolled into view stops below it.
+  useEffect(() => {
+    if (!(mob && oneBar)) return;
+    const root = document.documentElement;
+    const was = root.style.scrollPaddingTop;
+    root.style.scrollPaddingTop = `calc(${TITLE_H + 12}px + env(safe-area-inset-top))`;
+    return () => {
+      root.style.scrollPaddingTop = was;
+    };
+  }, [mob, oneBar]);
   const unread = o?.nav.messages ?? 0;
+  const title = event === ALL_EVENTS && tab === 'overview' ? 'Account' : (PAGE_TITLE[tab] ?? 'Home');
+  const askButton = (tone: 'dark' | 'light') => (
+    <button
+      type="button"
+      aria-label="Ask"
+      title="Ask"
+      aria-haspopup="dialog"
+      aria-expanded={ask}
+      onClick={() => setAsk((x) => !x)}
+      className={`flex-none w-11 h-11 inline-flex items-center justify-center rounded-full border-0 cursor-pointer ${ring} ${tone === 'dark' ? 'bg-[rgba(243,236,214,.1)] text-[#f3ecd6] hover:bg-[rgba(243,236,214,.18)]' : 'bg-[var(--adm-card,#fbf8f0)] text-[var(--adm-ink,#33402f)] shadow-[inset_0_0_0_1px_var(--adm-line,#e2d7bc)] hover:bg-[var(--adm-tint,#efe7d3)]'}`}
+    >
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        {ICON.spark}
+      </svg>
+    </button>
+  );
 
   if (mob) {
     const icons: Record<string, ReactNode> = { home: ICON.overview, guests: ICON.guests, invitation: ICON.pages, plan: ICON.planner };
@@ -529,6 +562,51 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
         },
       }));
     tabs.push({ key: 'more', label: 'More', icon: ICON.more, on: more || items.some((m) => m.key === 'settings' && m.on), badge: unread, onClick: () => setMore((x) => !x), opens: { expanded: more } });
+    const bar = <BottomTabBar label="Admin" tabs={tabs} colours={{ bg: 'var(--adm-card,#fbf8f0)', line: 'var(--adm-line,#e2d7bc)', on: 'var(--adm-ink,#33402f)', off: 'var(--adm-muted,#5b6a52)', badge: '#a4553c' }} className={oneBar && keyboard ? '!hidden' : ''} />;
+    const sheet = more && <MoreSheet oneBar={oneBar} name={name} staff={staff} onAsk={() => setAsk(true)} onClose={() => setMore(false)} onSignOut={signOut} onFeedback={demo ? undefined : () => setFeedback(true)} />;
+    const actionSlot = (
+      <div
+        ref={setSlot}
+        data-phone-actions
+        className={acts && !(oneBar && keyboard) ? 'fixed inset-x-0 z-[29] flex gap-2 px-4 py-2 bg-[var(--adm-bg,#f6f0e2)] shadow-[0_-6px_16px_rgba(51,64,47,.08)] print:hidden' : 'hidden'}
+        style={{ bottom: `calc(${TAB_BAR_H}px + env(safe-area-inset-bottom))` }}
+      />
+    );
+    if (oneBar) {
+      // Job 48: a slim title bar (the seal, the page's name, Ask) that slides away as you scroll down, and the
+      // five tabs along the bottom as the only menu. No ← Home, no floating Ask, no event chip in the bar.
+      return (
+        <OneBarCtx.Provider value>
+          <ActionsCtx.Provider value={actionsCtx}>
+            <div style={{ ...looks(o, event), backgroundImage: 'radial-gradient(1200px 420px at 70% -120px, var(--adm-tint,#f3ecd6), transparent 70%)' }} className="adm min-h-screen bg-[var(--adm-bg,#f6f0e2)] text-[14px] text-[var(--adm-ink,#33402f)] transition-colors duration-300">
+              <LeaveGuard />
+              <header
+                data-title-bar
+                style={{ backgroundImage: SIDE, transform: hideTitle ? `translateY(-${TITLE_H}px)` : 'none' }}
+                className="fixed top-0 inset-x-0 z-[15] bg-[var(--adm-ink,#33402f)] text-[#f3ecd6] pt-[env(safe-area-inset-top)] transition-[transform,background-color] duration-200 motion-reduce:transition-none border-b border-[rgba(214,183,128,.45)] shadow-[0_6px_20px_rgba(30,10,20,.18)] print:hidden"
+              >
+                <div className="relative h-[52px] flex items-center justify-between gap-2 px-3">
+                  <HeaderSeal o={o} px={44} path={path} />
+                  <div data-page-title className="absolute inset-y-0 left-[68px] right-[68px] flex items-center justify-center font-display font-medium text-[21px] leading-none truncate pointer-events-none">
+                    <span className="truncate">{title}</span>
+                  </div>
+                  {askButton('dark')}
+                </div>
+              </header>
+              <main className="min-w-0 px-4" style={{ paddingTop: `calc(${TITLE_H + 16}px + env(safe-area-inset-top))`, paddingBottom: `calc(${below + 40}px + env(safe-area-inset-bottom))` }}>
+                {demo && <DemoBar inline />}
+                {children}
+              </main>
+              {actionSlot}
+              {bar}
+              {sheet}
+              {feedback && <FeedbackDialog wid={wid} onClose={() => setFeedback(false)} />}
+              <AskAnywhere chip={false} open={ask} onOpenChange={setAsk} />
+            </div>
+          </ActionsCtx.Provider>
+        </OneBarCtx.Provider>
+      );
+    }
     return (
       <ActionsCtx.Provider value={actionsCtx}>
         <div style={{ ...looks(o, event), backgroundImage: 'radial-gradient(1200px 420px at 70% -120px, var(--adm-tint,#f3ecd6), transparent 70%)' }} className="adm min-h-screen bg-[var(--adm-bg,#f6f0e2)] text-[14px] text-[var(--adm-ink,#33402f)] transition-colors duration-300">
@@ -544,18 +622,49 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
             {children}
           </main>
           {/* The page's main actions (PhoneActions), just above the tab bar (and the sample's bar). */}
-          <div
-            ref={setSlot}
-            data-phone-actions
-            className={acts ? 'fixed inset-x-0 z-[29] flex gap-2 px-4 py-2 bg-[var(--adm-bg,#f6f0e2)] shadow-[0_-6px_16px_rgba(51,64,47,.08)] print:hidden' : 'hidden'}
-            style={{ bottom: `calc(${TAB_BAR_H}px + env(safe-area-inset-bottom))` }}
-          />
-          <BottomTabBar label="Admin" tabs={tabs} colours={{ bg: 'var(--adm-card,#fbf8f0)', line: 'var(--adm-line,#e2d7bc)', on: 'var(--adm-ink,#33402f)', off: 'var(--adm-muted,#5b6a52)', badge: '#a4553c' }} />
-          {more && <MoreSheet onClose={() => setMore(false)} onSignOut={signOut} onFeedback={demo ? undefined : () => setFeedback(true)} />}
+          {actionSlot}
+          {bar}
+          {sheet}
           {feedback && <FeedbackDialog wid={wid} onClose={() => setFeedback(false)} />}
           <AskAnywhere bottom={below + 12} />
         </div>
       </ActionsCtx.Provider>
+    );
+  }
+
+  if (oneBar) {
+    // Job 49: a 168px sidebar (the 60px seal and the script names, then the same five as the phone), no top bar,
+    // a 48px title row in a centred 960px column, and More as a panel beside the sidebar.
+    return (
+      <OneBarCtx.Provider value>
+        <div style={{ ...looks(o, event), backgroundImage: 'radial-gradient(1200px 420px at 70% -120px, var(--adm-tint,#f3ecd6), transparent 70%)' }} className="adm grid min-h-screen bg-[var(--adm-bg,#f6f0e2)] text-[14px] text-[var(--adm-ink,#33402f)] transition-colors duration-300 grid-cols-[168px_minmax(0,1fr)]">
+          <LeaveGuard />
+          <aside data-slim-sidebar style={{ backgroundImage: SIDE }} className="bg-[var(--adm-ink,#33402f)] text-[#f3ecd6] flex flex-col sticky top-0 z-[15] w-[168px] min-w-0 h-screen pt-4 pb-4 transition-colors duration-300 border-r border-[rgba(214,183,128,.4)] shadow-[6px_0_30px_rgba(30,10,20,.12)]">
+            <div className="px-4 flex flex-col gap-2 pb-4">
+              <div className="w-fit">
+                <HeaderSeal o={o} px={60} path={path} />
+              </div>
+              <div className="font-script text-[30px] leading-[1.15] min-h-[35px] [overflow-wrap:anywhere]">{name}</div>
+            </div>
+            <SlimNav moreOpen={more} onMore={() => setMore((x) => !x)} />
+          </aside>
+          <main className={`min-w-0 px-6 ${demo ? 'pb-[110px]' : 'pb-[60px]'}`}>
+            <div className="max-w-[960px] mx-auto">
+              <div data-title-row className="sticky top-0 z-[14] h-[48px] mb-4 flex items-center justify-between gap-3 bg-[var(--adm-bg,#f6f0e2)]">
+                <div data-page-title className="font-display font-medium text-[26px] leading-none truncate">
+                  {title}
+                </div>
+                {askButton('light')}
+              </div>
+              {children}
+            </div>
+          </main>
+          {more && <MorePanel name={name} staff={staff} onAsk={() => setAsk(true)} onClose={() => setMore(false)} onSignOut={signOut} onFeedback={demo ? undefined : () => setFeedback(true)} />}
+          {feedback && <FeedbackDialog wid={wid} onClose={() => setFeedback(false)} />}
+          {demo && <DemoBar beside left={168} />}
+          <AskAnywhere chip={false} open={ask} onOpenChange={setAsk} />
+        </div>
+      </OneBarCtx.Provider>
     );
   }
 
@@ -573,10 +682,15 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
         <SideNav />
         <div className="mt-auto flex flex-col gap-[14px] py-4 px-3 border-t border-[rgba(243,236,214,.18)]">
           {o?.daysToGo !== null && o?.daysToGo !== undefined && <div className="font-display text-[22px] italic">{o.daysToGo} days to go</div>}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 flex-wrap">
             <Link to={path('help', ALL_EVENTS)} className="inline-flex items-center min-h-[44px] text-[12px] underline !text-[#cfd8bb]">
               Help
             </Link>
+            {staff && (
+              <Link to="/company" onClick={() => rememberPlace('company')} className="inline-flex items-center min-h-[44px] text-[12px] underline !text-[#cfd8bb]">
+                Company portal
+              </Link>
+            )}
             <button onClick={signOut} className="inline-flex items-center min-h-[44px] p-0 border-0 bg-transparent text-[#cfd8bb] text-[12px] underline cursor-pointer">
               Sign out
             </button>
@@ -591,6 +705,112 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
       </main>
       {wid === DEMO_WID ? <DemoBar beside /> : <FeedbackButton wid={wid} />}
       <AskAnywhere lift={wid === DEMO_WID} />
+    </div>
+  );
+}
+
+/** The phone title bar's height (Job 48), above the safe area. */
+const TITLE_H = 52;
+
+/**
+ * Whether this wedding has the new menu (oneBarNav). Until the overview says, the answer this device last had
+ * (so the chrome doesn't change under the couple as the page loads); the sample always has it.
+ */
+function useOneBarFlag(wid: string, o: Overview | null) {
+  const known = o?.flags?.oneBarNav;
+  const key = `wp.admin.onebar.${wid}`;
+  useEffect(() => {
+    if (known === undefined) return;
+    try {
+      localStorage.setItem(key, known ? '1' : '0');
+    } catch {
+      /* the overview says again next time */
+    }
+  }, [key, known]);
+  if (known !== undefined) return known;
+  if (wid === DEMO_WID) return true;
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Job 49: the computer's slim sidebar menu. The same five as the phone (Home, Guests, Invitation, Plan, More), an
+ * icon and a label each, full width and 44px or more; the current one marked by a cream accent on the left, a
+ * soft tint and a heavier weight (not by colour alone). Messages, Settings, Help and Sign out live in More.
+ */
+function SlimNav({ moreOpen, onMore }: { moreOpen: boolean; onMore: () => void }) {
+  const { items } = useMenu();
+  const { overview: o } = useAdmin();
+  const icons: Record<string, ReactNode> = { home: ICON.overview, guests: ICON.guests, invitation: ICON.pages, plan: ICON.planner };
+  const settingsOn = items.some((m) => m.key === 'settings' && m.on);
+  const cls = (on: boolean) =>
+    `relative flex items-center gap-3 w-full min-h-[44px] py-[10px] pl-4 pr-3 text-[15px] no-underline text-left border-0 cursor-pointer ${ring} ${
+      on ? 'bg-[rgba(243,236,214,.1)] !text-[#f3ecd6] font-semibold' : 'bg-transparent !text-[#cfd8bb] hover:bg-[rgba(243,236,214,.06)] hover:!text-[#f3ecd6]'
+    }`;
+  const accent = (on: boolean) => <span aria-hidden className="absolute left-0 top-[6px] bottom-[6px] w-[3px] rounded-r-full" style={{ background: on ? '#f3ecd6' : 'transparent' }} />;
+  const icon = (k: ReactNode) => (
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="flex-none">
+      {k}
+    </svg>
+  );
+  return (
+    <nav aria-label="Admin" className="flex flex-col">
+      {items
+        .filter((m) => m.key !== 'settings')
+        .map((m) => (
+          <Link
+            key={m.key}
+            to={m.to}
+            aria-current={m.on ? 'page' : undefined}
+            onClick={(e) => {
+              if (!confirmLeave()) e.preventDefault();
+            }}
+            className={cls(m.on)}
+          >
+            {accent(m.on)}
+            {icon(icons[m.key])}
+            <span className="flex-1 truncate">{m.label}</span>
+            {m.badge && <span className="text-[12px] tabular-nums opacity-80">{m.badge}</span>}
+          </Link>
+        ))}
+      <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen} aria-current={settingsOn ? 'page' : undefined} onClick={onMore} className={cls(moreOpen || settingsOn)}>
+        {accent(moreOpen || settingsOn)}
+        {icon(ICON.more)}
+        <span className="flex-1">More</span>
+        {!!o?.nav.messages && <span className="text-[12px] tabular-nums opacity-80">{o.nav.messages}</span>}
+      </button>
+    </nav>
+  );
+}
+
+/**
+ * Job 49: More on a computer, a panel (about 320px) beside the slim sidebar: Ask, the switched-on tools (Messages,
+ * Texts, Photos, Wedding party), Settings & Account, Help, the days to go, the event switch (two or more events
+ * only), Feedback & ideas, the company portal (staff) and Sign out. Not the names or the seal: they stay in the
+ * sidebar. Escape or a click elsewhere closes it.
+ */
+function MorePanel({ name, staff, onAsk, onClose, onSignOut, onFeedback }: { name: string; staff: boolean; onAsk: () => void; onClose: () => void; onSignOut: () => void; onFeedback?: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const away = (e: MouseEvent) => {
+      const t = e.target as Element;
+      if (!box.current?.contains(t) && !t.closest?.('[data-slim-sidebar]')) onClose();
+    };
+    document.addEventListener('keydown', esc);
+    document.addEventListener('mousedown', away);
+    box.current?.focus();
+    return () => {
+      document.removeEventListener('keydown', esc);
+      document.removeEventListener('mousedown', away);
+    };
+  }, [onClose]);
+  return (
+    <div ref={box} tabIndex={-1} role="dialog" aria-label="More" data-more-panel className="fixed z-[35] left-[176px] bottom-4 w-[320px] max-h-[calc(100vh-32px)] overflow-y-auto flex flex-col gap-2 p-3 rounded-[18px] bg-[var(--adm-bg,#f6f0e2)] text-[var(--adm-ink,#33402f)] border border-[var(--adm-line,#e2d7bc)] shadow-[0_18px_48px_rgba(30,10,20,.25)] outline-none">
+      <MoreRows panel name={name} staff={staff} onAsk={onAsk} onClose={onClose} onSignOut={onSignOut} onFeedback={onFeedback} />
     </div>
   );
 }
@@ -698,15 +918,12 @@ const ICON: Record<string, ReactNode> = {
 };
 
 /**
- * Phones: More (send-11, Job 26), a sheet up from the bottom. The event switcher at the top (tap your event to
- * change it), then the switched-on tools that live inside the four places (Messages, Texts, Photos, Wedding
- * party), then Settings & Account, Help, Feedback & ideas and a full-width Sign out. Escape, the close button
- * or a tap above it closes it.
+ * Phones: More (send-11, Job 26), a sheet up from the bottom. With the new menu (Job 48) it opens with the
+ * couple's names and Ask; the event switcher shows only when there are two or more events. Escape, the close
+ * button or a tap above it closes it.
  */
-function MoreSheet({ onClose, onSignOut, onFeedback }: { onClose: () => void; onSignOut: () => void; onFeedback?: () => void }) {
-  const { overview: o, event, path } = useAdmin();
-  const { items, tab } = useMenu();
-  const go = useNavigate();
+function MoreSheet({ oneBar = false, name, staff, onAsk, onClose, onSignOut, onFeedback }: { oneBar?: boolean; name: string; staff: boolean; onAsk: () => void; onClose: () => void; onSignOut: () => void; onFeedback?: () => void }) {
+  const { overview: o, event } = useAdmin();
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -719,20 +936,6 @@ function MoreSheet({ onClose, onSignOut, onFeedback }: { onClose: () => void; on
       document.body.style.overflow = prev;
     };
   }, [onClose]);
-  const to = (where: string) => {
-    if (!confirmLeave()) return;
-    onClose();
-    go(where);
-  };
-  const tools = items.flatMap((m) => m.children);
-  const row = (on: boolean) =>
-    `flex items-center gap-3 w-full min-h-[52px] px-4 rounded-[14px] border text-left text-[16px] cursor-pointer no-underline !text-[var(--adm-ink,#33402f)] ${on ? 'border-[var(--adm-ink,#33402f)] bg-[var(--adm-tint,#f3ecd6)] font-semibold' : 'border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)]'}`;
-  const icon = (k: string) => (
-    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="flex-none">
-      {ICON[k] ?? ICON.list}
-    </svg>
-  );
-  const settingsOn = items.some((m) => m.key === 'settings' && m.on) && tab !== 'help';
   return (
     <div style={{ ...looks(o, event), zoom: 1 }} className="fixed inset-0 z-[35] flex flex-col justify-end">
       <div onClick={onClose} className="absolute inset-0 bg-[rgba(51,64,47,.35)]" />
@@ -747,60 +950,124 @@ function MoreSheet({ onClose, onSignOut, onFeedback }: { onClose: () => void; on
         <span aria-hidden className="block mx-auto w-10 h-1 rounded-full bg-[var(--adm-line,#d8ceb6)]" />
         <div className="flex items-start justify-between gap-3">
           <div className="flex-1 min-w-0">
-            <EventSwitcher tone="light" inline onDone={onClose} />
+            {oneBar ? (
+              <div className="font-script text-[28px] leading-[1.15] min-h-[44px] flex items-center [overflow-wrap:anywhere]">{name}</div>
+            ) : (
+              <EventSwitcher tone="light" inline onDone={onClose} />
+            )}
           </div>
           <button type="button" aria-label="Close" onClick={onClose} className="flex-none w-11 h-11 rounded-full border border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f0)] text-[20px] cursor-pointer">
             ×
           </button>
         </div>
-        {tools.length > 0 && (
-          <nav aria-label="Tools" className="flex flex-col gap-1">
-            {tools.map((s) => (
-              <button key={s.key} type="button" aria-current={s.on ? 'page' : undefined} onClick={() => to(s.to)} className={row(s.on)}>
-                {icon(s.key)}
-                <span className="flex-1">{s.label}</span>
-                {s.badge && <span className="text-[13px] tabular-nums text-[var(--adm-muted,#5b6a52)]">{s.badge}</span>}
-              </button>
-            ))}
-          </nav>
-        )}
-        <nav aria-label="Account" className="flex flex-col gap-1">
-          <button type="button" aria-current={settingsOn ? 'page' : undefined} onClick={() => to(path('settings', ALL_EVENTS))} className={row(settingsOn)}>
-            {icon('settings')}
-            <span className="flex-1">Settings &amp; Account</span>
-          </button>
-          <Link
-            to={path('help', ALL_EVENTS)}
-            aria-current={tab === 'help' ? 'page' : undefined}
-            onClick={(e) => {
-              if (!confirmLeave()) return e.preventDefault();
-              onClose();
-            }}
-            className={row(tab === 'help')}
-          >
-            {icon('help')}
-            <span className="flex-1">Help</span>
-          </Link>
-          {onFeedback && tab !== 'help' && (
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => {
-                onClose();
-                onFeedback();
-              }}
-              className={row(false)}
-            >
-              {icon('idea')}
-              <span className="flex-1">Feedback &amp; ideas</span>
-            </button>
-          )}
-        </nav>
-        <Pill onClick={onSignOut} className="self-stretch min-h-[48px]">
-          Sign out
-        </Pill>
+        <MoreRows oneBar={oneBar} name={name} staff={staff} onAsk={onAsk} onClose={onClose} onSignOut={onSignOut} onFeedback={onFeedback} />
       </div>
     </div>
+  );
+}
+
+/** More's rows, on a phone's sheet or a computer's panel (Jobs 26, 48 and 49). */
+function MoreRows({ oneBar = false, panel = false, staff, onAsk, onClose, onSignOut, onFeedback }: { oneBar?: boolean; panel?: boolean; name: string; staff: boolean; onAsk: () => void; onClose: () => void; onSignOut: () => void; onFeedback?: () => void }) {
+  const { overview: o, path } = useAdmin();
+  const { items, tab } = useMenu();
+  const go = useNavigate();
+  const fresh = oneBar || panel;
+  const to = (where: string) => {
+    if (!confirmLeave()) return;
+    onClose();
+    go(where);
+  };
+  const tools = items.flatMap((m) => m.children);
+  const row = (on: boolean) =>
+    `flex items-center gap-3 w-full ${panel ? 'min-h-[48px]' : 'min-h-[52px]'} px-4 rounded-[14px] border text-left text-[16px] cursor-pointer no-underline !text-[var(--adm-ink,#33402f)] ${on ? 'border-[var(--adm-ink,#33402f)] bg-[var(--adm-tint,#f3ecd6)] font-semibold' : 'border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)]'}`;
+  const icon = (k: string) => (
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="flex-none">
+      {ICON[k] ?? ICON.list}
+    </svg>
+  );
+  const settingsOn = items.some((m) => m.key === 'settings' && m.on) && tab !== 'help';
+  const several = (o?.events.length ?? 0) > 1;
+  return (
+    <>
+      {fresh && (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => {
+            onClose();
+            onAsk();
+          }}
+          className={row(false)}
+        >
+          {icon('spark')}
+          <span className="flex-1">Ask</span>
+        </button>
+      )}
+      {/* The event switch: on the new menu only when there are two or more events (Jobs 48 and 49). */}
+      {fresh && several && <EventSwitcher tone="light" inline onDone={onClose} />}
+      {tools.length > 0 && (
+        <nav aria-label="Tools" className="flex flex-col gap-1">
+          {tools.map((s) => (
+            <button key={s.key} type="button" aria-current={s.on ? 'page' : undefined} onClick={() => to(s.to)} className={row(s.on)}>
+              {icon(s.key)}
+              <span className="flex-1">{s.label}</span>
+              {s.badge && <span className="text-[13px] tabular-nums text-[var(--adm-muted,#5b6a52)]">{s.badge}</span>}
+            </button>
+          ))}
+        </nav>
+      )}
+      <nav aria-label="Account" className="flex flex-col gap-1">
+        <button type="button" aria-current={settingsOn ? 'page' : undefined} onClick={() => to(path('settings', ALL_EVENTS))} className={row(settingsOn)}>
+          {icon('settings')}
+          <span className="flex-1">Settings &amp; Account</span>
+        </button>
+        <Link
+          to={path('help', ALL_EVENTS)}
+          aria-current={tab === 'help' ? 'page' : undefined}
+          onClick={(e) => {
+            if (!confirmLeave()) return e.preventDefault();
+            onClose();
+          }}
+          className={row(tab === 'help')}
+        >
+          {icon('help')}
+          <span className="flex-1">Help</span>
+        </Link>
+        {onFeedback && tab !== 'help' && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => {
+              onClose();
+              onFeedback();
+            }}
+            className={row(false)}
+          >
+            {icon('idea')}
+            <span className="flex-1">Feedback &amp; ideas</span>
+          </button>
+        )}
+        {/* Staff: back to the company portal from any wedding they're looking after. */}
+        {staff && (
+          <Link
+            to="/company"
+            onClick={(e) => {
+              if (!confirmLeave()) return e.preventDefault();
+              rememberPlace('company');
+              onClose();
+            }}
+            className={row(false)}
+          >
+            {icon('store')}
+            <span className="flex-1">Company portal</span>
+          </Link>
+        )}
+      </nav>
+      {panel && o?.daysToGo !== null && o?.daysToGo !== undefined && <div className="px-4 py-2 font-display text-[20px] italic">{o.daysToGo} days to go</div>}
+      <Pill onClick={onSignOut} className="self-stretch min-h-[48px]">
+        Sign out
+      </Pill>
+    </>
   );
 }
 

@@ -1,0 +1,75 @@
+import { Hono, type Context } from 'hono';
+import { imageType } from '../lib/images';
+import { MAX_HOME_BANNER, readBytes } from '../lib/security';
+import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './auth';
+
+/**
+ * The couple's Home banner photo (build-specs-07 Job 51), at /api/a/w/:wid/home-banner. One photo per wedding,
+ * kept in R2 (MEDIA) under w/<wid>/home-banner/<id>.<ext> and named in wedding.home_banner_key. It is not the
+ * invitation's photo (hero_key) and is never served to guests, vendors or anyone signed out: only the wedding's
+ * own members, with Cache-Control private.
+ * - PUT the photo itself (JPEG, PNG or HEIC; the browser shrinks it to 2400 px first when it can read it), with
+ *   the X-Photo-Upload header (as the photo upload): up to 10 MB, checked again from its first bytes. A new one
+ *   replaces the old (the old object is deleted). The same photo twice is one.
+ * - DELETE: the plain ivory banner again (the object is deleted).
+ */
+type C = Context<AdminEnv>;
+const err = (c: C, status: 400 | 404 | 413 | 503, code: string, message: string) => c.json({ error: { code, message } }, status);
+
+export async function homeBannerOf(db: D1Database, weddingId: string): Promise<{ at: string } | null> {
+  const r = await db.prepare(`SELECT home_banner_key AS k, home_banner_at AS at FROM wedding WHERE id = ?`).bind(weddingId).first<{ k: string | null; at: string | null }>();
+  return r?.k ? { at: r.at ?? '' } : null;
+}
+
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+export function homeBannerRoutes() {
+  const app = new Hono<AdminEnv>();
+  app.use('*', jsonWritesOnly, requireUser, requireMember());
+  const writer = requireMember('owner', 'editor');
+  const wid = (c: C) => c.req.param('wid')!;
+
+  /** The photo itself, for this wedding's own members only. */
+  app.get('/', async (c) => {
+    const row = await c.env.DB.prepare(`SELECT home_banner_key AS k FROM wedding WHERE id = ?`).bind(wid(c)).first<{ k: string | null }>();
+    const obj = row?.k ? await c.env.MEDIA?.get(row.k) : null;
+    if (!obj || !('body' in obj)) return err(c, 404, 'not_found', 'No banner photo.');
+    return new Response(obj.body, {
+      headers: {
+        'content-type': obj.httpMetadata?.contentType ?? 'image/jpeg',
+        'cache-control': 'private, max-age=604800',
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': "default-src 'none'",
+      },
+    });
+  });
+
+  app.put('/', writer, async (c) => {
+    if (!c.env.MEDIA) return err(c, 503, 'closed', 'Photo uploads aren’t open yet.');
+    if (Number(c.req.header('content-length') ?? 0) > MAX_HOME_BANNER) return err(c, 413, 'too_large', 'That photo is over 10 MB. Try a smaller one.');
+    const bytes = await readBytes(c.req.raw, MAX_HOME_BANNER);
+    if (!bytes) return err(c, 413, 'too_large', 'That photo is over 10 MB. Try a smaller one.');
+    const kind = bytes.byteLength ? imageType(bytes) : null;
+    if (!kind || !['image/jpeg', 'image/png', 'image/heic'].includes(kind.type)) return err(c, 400, 'invalid', 'Choose a photo: a JPEG, PNG or HEIC.');
+    const db = c.env.DB;
+    // The same photo twice (a double tap) is one: its name is its own fingerprint.
+    const id = hex(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 24);
+    const key = `w/${wid(c)}/home-banner/${id}.${kind.ext}`;
+    const was = await db.prepare(`SELECT home_banner_key AS k FROM wedding WHERE id = ?`).bind(wid(c)).first<{ k: string | null }>();
+    if (was?.k !== key) await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: kind.type } });
+    const at = new Date().toISOString();
+    await db.prepare(`UPDATE wedding SET home_banner_key = ?, home_banner_at = ? WHERE id = ?`).bind(key, at, wid(c)).run();
+    if (was?.k && was.k !== key) await c.env.MEDIA.delete(was.k);
+    return c.json({ ok: true, homeBanner: { at } });
+  });
+
+  app.delete('/', writer, async (c) => {
+    const db = c.env.DB;
+    const was = await db.prepare(`SELECT home_banner_key AS k FROM wedding WHERE id = ?`).bind(wid(c)).first<{ k: string | null }>();
+    await db.prepare(`UPDATE wedding SET home_banner_key = NULL, home_banner_at = NULL WHERE id = ?`).bind(wid(c)).run();
+    if (was?.k) await c.env.MEDIA?.delete(was.k);
+    return c.json({ ok: true, homeBanner: null });
+  });
+
+  return app;
+}

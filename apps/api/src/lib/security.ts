@@ -14,6 +14,9 @@ export const MAX_PHOTO = 15 * 1024 * 1024;
 /** A guest's video (about a minute from a phone); sent as it is. */
 export const MAX_VIDEO = 55 * 1024 * 1024;
 const PHOTO_PATH = /^\/api\/(?:p\/[a-z0-9-]+\/photos(?:\/[^/]+\/thumb)?|a\/w\/[^/]+\/photos\/upload)$/;
+/** The couple's Home banner photo (build-specs-07 Job 51): one photo, up to 10 MB. */
+export const MAX_HOME_BANNER = 10 * 1024 * 1024;
+const BANNER_PATH = /^\/api\/a\/w\/[^/]+\/home-banner$/;
 
 /** Guest list imports: up to 1,000 rows. */
 export const MAX_IMPORT = 1024 * 1024;
@@ -28,7 +31,7 @@ const DOC_PATH = /^\/api\/a\/w\/[^/]+\/planner\/doc\//;
 
 /** The body limit for a path. */
 export const bodyLimitFor = (path: string) =>
-  PHOTO_PATH.test(path) ? MAX_VIDEO : IMPORT_PATH.test(path) ? MAX_IMPORT : FILE_PATH.test(path) ? Math.ceil(MAX_PLANNER_FILE * 1.4) + 4096 : DOC_PATH.test(path) ? MAX_PLANNER_DOC : MAX_BODY;
+  PHOTO_PATH.test(path) ? MAX_VIDEO : BANNER_PATH.test(path) ? MAX_HOME_BANNER + 1024 : IMPORT_PATH.test(path) ? MAX_IMPORT : FILE_PATH.test(path) ? Math.ceil(MAX_PLANNER_FILE * 1.4) + 4096 : DOC_PATH.test(path) ? MAX_PLANNER_DOC : MAX_BODY;
 
 const HEADERS: Record<string, string> = {
   'Cache-Control': 'no-store',

@@ -1,5 +1,5 @@
 import { autoSeat as autoSeatPlan, chairsAt, clampTable, metresAspect, roomMetres, roomSizeM, sizeLabel, TABLE_SIZE_M, tableMetres, compareLine, planSummary, suggestName, suggestSeating, cssAspect, ROOM_SHAPES, ROOM_SIZES, roomAspect, roomScale, roomShape, DEFAULT_SEATS, isSerious, seatSpots, SHAPE_LABEL, STAGE_VERSION, STRETCHES, TABLE_SHAPES, tableBox, type SeatStage, type TableShape } from '@wp/shared';
-import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError, seatingApi, type SeatArea, type SeatTable, type SeatingData } from '../../lib/api';
@@ -7,7 +7,7 @@ import { fileName } from '../../lib/csv';
 import { downloadDressed } from '../exportLook';
 import { fmtWhen } from '../../lib/format';
 import { useUnsavedChanges } from '../leave';
-import { ALL_EVENTS, useAdmin } from '../Shell';
+import { ALL_EVENTS, PhoneActions, useAdmin } from '../Shell';
 import { groupColour } from '../groups';
 import { emptyHistory, history, type Snapshot } from './history';
 import { SeatChecks, useSeatRules } from './SeatChecks';
@@ -15,6 +15,7 @@ import { SinceSave, StageBar, type NextStep } from './SeatStage';
 import { Gate } from '../Upgrade';
 import { ALL_PARTS, SeatingPrint, type SeatingPrintOptions } from '../../print/SeatingPrint';
 import { Eyebrow, inputCls, Label, Pill, useMedia, useToast } from '../ui';
+import { useOneBar } from '../chrome';
 
 /**
  * Admin → Seating (design: isSeating). Drag tables and areas on the floor plan; tap a table to see and
@@ -92,6 +93,7 @@ function SeatingPlan() {
   const [snap, setSnap] = useState(true);
   const [zoom, setZoom] = useState(1);
   const mob = useMedia('(max-width: 759px)');
+  const oneBar = useOneBar();
   // Looking at the plan by default; Change seat allocation or Reconfigure room layout opens the tools (and nothing changes outside it).
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(false);
@@ -803,99 +805,12 @@ function SeatingPlan() {
     return STRETCHES(t.shape) ? round10(Math.max(m.w, m.h)) : TABLE_SIZE_M[t.shape];
   };
 
-  return (
-    <div className="flex flex-col gap-4 seating-page print:hidden">
-      <header className="flex justify-between items-end gap-4 flex-wrap">
-        <div>
-          <Eyebrow>{s.event.name} · Seating</Eyebrow>
-          <h1 className="m-0 mt-[6px] font-display font-medium text-[clamp(30px,8vw,40px)] leading-[1.08]">
-            {guestsSeated} of {guestsToSeat} {guestsToSeat === 1 ? 'guest' : 'guests'} seated
-          </h1>
-          <div className="mt-1 text-[14px] text-[var(--adm-muted,#5b6a52)]">
-            {tables.length} {tables.length === 1 ? 'table' : 'tables'} · {seatCount} seats · {comingGuests} {comingGuests === 1 ? 'guest' : 'guests'} coming{coupleHere ? ' + the two of you' : ''}
-            {unnamed ? <span className="text-[#7a4a37]"> · {unnamed} coming not named yet (add their names in the guest list to seat them)</span> : null}
-            {pencilled ? <span className="text-[#5e5130]"> · {pencilled} pencilled in</span> : null}
-            {comingUnseated ? <span className="text-[#7a4a37]"> · {comingUnseated} coming without a seat</span> : null}
-            {over.length ? <span className="text-[#7a4a37]"> · table {over.map((t) => t.name).join(', ')} over capacity</span> : null}
-            {seatCount < s.people.length ? <span className="text-[#7a4a37]"> · {s.people.length - seatCount} more seats needed</span> : null}
-          </div>
-          <div role="status" className="mt-1 text-[14px]" style={{ color: unpublished ? '#7a4a37' : '#55633f' }}>
-            {!s.published
-              ? "Not published yet: guests don't see any seating until you publish."
-              : s.published.changes
-                ? `Published ${fmtWhen(s.published.at, tz)}. ${s.published.changes} saved ${s.published.changes === 1 ? 'change is' : 'changes are'} not live yet.`
-                : `Published ${fmtWhen(s.published.at, tz)}. Guests see exactly this plan${pencilled ? ', apart from those pencilled in (they show once they say yes)' : ''}.`}
-          </div>
-          {s.published?.saidNo?.length ? (
-            <div role="status" className="mt-1 text-[14px] text-[#7a4a37]">
-              {s.published.saidNo.join(', ')} said no since you published, so {s.published.saidNo.length === 1 ? 'their seat is' : 'their seats are'} empty now. Publish again to update guests.
-            </div>
-          ) : null}
-        </div>
-        <div className="flex gap-2 flex-wrap items-center print:hidden">
-          <Pill kind={versionsOpen ? 'outline' : 'secondary'} aria-expanded={versionsOpen} onClick={() => setVersionsOpen((x) => !x)}>
-            Versions{versions.length ? ` (${versions.length})` : ''}
-          </Pill>
-          <Pill kind={changed && !viewing ? 'primary' : 'secondary'} disabled={!changed || busy || !!viewing} onClick={() => void save()}>
-            {busy && changed ? 'Saving…' : changed ? 'Save seating' : 'Saved ✓'}
-          </Pill>
-          <Pill kind={!changed && unpublished ? 'primary' : 'secondary'} disabled={changed || busy || !unpublished || !tables.length || !!viewing} onClick={() => void publish()} title={changed ? 'Save first' : undefined}>
-            {!s.published ? 'Publish to guests' : unpublished ? `Publish ${s.published.changes} ${s.published.changes === 1 ? 'change' : 'changes'}` : 'Published'}
-          </Pill>
-        </div>
-      </header>
-
-      <StageBar stage={stage} data={s} next={next} busy={busy} onChoose={(st) => void note(() => seatingApi.setStage(wid, s.event.key, st))} />
-      <SinceSave data={s} busy={busy || !!viewing} onFill={fillGaps} onSeen={() => void note(() => seatingApi.seen(wid, s.event.key))} onShow={setFind} />
-
-      {viewing && suggested?.id === viewing.id && (
-        <div role="status" aria-label="Suggested plan" className="flex flex-wrap items-center gap-3 p-3 rounded-[12px] bg-[#eef0e4] border border-[#c9cfb4] print:hidden">
-          <span className="flex-1 min-w-[220px] text-[14px]">
-            <strong className="font-semibold">“{viewing.name}”</strong>, a suggestion from who knows who. {suggested.line}.
-            {suggested.notes.length > 0 && <span className="block text-[12px] text-[#7a4a37] mt-1">{suggested.notes.join(' ')}</span>}
-            <span className="block text-[12px] text-[var(--adm-muted,#5b6a52)] mt-1">Your current plan hasn’t changed. Keep this one in Versions to compare later, make it current, or discard it.</span>
-          </span>
-          <Pill kind="primary" disabled={busy} onClick={() => makeCurrent(viewing.id, viewing.name)}>
-            Make this current
-          </Pill>
-          <Pill disabled={busy} onClick={() => discardSuggestion(viewing.id)}>
-            Discard
-          </Pill>
-          <Pill disabled={busy} onClick={backToCurrent}>
-            Keep it, back to the current plan
-          </Pill>
-        </div>
-      )}
-      {viewing && suggested?.id !== viewing.id && (
-        <div role="status" className="flex flex-wrap items-center gap-3 p-3 rounded-[12px] bg-[#f3ecd9] border border-[var(--adm-line,#d3c6a4)] print:hidden">
-          <span className="flex-1 min-w-[200px] text-[14px]">
-            Looking at the version <strong className="font-semibold">“{viewing.name}”</strong>. Nothing has changed: make it current to use it, or go back.
-          </span>
-          <Pill kind="primary" disabled={busy} onClick={() => makeCurrent(viewing.id, viewing.name)}>
-            Make this current
-          </Pill>
-          <Pill disabled={busy} onClick={backToCurrent}>
-            Back to the current plan
-          </Pill>
-        </div>
-      )}
-      {versionsOpen && (
-        <VersionsPanel
-          versions={versions}
-          current={s.current ?? null}
-          viewing={viewing?.id ?? null}
-          busy={busy}
-          dirty={changed && !viewing}
-          tz={tz}
-          suggest={stageName}
-          onSave={(name) => void saveVersion(name)}
-          onView={(id) => void viewVersion(id)}
-          onCurrent={makeCurrent}
-          onRename={renameVersion}
-          onDelete={deleteVersion}
-        />
-      )}
-
+  // The new menu (build-specs-07 Job 50): the first screen is the status, the floor plan, Auto-seat and Plan
+  // options. Stage, Versions, Save and Publish live in Plan options; the seating tools come after the plan until
+  // one is open (then they sit above it, as before).
+  const toolsBelow = oneBar && !editing;
+  const toolsBlock = (
+    <>
       <div className="flex flex-col gap-2 print:hidden">
         <div className="flex gap-2 flex-wrap items-center">
           <Pill
@@ -1180,6 +1095,144 @@ function SeatingPlan() {
                   ? 'Tap a table to change its name, seats, type and size. Tables stay where they are here.'
                   : 'Choose the room’s shape and size, add the dance floor, bar and other areas, then tap an area to size it.'}
       </div>
+    </>
+  );
+  const autoLabel = !unseatedAll.length ? 'Auto-seat' : stage === 'draft' ? 'Auto-seat everyone invited' : 'Fill gaps with auto-seat';
+  const firstActions = oneBar && (
+    <PhoneActions>
+      <div className="flex gap-2 items-center w-full lg:w-auto">
+        <Pill kind="primary" className="flex-1 lg:flex-none min-h-[44px]" disabled={!tables.length || !!viewing || busy} onClick={fillGaps} title={!tables.length ? 'Add tables first (Change seat allocation, under the plan)' : undefined}>
+          {autoLabel}
+        </Pill>
+        <PlanOptions mob={mob}>
+          <StageBar stage={stage} data={s} next={null} busy={busy} onChoose={(st) => void note(() => seatingApi.setStage(wid, s.event.key, st))} />
+          <section aria-label="Save and publish" className="flex flex-col gap-2">
+            <h3 className="m-0 text-[15px] font-semibold">Save and publish</h3>
+            <span className="text-[13px] text-[var(--adm-muted,#5b6a52)]">Your plan saves as you go; save now to be sure. Publish when you want guests to see their table.</span>
+            <div className="flex gap-2 flex-wrap">
+              <Pill kind={changed && !viewing ? 'primary' : 'secondary'} className="min-h-[44px]" disabled={!changed || busy || !!viewing} onClick={() => void save()}>
+                {busy && changed ? 'Saving…' : changed ? 'Save seating' : 'Saved ✓'}
+              </Pill>
+              <Pill kind={!changed && unpublished ? 'primary' : 'secondary'} className="min-h-[44px]" disabled={changed || busy || !unpublished || !tables.length || !!viewing} onClick={() => void publish()} title={changed ? 'Save first' : undefined}>
+                {!s.published ? 'Publish to guests' : unpublished ? `Publish ${s.published.changes} ${s.published.changes === 1 ? 'change' : 'changes'}` : 'Published'}
+              </Pill>
+            </div>
+          </section>
+          <VersionsPanel
+            versions={versions}
+            current={s.current ?? null}
+            viewing={viewing?.id ?? null}
+            busy={busy}
+            dirty={changed && !viewing}
+            tz={tz}
+            suggest={stageName}
+            onSave={(name) => void saveVersion(name)}
+            onView={(id) => void viewVersion(id)}
+            onCurrent={makeCurrent}
+            onRename={renameVersion}
+            onDelete={deleteVersion}
+          />
+        </PlanOptions>
+      </div>
+    </PhoneActions>
+  );
+
+  return (
+    <div className="flex flex-col gap-4 seating-page print:hidden">
+      <header className="flex justify-between items-end gap-4 flex-wrap">
+        <div>
+          {!oneBar && <Eyebrow>{s.event.name} · Seating</Eyebrow>}
+          <h1 className="m-0 mt-[6px] font-display font-medium text-[clamp(30px,8vw,40px)] leading-[1.08]">
+            {guestsSeated} of {guestsToSeat} {guestsToSeat === 1 ? 'guest' : 'guests'} seated
+          </h1>
+          <div className="mt-1 text-[14px] text-[var(--adm-muted,#5b6a52)]">
+            {tables.length} {tables.length === 1 ? 'table' : 'tables'} · {seatCount} seats · {comingGuests} {comingGuests === 1 ? 'guest' : 'guests'} coming{coupleHere ? ' + the two of you' : ''}
+            {unnamed ? <span className="text-[#7a4a37]"> · {unnamed} coming not named yet (add their names in the guest list to seat them)</span> : null}
+            {pencilled ? <span className="text-[#5e5130]"> · {pencilled} pencilled in</span> : null}
+            {comingUnseated ? <span className="text-[#7a4a37]"> · {comingUnseated} coming without a seat</span> : null}
+            {over.length ? <span className="text-[#7a4a37]"> · table {over.map((t) => t.name).join(', ')} over capacity</span> : null}
+            {seatCount < s.people.length ? <span className="text-[#7a4a37]"> · {s.people.length - seatCount} more seats needed</span> : null}
+          </div>
+          <div role="status" className="mt-1 text-[14px]" style={{ color: unpublished ? '#7a4a37' : '#55633f' }}>
+            {!s.published
+              ? "Not published yet: guests don't see any seating until you publish."
+              : s.published.changes
+                ? `Published ${fmtWhen(s.published.at, tz)}. ${s.published.changes} saved ${s.published.changes === 1 ? 'change is' : 'changes are'} not live yet.`
+                : `Published ${fmtWhen(s.published.at, tz)}. Guests see exactly this plan${pencilled ? ', apart from those pencilled in (they show once they say yes)' : ''}.`}
+          </div>
+          {s.published?.saidNo?.length ? (
+            <div role="status" className="mt-1 text-[14px] text-[#7a4a37]">
+              {s.published.saidNo.join(', ')} said no since you published, so {s.published.saidNo.length === 1 ? 'their seat is' : 'their seats are'} empty now. Publish again to update guests.
+            </div>
+          ) : null}
+        </div>
+        {!oneBar && (
+        <div className="flex gap-2 flex-wrap items-center print:hidden">
+          <Pill kind={versionsOpen ? 'outline' : 'secondary'} aria-expanded={versionsOpen} onClick={() => setVersionsOpen((x) => !x)}>
+            Versions{versions.length ? ` (${versions.length})` : ''}
+          </Pill>
+          <Pill kind={changed && !viewing ? 'primary' : 'secondary'} disabled={!changed || busy || !!viewing} onClick={() => void save()}>
+            {busy && changed ? 'Saving…' : changed ? 'Save seating' : 'Saved ✓'}
+          </Pill>
+          <Pill kind={!changed && unpublished ? 'primary' : 'secondary'} disabled={changed || busy || !unpublished || !tables.length || !!viewing} onClick={() => void publish()} title={changed ? 'Save first' : undefined}>
+            {!s.published ? 'Publish to guests' : unpublished ? `Publish ${s.published.changes} ${s.published.changes === 1 ? 'change' : 'changes'}` : 'Published'}
+          </Pill>
+        </div>
+        )}
+      </header>
+
+      {oneBar ? firstActions : <StageBar stage={stage} data={s} next={next} busy={busy} onChoose={(st) => void note(() => seatingApi.setStage(wid, s.event.key, st))} />}
+      <SinceSave data={s} busy={busy || !!viewing} onFill={fillGaps} onSeen={() => void note(() => seatingApi.seen(wid, s.event.key))} onShow={setFind} />
+
+      {viewing && suggested?.id === viewing.id && (
+        <div role="status" aria-label="Suggested plan" className="flex flex-wrap items-center gap-3 p-3 rounded-[12px] bg-[#eef0e4] border border-[#c9cfb4] print:hidden">
+          <span className="flex-1 min-w-[220px] text-[14px]">
+            <strong className="font-semibold">“{viewing.name}”</strong>, a suggestion from who knows who. {suggested.line}.
+            {suggested.notes.length > 0 && <span className="block text-[12px] text-[#7a4a37] mt-1">{suggested.notes.join(' ')}</span>}
+            <span className="block text-[12px] text-[var(--adm-muted,#5b6a52)] mt-1">Your current plan hasn’t changed. Keep this one in Versions to compare later, make it current, or discard it.</span>
+          </span>
+          <Pill kind="primary" disabled={busy} onClick={() => makeCurrent(viewing.id, viewing.name)}>
+            Make this current
+          </Pill>
+          <Pill disabled={busy} onClick={() => discardSuggestion(viewing.id)}>
+            Discard
+          </Pill>
+          <Pill disabled={busy} onClick={backToCurrent}>
+            Keep it, back to the current plan
+          </Pill>
+        </div>
+      )}
+      {viewing && suggested?.id !== viewing.id && (
+        <div role="status" className="flex flex-wrap items-center gap-3 p-3 rounded-[12px] bg-[#f3ecd9] border border-[var(--adm-line,#d3c6a4)] print:hidden">
+          <span className="flex-1 min-w-[200px] text-[14px]">
+            Looking at the version <strong className="font-semibold">“{viewing.name}”</strong>. Nothing has changed: make it current to use it, or go back.
+          </span>
+          <Pill kind="primary" disabled={busy} onClick={() => makeCurrent(viewing.id, viewing.name)}>
+            Make this current
+          </Pill>
+          <Pill disabled={busy} onClick={backToCurrent}>
+            Back to the current plan
+          </Pill>
+        </div>
+      )}
+      {versionsOpen && !oneBar && (
+        <VersionsPanel
+          versions={versions}
+          current={s.current ?? null}
+          viewing={viewing?.id ?? null}
+          busy={busy}
+          dirty={changed && !viewing}
+          tz={tz}
+          suggest={stageName}
+          onSave={(name) => void saveVersion(name)}
+          onView={(id) => void viewVersion(id)}
+          onCurrent={makeCurrent}
+          onRename={renameVersion}
+          onDelete={deleteVersion}
+        />
+      )}
+
+      {!toolsBelow && toolsBlock}
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
         <div className={`overflow-auto border border-[var(--adm-line,#d3c6a4)] ${mob ? '-mx-4 rounded-none border-x-0' : 'rounded-[14px]'}`}>
@@ -1531,6 +1584,7 @@ function SeatingPlan() {
           </div>
         </aside>
       </div>
+      {toolsBelow && toolsBlock}
 
       {/* What's printed (and only that): the branded seating document. Outside the page so it prints on its own. */}
       {printing && createPortal(
@@ -2445,3 +2499,70 @@ function TableFocus({
  * The caterer's page: every dietary need, serious ones first, each with the table and seat, plus how many of
  * each need and each main. Printed after the tables (and saved as a PDF with them).
  */
+
+/**
+ * Seating → Plan options (build-specs-07 Job 50): one quiet 44 × 44 control beside Auto-seat, opening the stage,
+ * Save and Publish, and Versions: a sheet up from the bottom on a phone, a dropdown on a computer. Not called
+ * More (the menu has a More). Escape, the close button or a tap outside closes it.
+ */
+function PlanOptions({ mob, children }: { mob: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const away = (e: globalThis.MouseEvent) => !mob && !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('keydown', esc);
+    document.addEventListener('mousedown', away);
+    return () => {
+      document.removeEventListener('keydown', esc);
+      document.removeEventListener('mousedown', away);
+    };
+  }, [open, mob]);
+  const body = (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <strong className="font-display font-medium text-[24px]">Plan options</strong>
+        <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="flex-none w-11 h-11 rounded-full border border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f0)] text-[20px] cursor-pointer">
+          ×
+        </button>
+      </div>
+      {children}
+    </div>
+  );
+  return (
+    <div ref={box} className="relative flex-none">
+      <button
+        type="button"
+        aria-label="Plan options"
+        title="Plan options"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((x) => !x)}
+        className="w-11 h-11 inline-flex items-center justify-center rounded-full border border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f0)] text-[var(--adm-ink,#33402f)] cursor-pointer"
+      >
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden>
+          <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+          <circle cx="16" cy="7" r="2" />
+          <circle cx="10" cy="17" r="2" />
+        </svg>
+      </button>
+      {open &&
+        (mob ? (
+          createPortal(
+            <div className="fixed inset-0 z-[36] flex flex-col justify-end">
+              <div onClick={() => setOpen(false)} className="absolute inset-0 bg-[rgba(51,64,47,.35)]" />
+              <div role="dialog" aria-modal="true" aria-label="Plan options" className="relative max-h-[86vh] overflow-y-auto rounded-t-[22px] bg-[var(--adm-bg,#f6f0e2)] text-[var(--adm-ink,#33402f)] px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgba(51,64,47,.25)]">
+                {body}
+              </div>
+            </div>,
+            document.body,
+          )
+        ) : (
+          <div role="dialog" aria-label="Plan options" className="absolute z-[30] right-0 top-[calc(100%+8px)] w-[min(560px,calc(100vw-220px))] max-h-[70vh] overflow-y-auto p-4 rounded-[16px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-bg,#f6f0e2)] shadow-[0_18px_44px_rgba(27,34,24,.22)]">
+            {body}
+          </div>
+        ))}
+    </div>
+  );
+}

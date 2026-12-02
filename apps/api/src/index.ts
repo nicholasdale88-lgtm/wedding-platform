@@ -10,6 +10,7 @@ import { guestRoutes } from './routes/guest';
 import { hookRoutes } from './routes/hooks';
 import { pagesRoutes } from './routes/pages';
 import { photoRoutes } from './routes/photos';
+import { homeBannerRoutes } from './routes/homeBanner';
 import { oauthRoutes, photoLinkRoutes } from './routes/photoLinks';
 import { partyGuestRoutes, plannerRoutes } from './routes/planner';
 import { liveAdminRoutes, liveScreenRoutes } from './routes/live';
@@ -114,6 +115,7 @@ export function createApp(deps: (env: Env) => EngineDeps = engineDeps) {
   app.route('/a/w/:wid/settings', settingsRoutes(deps));
   app.route('/a/w/:wid/seating', seatingRoutes());
   app.route('/a/w/:wid/photos', photoRoutes());
+  app.route('/a/w/:wid/home-banner', homeBannerRoutes());
   app.route('/a/w/:wid/photo-links', photoLinkRoutes());
   app.route('/a/w/:wid/planner', plannerRoutes());
   app.route('/a/w/:wid/live', liveAdminRoutes());

@@ -45,6 +45,9 @@ export const wedding = sqliteTable('wedding', {
   guide: text('guide').notNull().default('{}'),
   musicKey: text('music_key'),
   heroKey: text('hero_key'),
+  /** The couple's Home banner photo (build-specs-07 Job 51), not the invitation's: R2 key and when it was set. */
+  homeBannerKey: text('home_banner_key'),
+  homeBannerAt: text('home_banner_at'),
   parkVideoKey: text('park_video_key'),
   parkVideoUrl: text('park_video_url'),
   smsSender: text('sms_sender'),

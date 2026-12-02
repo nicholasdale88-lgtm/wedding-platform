@@ -9,6 +9,20 @@ export const resetMeCache = () => {
   meCache = null;
 };
 
+/** The signed-in account (shared with every header; null when signed out or still asking). */
+export function useMe(): Me | null {
+  const [me, setMe] = useState<Me | null>(null);
+  useEffect(() => {
+    meCache ??= api.session().then((s) => s.me, () => null);
+    let live = true;
+    void meCache.then((m) => live && setMe(m));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return me;
+}
+
 /**
  * "Switch to…": the other places this account can go (another wedding, the company portal, a vendor
  * listing), from any header. Shown only when there's somewhere else to go.

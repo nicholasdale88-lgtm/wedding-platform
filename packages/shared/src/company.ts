@@ -37,6 +37,14 @@ export const SiteSettings = z.object({
    * then /for-vendors is the not-found page and nothing links to it.
    */
   partnersPage: z.boolean().default(true),
+  /**
+   * The new couple menu (build-specs-07 Jobs 48 to 50): one bar on a phone, a slim sidebar on a computer, and
+   * Seating's Auto-seat and Plan options. Off by default (on here: every wedding); always on for the sample and
+   * for the company's own wedding. Off brings today's menu back; nothing is lost.
+   */
+  oneBarNav: z.boolean().default(false),
+  /** The couple's Home banner photo (Job 51), on the same terms as oneBarNav. */
+  homeBannerPhoto: z.boolean().default(false),
 });
 export type SiteSettings = z.infer<typeof SiteSettings>;
 

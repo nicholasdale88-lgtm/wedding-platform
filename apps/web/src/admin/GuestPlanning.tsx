@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { useAdmin } from './Shell';
+import { useOneBar } from './chrome';
 import { subNavCls, tabCls } from './ui';
 
 /**
@@ -9,18 +10,20 @@ import { subNavCls, tabCls } from './ui';
  */
 export function GuestPlanningBar() {
   const { path } = useAdmin();
+  // The new menu (Job 48): one 48px row of three 44px segments, full width.
+  const oneBar = useOneBar();
   const tabs = [
     { key: 'guests', label: 'Guest list' },
     { key: 'dietary', label: 'Meals & allergies' },
     { key: 'seating', label: 'Seating' },
   ];
   return (
-    <nav aria-label="Guest planning" className={subNavCls}>
+    <nav aria-label="Guest planning" className={oneBar ? 'flex w-full gap-1 p-[2px] rounded-[22px] bg-[var(--adm-tint,#efe7d3)]' : subNavCls}>
       {tabs.map((t) => (
         <NavLink
           key={t.key}
           to={path(t.key)}
-          className={({ isActive }) => tabCls(isActive)}
+          className={({ isActive }) => (oneBar ? `${tabCls(isActive)} !flex-1 !min-h-[44px] !inline-flex !items-center !justify-center !px-2 text-center` : tabCls(isActive))}
         >
           {t.label}
         </NavLink>

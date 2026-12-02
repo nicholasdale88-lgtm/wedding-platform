@@ -1,3 +1,4 @@
+import { useOneBar } from './chrome';
 /**
  * Admin building blocks. Every value is copied from design/RSVP Admin.dc.html (DESIGN_LOCK):
  * eyebrows 11px/600/.22em, Cormorant headings, pill buttons, status pills, ruled sections, drawer, toast.
@@ -21,10 +22,12 @@ export const H2 = ({ children, className = '' }: { children: ReactNode; classNam
 
 /** A screen's title block: eyebrow (where you are), the heading, an optional line under it, and actions on the right. */
 export function PageHeader({ eyebrow, title, sub, actions }: { eyebrow?: ReactNode; title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
+  // The new menu (build-specs-07) names the page and the event already: no "THE WEDDING · …" label.
+  const oneBar = useOneBar();
   return (
     <header className="flex justify-between items-end gap-4 flex-wrap">
       <div className="flex flex-col gap-[10px] min-w-0">
-        {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
+        {eyebrow && !oneBar && <Eyebrow>{eyebrow}</Eyebrow>}
         <h1 className={`m-0 font-display font-medium text-[clamp(32px,8vw,44px)] leading-[1.06] [text-wrap:balance] ${INK}`}>{title}</h1>
         <span aria-hidden className="flex items-center gap-2 text-[var(--adm-gold,#b9a07a)]"><span className="w-10 h-px bg-current" /><span className="w-[5px] h-[5px] rotate-45 bg-current" /><span className="w-10 h-px bg-current" /></span>
         {sub && <p className="m-0 max-w-[620px] text-[15px] text-[var(--adm-muted,#5b6a52)]">{sub}</p>}

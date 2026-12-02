@@ -31,12 +31,22 @@ const STARTERS: Record<string, string[]> = {
 const ANY = ['What should we be doing this month?', 'What do we need for the Notice of Intended Marriage?'];
 
 /** `bottom`: on a phone, how far up it sits (px, above the safe area): clear of the tab bar and any bar above it. */
-export function AskAnywhere({ lift = false, bottom }: { lift?: boolean; bottom?: number } = {}) {
+/**
+ * `chip`: the floating Ask button (today's menu). The new menu (build-specs-07) opens Ask from the title's icon and
+ * from More instead: it passes `open` and `onOpenChange` and no chip.
+ */
+export function AskAnywhere({ lift = false, bottom, chip = true, open: asked, onOpenChange }: { lift?: boolean; bottom?: number; chip?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void } = {}) {
   const { wid, overview: o, path, event } = useAdmin();
   const { tab = 'overview' } = useParams();
   const [params] = useSearchParams();
   const go = useNavigate();
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = asked ?? own;
+  const setOpen = (v: boolean | ((x: boolean) => boolean)) => {
+    const next = typeof v === 'function' ? v(open) : v;
+    if (onOpenChange) onOpenChange(next);
+    else setOwn(next);
+  };
   const [turns, setTurns] = useState<Turn[]>([]);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
@@ -114,6 +124,7 @@ export function AskAnywhere({ lift = false, bottom }: { lift?: boolean; bottom?:
   const starters = STARTERS[tab] ?? ANY;
   return (
     <>
+      {chip && (
       <button
         type="button"
         onClick={() => setOpen((x) => !x)}
@@ -124,6 +135,7 @@ export function AskAnywhere({ lift = false, bottom }: { lift?: boolean; bottom?:
       >
         <span aria-hidden className="text-[16px] leading-none">✦</span> Ask
       </button>
+      )}
       {open && (
         <div
           role="dialog"

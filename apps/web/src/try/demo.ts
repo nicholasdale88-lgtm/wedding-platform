@@ -128,6 +128,9 @@ function overview(focus: string | null = null): Overview {
       .map((g) => ({ id: g.id, name: g.people[0]!.name, at: g.repliedAt!, summary: `The wedding: ${g.rsvp.wedding?.attending ? 'Attending' : 'Declined'}`, message: g.rsvp.wedding?.message ?? '' })),
     nav: { guests: guests.length, dietary: people.filter((p) => p.diet).length, autopilot: 6, smsLive: false },
     partySides: { p1: 'Harriet', p2: 'Theo' },
+    // The sample shows the new menu and the Home banner (build-specs-07), with the sample's own lookout photo.
+    flags: { oneBarNav: true, homeBannerPhoto: true },
+    homeBanner: { at: 'sample', src: '/seed-media/lookout.jpg' },
     focus,
   };
 }

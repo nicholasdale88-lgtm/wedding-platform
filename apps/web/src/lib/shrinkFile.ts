@@ -98,3 +98,25 @@ export async function logoImage(file: File): Promise<{ type: 'image/png' | 'imag
   }
   throw new Error('That logo is too big. Try a smaller image.');
 }
+
+/**
+ * The Home banner photo (build-specs-07 Job 51): redrawn as a JPEG at most 2400 px on its longest edge, sharp
+ * at 1440 wide. When the browser can't read it (a HEIC on most browsers) it goes as it is; the server takes
+ * JPEG, PNG or HEIC up to 10 MB.
+ */
+export const MAX_HOME_BANNER = 10 * 1024 * 1024;
+export async function bannerPhoto(file: File): Promise<Blob> {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bmp.width * k);
+    canvas.height = Math.round(bmp.height * k);
+    canvas.getContext('2d')?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.86));
+    if (blob) return blob;
+  } catch {
+    /* sent as it is */
+  }
+  return file;
+}

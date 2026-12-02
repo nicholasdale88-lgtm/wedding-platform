@@ -10,6 +10,7 @@ import { Backup, Passcode } from './SmsSetup';
 import { SystemCheck } from './SystemCheck';
 import { CreditsSection } from './Credits';
 import { ToolsSection } from './Tools';
+import { HomeBannerRow } from '../HomeBanner';
 
 /**
  * Settings: the one menu item for everything set once (launch simplification, Job 3), in five sections, in
@@ -47,6 +48,7 @@ export function Settings() {
           <Link to={`${path('overview', ALL_EVENTS)}?all=1`} className="self-start inline-flex items-center min-h-[44px] text-[14px] underline !text-[var(--adm-ink,#33402f)]">
             Your wedding admin: every event, setting up and status at a glance
           </Link>
+          <HomeBannerRow />
           <YourDetails />
           <ChangeEmail />
           <ExpoAlerts />

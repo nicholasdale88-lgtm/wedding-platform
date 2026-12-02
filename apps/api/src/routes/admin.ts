@@ -6,6 +6,8 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { loadWedding } from '../admin/data';
 import { buildOverview } from '../admin/overview';
+import { weddingFlags } from '../lib/flags';
+import { homeBannerOf } from './homeBanner';
 import type { Env } from '../env';
 import { estimate, sendNow, type EngineDeps } from '../sms/engine';
 import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './auth';
@@ -232,6 +234,9 @@ export function adminRoutes(deps: (env: Env) => EngineDeps) {
       },
       ...ov,
       partySides: { p1: setup.p1, p2: setup.p2 },
+      // build-specs-07: the new menu and the Home banner photo (and whether a banner photo is set).
+      flags: await weddingFlags(c.env, w.id),
+      homeBanner: await homeBannerOf(c.env.DB, w.id),
     });
   });
 

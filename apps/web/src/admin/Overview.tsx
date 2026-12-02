@@ -9,6 +9,7 @@ import { C, Donut } from './hub/charts';
 import { useAdmin, useSectionOverview } from './Shell';
 import { ErrorState, Eyebrow, H2, Loading } from './ui';
 import { envelopeClose } from '../sales/Stills';
+import { HomeBanner } from './HomeBanner';
 
 /** The overview's cover picture, drawn once per couple (it's a few milliseconds, but no need to redo it). */
 const covers = new Map<string, string>();
@@ -56,7 +57,11 @@ export function Overview() {
 
   return (
     <div className="flex flex-col gap-[30px]">
-      {/* The event's cover: your names over a still life of your sealed invitation, the countdown and the replies so far. */}
+      {/* build-specs-07 Job 51: their own Home banner photo (or the ivory banner) in place of the envelope still. */}
+      {o.flags?.homeBannerPhoto ? (
+        <HomeBanner o={o} />
+      ) : (
+      /* The event's cover: your names over a still life of your sealed invitation, the countdown and the replies so far. */
       <header
         className="relative overflow-hidden rounded-[28px] border border-[var(--adm-line,#e2d7bc)] shadow-[0_26px_60px_rgba(60,30,40,.12)]"
         style={{ background: 'linear-gradient(120deg, var(--adm-card,#fbf8f0) 0%, var(--adm-card,#fbf8f0) 45%, var(--adm-tint,#f3ecd6) 100%)' }}
@@ -88,6 +93,7 @@ export function Overview() {
           </div>
         </div>
       </header>
+      )}
 
       <Kpis label="Replies at a glance" items={figures} />
 

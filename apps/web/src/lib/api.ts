@@ -189,6 +189,10 @@ export interface Overview {
   nav: { guests: number; dietary: number; autopilot: number; smsLive: boolean; messages?: number };
   /** What the wedding party's sides are called ("Bride", "Groom" unless changed). */
   partySides?: { p1: string; p2: string };
+  /** build-specs-07: the new couple menu (Jobs 48 to 50) and the Home banner photo (Job 51). */
+  flags?: { oneBarNav: boolean; homeBannerPhoto: boolean };
+  /** Their Home banner photo, when they've set one (`src`: the sample's own picture). */
+  homeBanner?: { at: string; src?: string } | null;
   /** The event these figures are about (the admin's event switcher), or null for all. */
   focus?: string | null;
   perEvent?: { key: string; name: string; startsAt: string; invited: number; guests?: number; counts?: GuestCounts; yes: number; no: number; awaiting: number; coming: number; diet: number; seated: number; hasSeating: boolean; catered: boolean }[];
@@ -963,6 +967,16 @@ export const photosApi = {
     }),
 };
 
+/** The couple's Home banner photo (Job 51): only the wedding's own members can see it. */
+export const homeBannerApi = {
+  src: (wid: string, at: string) => `/api${w(wid)}/home-banner?v=${encodeURIComponent(at)}`,
+  upload: async (wid: string, photo: Blob) => {
+    if (isDemo()) throw new ApiError(400, 'demo', 'In the sample, your own photo isn’t saved. Start your wedding to add yours.');
+    return request<{ ok: true; homeBanner: { at: string } }>(`${w(wid)}/home-banner`, { method: 'PUT', body: photo, headers: { 'content-type': photo.type || 'application/octet-stream', 'X-Photo-Upload': '1' } });
+  },
+  remove: (wid: string) => send<{ ok: true; homeBanner: null }>('DELETE', `${w(wid)}/home-banner`),
+};
+
 export interface ImportResult {
   added: number;
   wouldAdd: number;
@@ -1312,6 +1326,8 @@ export interface CompanySettings {
   /** Venue portfolios (send-12, -16) and the partners page (send-17). */
   venuePortfolio?: boolean;
   partnersPage?: boolean;
+  oneBarNav?: boolean;
+  homeBannerPhoto?: boolean;
 }
 export interface CompanyFeedback { id: string; kind: 'idea' | 'problem' | 'love'; text: string; page: string; status: 'new' | 'planned' | 'in_progress' | 'done' | 'not_now'; note: string; createdAt: string; assignee: string; names: string; slug: string; email: string }
 export interface CompanyStaff { id: string; name: string; email: string; role: string; roleName?: string; founder: boolean; since: string; lastIn: string }
