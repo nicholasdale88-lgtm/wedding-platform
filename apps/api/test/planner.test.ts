@@ -588,4 +588,29 @@ describe('planner: wedding party', () => {
     expect(list.signIn).toBe(true);
     expect(list.members.find((m) => m.personId === ella.id)!.account!.status).toBe('active');
   });
+
+  it('the portal: wrong passwords sent at the same moment still lock the sign-in, and two members choosing one email at once is "taken", never a crash', async () => {
+    const ella = await personOf('Ella Thompson');
+    const ann = await personOf('Margaret Bloor');
+    await call(`/people/${ella.id}/role`, { method: 'PUT', body: JSON.stringify({ role: 'Bridesmaid' }) });
+    await call(`/people/${ann.id}/role`, { method: 'PUT', body: JSON.stringify({ role: 'MC' }) });
+    const admin = (path: string) => app.request(`/api/a/w/${wid}/party-accounts${path}`, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: '{}' }, env, ctx);
+    let ip = 0;
+    const portal = (path: string, body: unknown) =>
+      app.request(`/api/p/sophie-and-nicholas/portal${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': `10.0.0.${++ip}` }, body: JSON.stringify(body) }, env, ctx);
+    const tOf = async (pid: string) => new URL(((await (await admin(`/${pid}/invite`)).json()) as { link: string }).link).searchParams.get('t')!;
+    const [t1, t2] = [await tOf(ella.id), await tOf(ann.id)];
+    // Both type the same email at the same moment: one has it, the other is told it's taken.
+    const both = await Promise.all([portal('/password-link', { t: t1, email: 'same@example.com', password: 'party-pass-1' }), portal('/password-link', { t: t2, email: 'same@example.com', password: 'party-pass-2' })]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    const lost = both.find((r) => r.status === 409)!;
+    expect(((await lost.json()) as { error: { code: string } }).error.code).toBe('email_taken');
+    // Six wrong passwords at once: the right one is then refused until the lock runs out (or a reset).
+    const wrong = await Promise.all(Array.from({ length: 6 }, (_, k) => portal('/login', { email: 'same@example.com', password: `wrong-pass-${k}` })));
+    expect(wrong.every((r) => r.status === 401 || r.status === 429)).toBe(true);
+    const winner = both[0]!.status === 200 ? 'party-pass-1' : 'party-pass-2';
+    const right = await portal('/login', { email: 'same@example.com', password: winner });
+    expect(right.status).toBe(429);
+    expect(((await right.json()) as { error: { code: string } }).error.code).toBe('locked');
+  });
 });

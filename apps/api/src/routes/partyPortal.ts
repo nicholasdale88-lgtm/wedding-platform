@@ -26,6 +26,8 @@ const COOKIE = 'wp_party';
 const DAYS = 30;
 const INVITE_DAYS = 14;
 const RESET_HOURS = 48;
+/** Wrong passwords in a row before the sign-in locks for 15 minutes. */
+const LOCK_AFTER = 5;
 const now = () => new Date().toISOString();
 const secret = (env: Env) => {
   if (!env.SESSION_SECRET) throw new Error('SESSION_SECRET is not set: the party portal is off until it is.');
@@ -134,9 +136,14 @@ export function partyPortalRoutes() {
     const acc = mobile ? ((await accountOf(c.env.DB, 'wedding_id = ? AND phone = ?', w.id, mobile)) ?? (await byInvitationMobile(c.env.DB, w.id, mobile))) : await accountOf(c.env.DB, 'wedding_id = ? AND email = ?', w.id, email);
     if (acc?.locked_until && acc.locked_until > now()) return err(c, 429, 'locked', 'Too many wrong passwords. Wait 15 minutes, or reset your password.');
     if (!(await verifyPasscode(b.data.password, acc?.pass_hash ?? null)) || !acc) {
+      // Counted in the database itself, so wrong passwords sent at the same moment can't each count from the same
+      // number (and never reach five): the fifth locks the sign-in for 15 minutes.
       if (acc) {
-        const failed = acc.failed + 1;
-        await c.env.DB.prepare(`UPDATE party_account SET failed = ?, locked_until = ? WHERE id = ?`).bind(failed >= 5 ? 0 : failed, failed >= 5 ? new Date(Date.now() + 15 * 60_000).toISOString() : null, acc.id).run();
+        await c.env.DB.prepare(
+          `UPDATE party_account SET locked_until = CASE WHEN failed + 1 >= ${LOCK_AFTER} THEN ? ELSE locked_until END, failed = CASE WHEN failed + 1 >= ${LOCK_AFTER} THEN 0 ELSE failed + 1 END WHERE id = ?`,
+        )
+          .bind(new Date(Date.now() + 15 * 60_000).toISOString(), acc.id)
+          .run();
       }
       return err(c, 401, 'bad_login', mobile ? 'That mobile and password don’t match.' : 'That email and password don’t match.');
     }
@@ -187,7 +194,7 @@ export function partyPortalRoutes() {
     if (!email && !phone) return err(c, 400, 'email', 'Enter your email or mobile: it’s how you’ll sign in.');
     if (email && (await accountOf(c.env.DB, 'wedding_id = ? AND email = ? AND id != ?', w.id, email, acc.id))) return err(c, 409, 'email_taken', 'Someone in the wedding party already signs in with that email.');
     if (phone && (await accountOf(c.env.DB, 'wedding_id = ? AND phone = ? AND id != ?', w.id, phone, acc.id))) return err(c, 409, 'phone_taken', 'Someone in the wedding party already signs in with that mobile.');
-    await c.env.DB.batch([
+    const saved = await c.env.DB.batch([
       c.env.DB.prepare(`UPDATE party_account SET email = ?, phone = ?, pass_hash = ?, invite_hash = NULL, invite_expires = NULL, reset_hash = NULL, reset_expires = NULL, failed = 0, locked_until = NULL, updated_at = ? WHERE id = ?`).bind(
         email,
         phone,
@@ -197,7 +204,14 @@ export function partyPortalRoutes() {
       ),
       // A new password signs out every other device.
       c.env.DB.prepare(`DELETE FROM party_session WHERE account_id = ?`).bind(acc.id),
-    ]);
+    ]).catch((e: unknown) => {
+      // Two members choosing the same email (or mobile) at the same moment: both pass the check above, and the
+      // database lets only one have it. The other is told it's taken, as they would be a moment later.
+      if (/UNIQUE constraint failed/i.test(String(e))) return /phone/i.test(String(e)) ? 'phone_taken' : 'email_taken';
+      throw e;
+    });
+    if (saved === 'email_taken') return err(c, 409, 'email_taken', 'Someone in the wedding party already signs in with that email.');
+    if (saved === 'phone_taken') return err(c, 409, 'phone_taken', 'Someone in the wedding party already signs in with that mobile.');
     await signIn(c, acc, w.slug);
     return c.json({ ok: true });
   });

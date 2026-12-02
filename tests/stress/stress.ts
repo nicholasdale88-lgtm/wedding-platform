@@ -165,6 +165,8 @@ interface Wed {
   vendor: { k: number; entryId: string; proposalId: string; total1: number; total2: number } | null;
   /** A vendor's private quote link key (step 12i), for the cross-wedding probe. */
   quoteKey?: string;
+  /** A wedding party member's portal cookie (step 12j), for the cross-wedding probe. */
+  partyCookie?: string;
   done: boolean;
 }
 
@@ -1428,6 +1430,104 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     check(mineOnly(await vdoc()) === mineOnly(d2), 'a late answer changes nothing');
   }
 
+  // 12j. Wedding party sign-ins (Planner → Wedding party → Sign-ins, the Complete plan). The couple invites one to
+  //      four members; each opens their link and chooses a password, two at the same moment (sometimes both typing
+  //      the same email: one gets it, the other is told it's taken, never a crash). A link works once. Signed in,
+  //      they see only their own page. Six wrong passwords at the same moment lock the sign-in (as five in a row
+  //      do), until the couple sends a reset link. Pausing a member shuts their page and their sign-in; signing
+  //      them out everywhere ends their sessions; removing their sign-in stops it working. Their cookie opens
+  //      nothing at another wedding (crossProbes).
+  if (w.plan === 'complete' && rng.chance(0.4)) {
+    type PA = { members: { personId: string; name: string; role: string; account: { status: string; email: string; locked: boolean } | null }[] };
+    const accounts = async () => (await must(admin('/party-accounts', 'GET', '/party-accounts'), 200, 'party sign-ins')).json<PA>();
+    let list = (await accounts()).members;
+    if (!list.length) {
+      const wedHouses = w.houses.filter((h) => h.invited.includes(0));
+      for (const h of wedHouses.filter(() => rng.chance(0.2)).slice(0, rng.int(1, 4))) {
+        await must(admin('/planner/people/:pid/role', 'PUT', `/planner/people/${h.personIds[0]}/role`, { role: rng.pick(['Bridesmaid', 'Groomsman', 'Best man', 'Maid of honour']) }), 200, 'a wedding party role');
+      }
+      list = (await accounts()).members;
+    }
+    const crew = list.slice(0, 4);
+    const portal = (method: string, path: string, o: { body?: unknown; cookie?: string } = {}) => call(`${method} /p/:slug/portal${path.split('?')[0]}`, method, `/p/${w.slug}/portal${path}`, { ip: b.ip(), ...o });
+    const cookieOf = (r: Res) => /wp_party=[^;]+/.exec(r.headers.get('set-cookie') ?? '')?.[0] ?? '';
+    const emailOf = (k: number) => `party${w.i}-${k}@example.com`;
+    const invites: { pid: string; name: string; t: string; email: string; password: string; cookie: string }[] = [];
+    for (const [k, m] of crew.entries()) {
+      const r = await must(admin('/party-accounts/:pid/invite', 'POST', `/party-accounts/${m.personId}/invite`, {}), 200, 'a party invite');
+      const t = new URL(r.json<{ link: string }>().link).searchParams.get('t') ?? '';
+      const l = await portal('GET', `/link?t=${t}`);
+      check(l.status === 200 && l.json<{ name: string; setUp: boolean }>().name === m.name && !l.json<{ setUp: boolean }>().setUp, 'an invite link greets its own member', () => `${l.status} ${l.text.slice(0, 120)}`);
+      invites.push({ pid: m.personId, name: m.name, t, email: emailOf(k), password: `party-pass-${w.i}-${k}`, cookie: '' });
+    }
+    // Choosing a password, two at the same moment; sometimes the first two type the same email.
+    const clash = invites.length >= 2 && rng.chance(0.4);
+    if (clash) invites[1]!.email = invites[0]!.email;
+    const results = new Map<string, Res>();
+    await waves(invites, 2, async (v) => void results.set(v.pid, await portal('POST', '/password-link', { body: { t: v.t, email: v.email, password: v.password } })));
+    if (clash) {
+      const [a0, a1] = [results.get(invites[0]!.pid)!, results.get(invites[1]!.pid)!];
+      const codes = [a0, a1].map((r) => (r.status === 200 ? 'ok' : r.status === 409 ? r.json<{ error: { code: string } }>().error.code : String(r.status))).sort();
+      check(JSON.stringify(codes) === JSON.stringify(['email_taken', 'ok']), 'two members choosing the same email at once: one gets it, the other is told it’s taken', () => `${a0.status} ${a0.text.slice(0, 80)} | ${a1.status} ${a1.text.slice(0, 80)}`);
+      const loser = a0.status === 200 ? invites[1]! : invites[0]!;
+      loser.email = `${loser.email.replace('@', '-2@')}`;
+      results.set(loser.pid, await portal('POST', '/password-link', { body: { t: loser.t, email: loser.email, password: loser.password } }));
+    }
+    for (const v of invites) {
+      const r = results.get(v.pid)!;
+      check(r.status === 200, 'a member chooses a password from their invite', () => `${r.status} ${r.text.slice(0, 120)}`);
+      v.cookie = cookieOf(r);
+      const again = await portal('POST', '/password-link', { body: { t: v.t, password: 'another-password' } });
+      check(again.status === 404, 'an invite link works once', () => `${again.status}`);
+      const me = await portal('GET', '/me', { cookie: v.cookie });
+      const mj = me.status === 200 ? me.json<{ signedIn: boolean; name: string; email: string }>() : null;
+      check(!!mj?.signedIn && mj.name === v.name && mj.email === v.email, 'signed in, the portal knows who they are', () => `${me.status} ${me.text.slice(0, 160)}`);
+      const page = await call('GET /p/:slug/party', 'GET', `/p/${w.slug}/party`, { ip: b.ip(), cookie: v.cookie });
+      const pj = page.status === 200 ? page.json<{ me: { name: string }[] }>() : null;
+      check(!!pj && pj.me.length === 1 && pj.me[0]!.name === v.name, 'signed in, a member sees only their own page', () => `${page.status} ${page.text.slice(0, 160)}`);
+    }
+    const ok = invites.filter((v) => v.cookie);
+    w.partyCookie = ok[0]?.cookie;
+    const v0 = ok[0];
+    if (v0) {
+      // Six wrong passwords at the same moment lock the sign-in, as five in a row would.
+      const wrong = await Promise.all(Array.from({ length: 6 }, (_, k) => portal('POST', '/login', { body: { email: v0.email, password: `wrong-${k}-password` } })));
+      check(wrong.every((r) => r.status === 401 || r.status === 429), 'wrong passwords are refused', () => wrong.map((r) => r.status).join(','));
+      const right = await portal('POST', '/login', { body: { email: v0.email.toUpperCase(), password: v0.password } });
+      check(right.status === 429 && right.json<{ error: { code: string } }>().error.code === 'locked', 'six wrong passwords at once lock the sign-in', () => `${right.status} ${right.text.slice(0, 120)}`);
+      const listed = (await accounts()).members.find((m) => m.personId === v0.pid);
+      check(!!listed?.account?.locked, 'the couple sees the sign-in is locked', () => JSON.stringify(listed?.account));
+      // The couple sends a reset link: it unlocks, the new password works and the old one doesn't.
+      const reset = await must(admin('/party-accounts/:pid/reset', 'POST', `/party-accounts/${v0.pid}/reset`, {}), 200, 'party reset link');
+      const rt = new URL(reset.json<{ link: string }>().link).searchParams.get('t') ?? '';
+      const np = `${v0.password}-new`;
+      const set = await portal('POST', '/password-link', { body: { t: rt, password: np } });
+      check(set.status === 200, 'a reset link sets a new password', () => `${set.status} ${set.text.slice(0, 120)}`);
+      check((await portal('GET', '/me', { cookie: v0.cookie })).json<{ signedIn: boolean }>().signedIn === false, 'a new password signs out their other devices');
+      check((await portal('POST', '/login', { body: { email: v0.email, password: v0.password } })).status === 401, 'the old password no longer works');
+      const back = await portal('POST', '/login', { body: { email: v0.email, password: np } });
+      check(back.status === 200, 'the new password signs in', () => `${back.status} ${back.text.slice(0, 120)}`);
+      v0.cookie = cookieOf(back);
+      w.partyCookie = v0.cookie;
+      // Paused: their page and their sign-in are shut; back on, both work again.
+      const sd = (await must(admin('/planner/doc/:kind', 'GET', '/planner/doc/party-setup'), 200, 'party setup')).json<{ version: number; data: { access: Record<string, boolean> } & Record<string, unknown> }>();
+      const paused = await must(admin('/planner/doc/:kind', 'PUT', '/planner/doc/party-setup', { ...sd.data, access: { ...sd.data.access, [v0.pid]: false } }, { 'If-Match': String(sd.version) }), 200, 'pause a member').then((r) => r.json<{ version: number; data: typeof sd.data }>());
+      check((await call('GET /p/:slug/party', 'GET', `/p/${w.slug}/party`, { ip: b.ip(), cookie: v0.cookie })).status === 403, 'a paused member’s page is shut');
+      check((await portal('POST', '/login', { body: { email: v0.email, password: np } })).status === 403, 'a paused member can’t sign in');
+      await must(admin('/planner/doc/:kind', 'PUT', '/planner/doc/party-setup', { ...paused.data, access: { ...paused.data.access, [v0.pid]: true } }, { 'If-Match': String(paused.version) }), 200, 'unpause a member');
+      check((await call('GET /p/:slug/party', 'GET', `/p/${w.slug}/party`, { ip: b.ip(), cookie: v0.cookie })).status === 200, 'back on, their page opens again');
+    }
+    const v1 = ok[1];
+    if (v1) {
+      await must(admin('/party-accounts/:pid/signout', 'POST', `/party-accounts/${v1.pid}/signout`, {}), 200, 'sign out everywhere');
+      check((await portal('GET', '/me', { cookie: v1.cookie })).json<{ signedIn: boolean }>().signedIn === false, 'signed out everywhere ends their session');
+      await must(admin('/party-accounts/:pid', 'DELETE', `/party-accounts/${v1.pid}`), 200, 'remove a sign-in');
+      check((await portal('POST', '/login', { body: { email: v1.email, password: v1.password } })).status === 401, 'a removed sign-in no longer works');
+      const after = (await accounts()).members.find((m) => m.personId === v1.pid);
+      check(!!after && after.account === null, 'a removed sign-in shows as none', () => JSON.stringify(after?.account));
+    }
+  }
+
   // 13. Everything agrees everywhere.
   await checkAll(b, w, check, guests);
   w.done = true;
@@ -1687,6 +1787,11 @@ async function crossProbes(b: Batch, ws: Wed[], check: (i: number) => Check) {
     c((await call('GET /a/w/:wid/guests/:id', 'GET', `/a/w/${a.id}/guests/${h.id}`, { cookie: a.cookie })).status === 404, 'a couple can’t read another wedding’s guest');
     c((await call('PATCH /a/w/:wid/guests/:id', 'PATCH', `/a/w/${a.id}/guests/${h.id}`, { cookie: a.cookie, body: { party: 'Mine now' }, headers: { 'If-Match': '1' } })).status === 404, 'a couple can’t change another wedding’s guest');
     c((await call('PUT /a/w/:wid/people/:pid/meal', 'PUT', `/a/w/${a.id}/people/${h.personIds[0]}/meal`, { cookie: a.cookie, body: { menu: '', entree: '', main: 'x', dessert: '' } })).status === 404, 'a couple can’t give another wedding’s guest a meal');
+    if (o.partyCookie) {
+      const me = await call('GET /p/:slug/portal/me', 'GET', `/p/${a.slug}/portal/me`, { cookie: o.partyCookie });
+      c(me.status === 200 && me.json<{ signedIn: boolean }>().signedIn === false, 'another wedding’s party sign-in isn’t signed in here', () => `${me.status} ${me.text.slice(0, 120)}`);
+      c((await call('GET /p/:slug/party', 'GET', `/p/${a.slug}/party`, { cookie: o.partyCookie })).status !== 200, 'another wedding’s party sign-in opens no party page here');
+    }
     if (o.quoteKey) c((await call('GET /p/:slug/rfq', 'GET', `/p/${a.slug}/rfq?k=${o.quoteKey}`)).status === 404, 'another wedding’s quote link opens nothing here');
     if (o.photos[0]) c((await call('GET /a/w/:wid/photos/:id', 'GET', `/a/w/${a.id}/photos/${o.photos[0].id}`, { cookie: a.cookie })).status === 404, 'a couple can’t open another wedding’s photo');
     if (a.vendor && (!o.vendor || o.vendor.k !== a.vendor.k)) {
