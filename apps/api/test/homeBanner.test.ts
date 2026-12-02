@@ -102,7 +102,7 @@ describe('the new couple menu and the Home banner photo', () => {
     expect((await call(`/a/w/${w}/home-banner`, {}, other)).status).toBe(404);
     expect((await put(w, jpeg(500, 9), other)).status).toBe(404);
     // It is not the invitation's photo.
-    expect((await t.db.prepare(`SELECT hero_key FROM wedding WHERE id = ?`).bind(w).first<{ hero_key: string | null }>())!.hero_key ?? null).not.toMatch(/home-banner/);
+    expect(String((await t.db.prepare(`SELECT hero_key FROM wedding WHERE id = ?`).bind(w).first<{ hero_key: string | null }>())!.hero_key ?? '')).not.toMatch(/home-banner/);
     // Removed: the plain banner again, the object gone.
     expect((await call(`/a/w/${w}/home-banner`, { method: 'DELETE' }, boss)).status).toBe(200);
     expect(store.size).toBe(0);
