@@ -1466,7 +1466,7 @@ function SeatingPlan() {
               <span className="text-[13px] text-[var(--adm-muted,#5b6a52)]">{unseatedAll.length}</span>
             </div>
             {groupNames.length > 0 && (
-              <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} aria-label="Show group" className={`${inputCls} !py-[6px] !text-[13px]`}>
+              <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} aria-label="Show group" className={`${inputCls} !py-[6px] !text-[13px] ${mob ? 'min-h-[44px]' : ''}`}>
                 <option value="">All groups</option>
                 {groupNames.map((g) => (
                   <option key={g} value={g}>
@@ -1488,7 +1488,7 @@ function SeatingPlan() {
                       onContextMenu={(e) => editing && e.preventDefault()}
                       onClick={() => (!editing ? toast('Tap Change seat allocation first') : target ? seat(group.map((p) => p.id), target) : toast('Tap a table first, or drag them onto one'))}
                       style={{ WebkitTouchCallout: 'none' }}
-                      className={`${mob ? 'min-h-[40px] px-3' : 'p-0'} border-0 bg-transparent text-[12px] underline cursor-pointer select-none text-[var(--adm-ink,#33402f)] ${editing && target ? '' : 'opacity-60'}`}
+                      className={`${mob ? 'min-h-[44px] px-3' : 'p-0'} border-0 bg-transparent text-[12px] underline cursor-pointer select-none text-[var(--adm-ink,#33402f)] ${editing && target ? '' : 'opacity-60'}`}
                     >
                       Seat together
                     </button>
@@ -1504,7 +1504,7 @@ function SeatingPlan() {
                       onClick={() => (!editing ? toast('Tap Change seat allocation first') : target ? seat([p.id], target) : toast(mob ? 'Tap a table first, or hold the name and drag it onto one' : 'Tap a table first, or drag the name onto one'))}
                       title={p.party || undefined}
                       style={{ boxShadow: p.party ? `inset 4px 0 0 ${groupColour(p.party)}` : undefined, WebkitTouchCallout: 'none' }}
-                      className={`${mob ? 'py-2 min-h-[40px]' : 'py-[5px]'} px-3 rounded-full border border-[var(--adm-line,#c6b794)] bg-[#fbf8f2] text-[13px] ${editing ? 'cursor-grab' : 'cursor-pointer'} select-none hover:bg-[var(--adm-tint,#efe7d3)] text-[var(--adm-ink,#33402f)]`}
+                      className={`${mob ? 'py-2 min-h-[44px]' : 'py-[5px]'} px-3 rounded-full border border-[var(--adm-line,#c6b794)] bg-[#fbf8f2] text-[13px] ${editing ? 'cursor-grab' : 'cursor-pointer'} select-none hover:bg-[var(--adm-tint,#efe7d3)] text-[var(--adm-ink,#33402f)]`}
                     >
                       {p.name}
                       <CoupleMark p={p} />
