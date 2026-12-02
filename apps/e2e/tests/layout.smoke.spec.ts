@@ -473,6 +473,22 @@ test('the sample app on a phone: Seating’s About this stage, The rules and Sta
   if (await as.count()) expect(await high(as.first())).toBeGreaterThanOrEqual(43.5);
 });
 
+test('the sample app on a phone: Seating’s Not seated names, Seat together and the group filter are 44px taps', async ({ page }, info) => {
+  test.skip(!phone(info.project.name), 'phone only');
+  await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
+  await page.goto('/admin/demo/wedding/seating');
+  await page.waitForLoadState('networkidle');
+  // Each name still to seat and Seat together were 40px; the group filter 36px.
+  const heading = page.getByRole('heading', { name: 'Not seated' });
+  if (!(await heading.count())) return;
+  const list = heading.locator('xpath=../..');
+  const names = list.locator('button.rounded-full');
+  for (const b of (await names.all()).slice(0, 4)) expect((await b.boundingBox())!.height, (await b.textContent()) ?? '').toBeGreaterThanOrEqual(43.5);
+  for (const b of (await list.getByRole('button', { name: 'Seat together' }).all()).slice(0, 2)) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  const groups = page.getByRole('combobox', { name: 'Show group' });
+  if (await groups.count()) expect((await groups.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+});
+
 test('the sample app on a phone: Help, Preview, Group by side and the dietary + chips are 44px taps', async ({ page }, info) => {
   test.skip(!phone(info.project.name), 'phone only');
   await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
