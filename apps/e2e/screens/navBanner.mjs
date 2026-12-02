@@ -1,4 +1,4 @@
-/* global process, console, document, window */
+/* global process, console, document, window, sessionStorage */
 // Screenshots for send-19 (build-specs-07 Jobs 48 to 51) at 375, 390 and 1280, from the sample wedding (which has
 // the new menu and the Home banner): Home with the photo and plain, Guest list, Seating's first screen and Plan
 // options, More, and Settings' Home banner photo row.
