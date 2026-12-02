@@ -188,7 +188,7 @@ test('the sample app still answers in the browser (its answers load when it open
   expect(problems).toEqual([]);
 });
 
-test('the sample app: Help opens Help (it used to land back on the overview)', async ({ page }, info) => {
+test('the sample app: Help opens Help (it used to land back on the overview)', async ({ page }) => {
   const problems = await watch(page);
   await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
   await page.goto('/admin/demo/wedding/overview');
@@ -925,7 +925,9 @@ test('send-15 (1): Settings opens in the sample (More on a phone, the sidebar on
     await page.getByRole('navigation', { name: 'Admin' }).getByRole('button', { name: /^More/ }).click();
     await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Settings & Account' }).click();
   } else {
-    await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: /^Settings/ }).click();
+    // The sample has the new menu (send-19): Settings is in More's panel on a computer too.
+    await page.getByRole('navigation', { name: 'Admin' }).getByRole('button', { name: /^More/ }).click();
+    await page.locator('[data-more-panel]').getByRole('button', { name: 'Settings & Account' }).click();
   }
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible({ timeout: 20_000 });
   expect(new URL(page.url()).pathname).toBe('/admin/demo/account/settings');
@@ -1178,12 +1180,14 @@ test('send-19 (Jobs 48 to 51, the sample has the new menu): one bar on a phone, 
   }
   expect(await sideways(page)).toBeLessThanOrEqual(1);
   // The plain banner: ivory, plum names, Add a photo (44px).
-  await page.goto('/admin/demo?banner=plain');
+  await page.evaluate(() => sessionStorage.setItem('yl.sample.banner', 'plain'));
+  await page.goto('/admin/demo');
   const plain = page.locator('[data-home-banner="ivory"]');
   await expect(plain).toBeVisible({ timeout: 20_000 });
   const addPhoto = plain.getByRole('button', { name: 'Add a photo' });
   expect((await addPhoto.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await sideways(page)).toBeLessThanOrEqual(1);
+  await page.evaluate(() => sessionStorage.removeItem('yl.sample.banner'));
   // Seating: the guest row (44px segments), then the status, Auto-seat and Plan options; the plan on the first screen.
   await page.goto('/admin/demo/wedding/seating');
   const row = page.getByRole('navigation', { name: 'Guest planning' });

@@ -99,6 +99,14 @@ function build() {
   version = 1;
 }
 
+const plainBanner = () => {
+  try {
+    return typeof window !== 'undefined' && window.sessionStorage.getItem('yl.sample.banner') === 'plain';
+  } catch {
+    return false;
+  }
+};
+
 /** The sample's overview: of the one event when the admin asks for it (its section), or of everything. */
 const SAMPLE_TOOLS = { ...ALL_TOOLS_OFF, seating: true };
 function overview(focus: string | null = null): Overview {
@@ -130,8 +138,8 @@ function overview(focus: string | null = null): Overview {
     partySides: { p1: 'Harriet', p2: 'Theo' },
     // The sample shows the new menu and the Home banner (build-specs-07), with the sample's own lookout photo.
     flags: { oneBarNav: true, homeBannerPhoto: true },
-    // ?banner=plain shows the no-photo (ivory) banner, for the screenshots and the tests.
-    homeBanner: typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('banner') === 'plain' ? null : { at: 'sample', src: '/seed-media/lookout.jpg' },
+    // The no-photo (ivory) banner, for the screenshots and the tests: sessionStorage yl.sample.banner = plain.
+    homeBanner: plainBanner() ? null : { at: 'sample', src: '/seed-media/lookout.jpg' },
     focus,
   };
 }

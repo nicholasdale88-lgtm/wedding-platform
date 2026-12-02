@@ -46,9 +46,11 @@ for (const [w, opts] of SIZES) {
     }
   });
   await step('home plain', async () => {
-    await page.goto('/admin/demo?banner=plain');
+    await page.evaluate(() => sessionStorage.setItem('yl.sample.banner', 'plain'));
+    await page.goto('/admin/demo');
     await settle(page, 2000);
     await shot(page, 'home-plain', w);
+    await page.evaluate(() => sessionStorage.removeItem('yl.sample.banner'));
   });
   await step('guests', async () => {
     await page.goto('/admin/demo/wedding/guests');
