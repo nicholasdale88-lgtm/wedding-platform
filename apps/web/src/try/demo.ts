@@ -130,7 +130,8 @@ function overview(focus: string | null = null): Overview {
     partySides: { p1: 'Harriet', p2: 'Theo' },
     // The sample shows the new menu and the Home banner (build-specs-07), with the sample's own lookout photo.
     flags: { oneBarNav: true, homeBannerPhoto: true },
-    homeBanner: { at: 'sample', src: '/seed-media/lookout.jpg' },
+    // ?banner=plain shows the no-photo (ivory) banner, for the screenshots and the tests.
+    homeBanner: typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('banner') === 'plain' ? null : { at: 'sample', src: '/seed-media/lookout.jpg' },
     focus,
   };
 }

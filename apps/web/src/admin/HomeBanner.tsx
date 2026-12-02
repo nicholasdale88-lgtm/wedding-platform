@@ -110,8 +110,10 @@ export function HomeBanner({ o }: { o: Overview }) {
   const frame: CSSProperties = photo
     ? { height: mob ? 300 : 220, borderRadius: mob ? 18 : 22, background: PLUM }
     : { minHeight: mob ? 200 : 220, borderRadius: mob ? 18 : 22, background: `${IVORY_TEXTURE}, ${IVORY}`, boxShadow: 'inset 0 0 0 1px rgba(58,37,50,.10)' };
+  // A phone: 20px in from each side (the page's own 16px and 4 more): 350 wide at 390, 335 at 375.
+  const place: CSSProperties = mob ? { marginInline: 4, width: 'calc(100% - 8px)' } : {};
   return (
-    <section aria-label="Your wedding" data-home-banner={photo ? 'photo' : 'ivory'} className="group relative overflow-hidden w-full max-w-[960px]" style={frame}>
+    <section aria-label="Your wedding" data-home-banner={photo ? 'photo' : 'ivory'} className="group relative overflow-hidden w-full max-w-[960px]" style={{ ...frame, ...place }}>
       {picker.field}
       {photo ? (
         <>

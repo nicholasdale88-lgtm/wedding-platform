@@ -1101,3 +1101,108 @@ test('send-17: /for-vendors (partnersPage on): eight sections, Join free and Cla
   expect(await sideways(page)).toBeLessThanOrEqual(1);
   expect(problems).toEqual([]);
 });
+
+test('send-19 (Jobs 48 to 51, the sample has the new menu): one bar on a phone, a 168px sidebar and a 960px column on a computer; Seating shows the plan first; the Home banner photo', async ({ page }, info) => {
+  const problems = await watch(page);
+  const mob = phone(info.project.name);
+  await page.goto('/admin/demo');
+  await expect(page.locator('[data-home-banner]')).toBeVisible({ timeout: 20_000 });
+  const vw = page.viewportSize()!.width;
+  // No ← Home, no floating Ask chip, no Feedback button floating; one Ask control (an icon named Ask).
+  await expect(page.getByRole('link', { name: '← Home' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ask', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /✦\s*Ask/ })).toHaveCount(0);
+  const askBox = (await page.getByRole('button', { name: 'Ask', exact: true }).boundingBox())!;
+  expect(Math.round(askBox.width)).toBeGreaterThanOrEqual(44);
+  expect(Math.round(askBox.height)).toBeGreaterThanOrEqual(44);
+  // The banner: the sample's photo under the scrim, its names in script, the pencil (Change photo).
+  const banner = page.locator('[data-home-banner="photo"]');
+  await expect(banner).toBeVisible();
+  const bb = (await banner.boundingBox())!;
+  await expect(banner.getByRole('heading', { level: 1 })).toContainText('Harriet');
+  const pencil = banner.getByRole('button', { name: 'Change photo' });
+  if (mob) {
+    // 52px title bar (no safe area here) with the 44px seal and Ask; the five tabs; the banner 20px in, 300 tall.
+    const title = (await page.locator('[data-title-bar]').boundingBox())!;
+    expect(Math.round(title.height)).toBe(52);
+    await expect(page.locator('[data-page-title]')).toHaveText('Home');
+    expect(Math.round(bb.x)).toBe(20);
+    expect(Math.round(bb.width)).toBe(vw - 40);
+    expect(Math.round(bb.height)).toBe(300);
+    await expect(pencil).toBeVisible();
+    const pb = (await pencil.boundingBox())!;
+    expect(Math.round(pb.width)).toBe(44);
+    // More: the names, Ask, Settings & Account, Help, Sign out; no event switch (one event).
+    await page.getByRole('navigation', { name: 'Admin' }).getByRole('button', { name: /^More/ }).click();
+    const more = page.getByRole('dialog', { name: 'More' });
+    await expect(more.getByText('Harriet & Theo')).toBeVisible();
+    for (const name of ['Ask', 'Settings & Account', 'Sign out']) await expect(more.getByRole('button', { name, exact: true })).toBeVisible();
+    await expect(more.getByRole('link', { name: 'Help' })).toBeVisible();
+    await expect(more.getByRole('button', { name: /^Event: / })).toHaveCount(0);
+    await more.getByRole('button', { name: 'Close' }).click();
+    // The title bar slides away as the page scrolls down and comes back up.
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await page.waitForTimeout(150);
+    await page.evaluate(() => window.scrollTo(0, 700));
+    await expect.poll(async () => Math.round((await page.locator('[data-title-bar]').boundingBox())!.y)).toBeLessThan(-40);
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await expect.poll(async () => Math.round((await page.locator('[data-title-bar]').boundingBox())!.y)).toBe(0);
+  } else {
+    // A 168px sidebar with five items; a 960px column centred beside it; the banner 960 × 220.
+    const side = (await page.locator('[data-slim-sidebar]').boundingBox())!;
+    expect(Math.round(side.width)).toBe(168);
+    const nav = page.getByRole('navigation', { name: 'Admin' });
+    await expect(nav.getByRole('link')).toHaveCount(4);
+    await expect(nav.getByRole('button', { name: /^More/ })).toHaveCount(1);
+    await expect(nav.getByRole('link', { name: /^Settings/ })).toHaveCount(0);
+    for (const a of [...(await nav.getByRole('link').all()), nav.getByRole('button', { name: /^More/ })]) expect((await a.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(Math.round(bb.width)).toBe(Math.min(960, vw - 168 - 48));
+    expect(Math.round(bb.height)).toBe(220);
+    const gutter = (vw - 168 - bb.width) / 2;
+    expect(Math.abs(bb.x - 168 - gutter)).toBeLessThanOrEqual(1);
+    const row = (await page.locator('[data-title-row]').boundingBox())!;
+    expect(Math.round(row.height)).toBe(48);
+    // The pencil shows on hover.
+    await banner.hover();
+    await expect(pencil).toHaveCSS('opacity', '1');
+    // More: a panel beside the sidebar.
+    await nav.getByRole('button', { name: /^More/ }).click();
+    const panel = page.locator('[data-more-panel]');
+    await expect(panel).toBeVisible();
+    expect(Math.round((await panel.boundingBox())!.x)).toBeGreaterThanOrEqual(168);
+    for (const name of ['Ask', 'Settings & Account', 'Sign out']) await expect(panel.getByRole('button', { name, exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+  }
+  expect(await sideways(page)).toBeLessThanOrEqual(1);
+  // The plain banner: ivory, plum names, Add a photo (44px).
+  await page.goto('/admin/demo?banner=plain');
+  const plain = page.locator('[data-home-banner="ivory"]');
+  await expect(plain).toBeVisible({ timeout: 20_000 });
+  const addPhoto = plain.getByRole('button', { name: 'Add a photo' });
+  expect((await addPhoto.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await sideways(page)).toBeLessThanOrEqual(1);
+  // Seating: the guest row (44px segments), then the status, Auto-seat and Plan options; the plan on the first screen.
+  await page.goto('/admin/demo/wedding/seating');
+  const row = page.getByRole('navigation', { name: 'Guest planning' });
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  for (const l of await row.getByRole('link').all()) expect((await l.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  if (mob) await expect(page.locator('[data-page-title]')).toHaveText('Seating');
+  await expect(page.getByRole('button', { name: /^Versions/ })).toHaveCount(0);
+  const options = page.getByRole('button', { name: 'Plan options' });
+  await expect(options).toBeVisible();
+  const ob = (await options.boundingBox())!;
+  expect(Math.round(ob.width)).toBe(44);
+  await expect(page.getByRole('button', { name: /Auto-seat|Fill gaps/ }).first()).toBeVisible();
+  const vh = page.viewportSize()!.height;
+  const planTop = await page.evaluate(() => document.querySelector('.seating-page .overflow-auto')?.getBoundingClientRect().top ?? 9999);
+  expect(planTop, 'the floor plan starts on the first screen').toBeLessThan(vh - 120);
+  await options.click();
+  const sheet = page.getByRole('dialog', { name: 'Plan options' });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /^Publish|^Published/ })).toBeVisible();
+  await expect(sheet.getByRole('heading', { name: 'Versions' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect(await sideways(page)).toBeLessThanOrEqual(1);
+  expect(problems).toEqual([]);
+});

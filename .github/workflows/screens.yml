@@ -54,6 +54,7 @@ jobs:
             simplify-*) BASE=http://localhost:5173 LABEL="${LABEL#simplify-}" OUT=../../docs/screens/simplify-01 node screens/simplify.mjs ;;
             addguest-*) BASE=http://localhost:5173 LABEL="${LABEL#addguest-}" OUT=../../docs/screens/add-guest-01 node screens/addGuest.mjs ;;
             phonefix-*) BASE=http://localhost:5173 LABEL="${LABEL#phonefix-}" OUT=../../docs/screens/phone-fixes-01 node screens/phoneFixes.mjs ;;
+            navbanner-*) BASE=http://localhost:5173 LABEL="${LABEL#navbanner-}" OUT=../../docs/screens/nav-banner-01 node screens/navBanner.mjs ;;
             venues2-*) BASE=http://localhost:5173 LABEL="${LABEL#venues2-}" OUT=../../docs/screens/venue-launch-02 node screens/venueLaunch.mjs ;;
             partners-*) BASE=http://localhost:5173 OUT=../../docs/screens/partners-src node screens/partners.mjs ;;
             mobmenu2-*) BASE=http://localhost:5173 LABEL="${LABEL#mobmenu2-}" OUT=../../docs/screens/mobile-menu-01 WIDTHS=375,390,760,1024 PARTS=vendor,sales node screens/mobileMenu.mjs ;;
