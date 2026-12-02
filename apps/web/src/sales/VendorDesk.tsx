@@ -118,6 +118,14 @@ export function VendorOverview({
     needs.push({ text: `Follow up ${e.name}`, detail: [e.followUpOn === now ? 'Due today' : `Due ${inDays(daysTo(e.followUpOn!))}`, e.quoteAmount ? `quote $${e.quoteAmount.toLocaleString('en-AU')}` : ''].filter(Boolean).join(' · '), to: 'enquiries', urgent: true, request: true, lead: e.id });
   for (const c of couples.filter((x) => x.unread)) needs.push({ text: `${c.couple} wrote to you`, detail: c.last?.body ?? '', to: 'couples', urgent: true });
   for (const p of changes) needs.push({ text: `${p.to} asked for changes`, detail: `${p.title}: ${p.message}`.slice(0, 160), to: 'proposals', urgent: true, request: true });
+  // send-20 (Job 36): in-app reminders only (no email): a request waiting 24 hours unopened, a quote unanswered a week.
+  if (data.tenderBoard) {
+    const hrs = (iso: string) => (Date.now() - Date.parse(iso)) / 3_600_000;
+    for (const e of data.enquiries.filter((x) => x.tender && stageOf(x) === 'new' && !x.viewed && !x.declined && !x.vendorMessages && hrs(x.at) >= 24))
+      needs.push({ text: `${e.name}’s request has been waiting 24 hours`, detail: e.date ? longDate(e.date) : '', to: 'enquiries', urgent: true, request: true, lead: e.id });
+    for (const e of data.enquiries.filter((x) => x.tender && (stageOf(x) === 'quoted' || stageOf(x) === 'followup') && !x.declined && hrs(x.at) >= 24 * 7 && !x.unread))
+      needs.push({ text: `${e.name} haven’t answered your quote`, detail: e.quoteAmount ? `$${e.quoteAmount.toLocaleString('en-AU')}` : '', to: 'enquiries', request: true, lead: e.id });
+  }
   for (const e of newEnq) needs.push({ text: `New enquiry from ${e.name}`, detail: [e.date && longDate(e.date), e.guests ? `${e.guests} guests` : ''].filter(Boolean).join(' · '), to: 'enquiries', urgent: true, request: true });
   for (const c of couples)
     for (const q of c.quotes ?? [])
