@@ -2,6 +2,7 @@ import { VENDOR_SEARCH, allPayments, budgetFit, commitmentOf, dateIn, lineFor, l
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, directoryApi, plannerApi } from '../../lib/api';
 import { QuoteRequests } from './QuoteRequests';
+import { TenderPanel } from './Tender';
 import { QuoteFile } from './QuoteFile';
 import { VendorSchedule } from './Payments';
 import { markPaid, ownSchedule } from './paying';
@@ -72,6 +73,8 @@ const bestQuote = (v: Vendor) => v.quotes.find((q) => q.id === v.accepted) ?? [.
 
 export function Vendors() {
   const { wid, overview } = useAdmin();
+  // send-20: the tender board (off until Nick turns it on).
+  const tender = !!overview?.flags?.tenderBoard;
   const toast = useToast();
   const [doc, setDoc] = useState<{ data: VendorsDoc; version: number } | null>(null);
   // The list as last changed (even before a re-render), so quick changes in a row build on each other.
@@ -390,7 +393,12 @@ export function Vendors() {
 
       {shown === 2 && (
         <>
-          <QuoteRequests mode="quotes" list={list} rfqs={doc.data.rfqs} onSave={(l, r, msg) => save(l, msg, r)} onReload={load} onOpen={openVendor} onStep={goStep} />
+          {/* send-20: with the tender board on, Get quotes is the board (the old request tool is hidden, its data kept). */}
+          {tender ? (
+            <TenderPanel wid={wid} couple={[overview?.wedding.name1, overview?.wedding.name2].map((n) => n?.trim().split(' ')[0] ?? '').filter(Boolean).join(' & ')} />
+          ) : (
+            <QuoteRequests mode="quotes" list={list} rfqs={doc.data.rfqs} onSave={(l, r, msg) => save(l, msg, r)} onReload={load} onOpen={openVendor} onStep={goStep} />
+          )}
           <QuoteTracker list={list} onPatch={(id, p, msg) => patch(id, p, msg)} onOpen={openVendor} />
           {quotesIn && (
             <Pill kind="primary" className="self-start" onClick={() => goStep(3)}>
@@ -402,7 +410,7 @@ export function Vendors() {
 
       {shown === 3 && (
         <>
-          <QuoteRequests mode="compare" list={list} rfqs={doc.data.rfqs} onSave={(l, r, msg) => save(l, msg, r)} onReload={load} onOpen={openVendor} onStep={goStep} />
+          {!tender && <QuoteRequests mode="compare" list={list} rfqs={doc.data.rfqs} onSave={(l, r, msg) => save(l, msg, r)} onReload={load} onOpen={openVendor} onStep={goStep} />}
           <Compare list={list} />
           <Pill kind="primary" className="self-start" onClick={() => goStep(4)}>
             Next: lock it in →
@@ -412,7 +420,7 @@ export function Vendors() {
 
       {shown === 4 && (
         <>
-          {doc.data.rfqs.some((r) => r.vendors.some((rv) => rv.answeredOn || rv.quoteId)) && (
+          {!tender && doc.data.rfqs.some((r) => r.vendors.some((rv) => rv.answeredOn || rv.quoteId)) && (
             <QuoteRequests mode="lockin" list={list} rfqs={doc.data.rfqs} onSave={(l, r, msg) => save(l, msg, r)} onReload={load} onOpen={openVendor} onStep={goStep} />
           )}
           <LockedIn list={list} lines={lines} budgetTotal={budget?.data.total ?? 0} today={today} weddingDay={weddingDay} onPatch={patch} onLink={linkVendor} onOpen={openVendor} onStep={goStep} />

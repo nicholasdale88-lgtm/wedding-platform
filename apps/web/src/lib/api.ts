@@ -1,4 +1,4 @@
-import type { VendorLook, AdDraft, AdsSettings, AdsState, GuestCounts, Tools } from '@wp/shared';
+import type { CoupleStage, InclusionAnswer, VendorLook, AdDraft, AdsSettings, AdsState, GuestCounts, Tools } from '@wp/shared';
 import type { AssistantAction, CompanyHelpPack, DayChecklist, Enquiry, FeeProposal, FeeProposalRevision, ProposalSummary, ProposalView, GuideContent, InvitationContent, Listing, ListingCard, ListingFields, VenueHit, RequestKind, EnquiryStageKey, Special, SpecialFields, Expo, ExpoPrefs, PartyRunsheet, PartySetup, PlannerKind, SeatChanges, SeatStage, Side, TableShape, TaskTotals, ContactGap } from '@wp/shared';
 import { isDemo } from '../try/demoMode';
 import { isVendorDemo, vendorDemo } from '../try/vendorDemo';
@@ -190,7 +190,7 @@ export interface Overview {
   /** What the wedding party's sides are called ("Bride", "Groom" unless changed). */
   partySides?: { p1: string; p2: string };
   /** build-specs-07: the new couple menu (Jobs 48 to 50) and the Home banner photo (Job 51). */
-  flags?: { oneBarNav: boolean; homeBannerPhoto: boolean };
+  flags?: { oneBarNav: boolean; homeBannerPhoto: boolean; tenderBoard?: boolean };
   /** Their Home banner photo, when they've set one (`src`: the sample's own picture). */
   homeBanner?: { at: string; src?: string } | null;
   /** The event these figures are about (the admin's event switcher), or null for all. */
@@ -965,6 +965,61 @@ export const photosApi = {
       body: photo,
       headers: { 'content-type': photo.type || 'application/octet-stream', 'X-Photo-Upload': '1', 'X-Photo-By': encodeURIComponent(by) },
     }),
+};
+
+/** The tender board (send-20, Jobs 31 to 33): one request to several vendors, their board, compare and threads. */
+export type TenderLead = {
+  id: string;
+  vendor: string;
+  slug: string;
+  claimed: boolean;
+  stage: CoupleStage;
+  price: number;
+  includes: string;
+  note: string;
+  answers: Record<string, InclusionAnswer | null>;
+  file: { name: string } | null;
+  link: { url?: string; host?: string; disabled?: boolean } | null;
+  accepted: boolean;
+  declined: boolean;
+};
+export type TenderRequestView = { id: string; category: string; kind: string; date: string; guests: number; venue: string; budget: number | null; notes: string; inclusions: { id: string; label: string }[]; at: string; leads: TenderLead[] };
+export type TenderCandidate = { id: string; name: string; slug: string; km: number; claimed: boolean; note: string; blocked?: boolean };
+export const tenderApi = {
+  prefill: (wid: string, category: string) => request<{ couple: string; date: string; guests: number; venue: string; inclusions: { id: string; label: string }[] }>(`${w(wid)}/tender/prefill?category=${encodeURIComponent(category)}`),
+  candidates: (wid: string, category: string, km: number) => request<{ vendors: TenderCandidate[] }>(`${w(wid)}/tender/candidates?category=${encodeURIComponent(category)}&km=${km}`),
+  send: (wid: string, b: { category: string; kind: string; date: string; guests: number; venueLabel: string; budget: number | null; notes: string; inclusionIds: string[]; vendors: string[]; clientKey: string }) =>
+    send<{ ok: true; id: string; emailed: number }>('POST', `${w(wid)}/tender`, b),
+  board: (wid: string, category = '') => request<{ requests: TenderRequestView[] }>(`${w(wid)}/tender/board${category ? `?category=${encodeURIComponent(category)}` : ''}`),
+  thread: (wid: string, id: string) => request<{ thread: RequestMessage[] }>(`${w(wid)}/tender/leads/${encodeURIComponent(id)}/thread`),
+  message: (wid: string, id: string, body: string) => send<{ ok: true; thread: RequestMessage[] }>('POST', `${w(wid)}/tender/leads/${encodeURIComponent(id)}/messages`, { body }),
+  accept: (wid: string, id: string) => send<{ ok: true }>('POST', `${w(wid)}/tender/leads/${encodeURIComponent(id)}/accept`),
+  decline: (wid: string, id: string) => send<{ ok: true }>('POST', `${w(wid)}/tender/leads/${encodeURIComponent(id)}/decline`),
+  fileUrl: (wid: string, id: string) => `/api${w(wid)}/tender/leads/${encodeURIComponent(id)}/quote-file`,
+};
+
+/** A vendor's quote on a lead (send-20, Job 36), signed in; and the no-login reply page (Job 34). */
+export type TenderPage = {
+  request: { couple: string; category: string; kind: string; date: string; guests: number; venue: string; budget: number | null; notes: string; inclusions: { id: string; label: string }[] };
+  quote: { amount: number; includes: string; note: string; inclusions: Record<string, InclusionAnswer>; file: { name: string } | null; link: string };
+  declined: boolean;
+  accepted: boolean;
+  claimed: boolean;
+  thread: RequestMessage[];
+};
+export type QuoteBody = { amount: number; includes: string; note: string; inclusions: Record<string, InclusionAnswer>; link?: string };
+const putFile = <T>(path: string, file: File) => request<T>(path, { method: 'PUT', body: file, headers: { 'content-type': file.type || 'application/octet-stream', 'X-Photo-Upload': '1', 'X-File-Name': encodeURIComponent(file.name) } });
+export const quoteApi = {
+  save: (leadId: string, b: QuoteBody) => send<{ ok: true }>('PUT', `/a/vendor/leads/${encodeURIComponent(leadId)}/quote`, b),
+  upload: (leadId: string, file: File) => putFile<{ ok: true }>(`/a/vendor/leads/${encodeURIComponent(leadId)}/quote-file`, file),
+  fileUrl: (leadId: string) => `/api/a/vendor/leads/${encodeURIComponent(leadId)}/quote-file`,
+  viewed: (leadId: string) => send<{ ok: true }>('POST', `/a/vendor/leads/${encodeURIComponent(leadId)}/viewed`),
+  page: (token: string) => request<TenderPage>(`/tender/t/${token}`),
+  pageQuote: (token: string, b: QuoteBody) => send<{ ok: true }>('POST', `/tender/t/${token}/quote`, b),
+  pageUpload: (token: string, file: File) => putFile<{ ok: true }>(`/tender/t/${token}/file`, file),
+  pageFileUrl: (token: string) => `/api/tender/t/${token}/file`,
+  pageMessage: (token: string, body: string) => send<{ ok: true; thread: RequestMessage[] }>('POST', `/tender/t/${token}/messages`, { body }),
+  pageDecline: (token: string) => send<{ ok: true }>('POST', `/tender/t/${token}/decline`),
 };
 
 /** The couple's Home banner photo (Job 51): only the wedding's own members can see it. */
