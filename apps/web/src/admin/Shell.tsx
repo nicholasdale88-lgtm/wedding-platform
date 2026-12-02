@@ -585,7 +585,7 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
               <header
                 data-title-bar
                 style={{ backgroundImage: SIDE, transform: hideTitle ? `translateY(-${TITLE_H}px)` : 'none' }}
-                className="fixed top-0 inset-x-0 z-[15] bg-[var(--adm-ink,#33402f)] text-[#f3ecd6] pt-[env(safe-area-inset-top)] transition-[transform,background-color] duration-200 motion-reduce:transition-none border-b border-[rgba(214,183,128,.45)] shadow-[0_6px_20px_rgba(30,10,20,.18)] print:hidden"
+                className="fixed top-0 inset-x-0 z-[15] bg-[var(--adm-ink,#33402f)] text-[#f3ecd6] pt-[env(safe-area-inset-top)] transition-[transform,background-color] duration-200 motion-reduce:transition-none shadow-[inset_0_-1px_0_rgba(214,183,128,.45),0_6px_20px_rgba(30,10,20,.18)] print:hidden"
               >
                 <div className="relative h-[52px] flex items-center justify-between gap-2 px-3">
                   <HeaderSeal o={o} px={44} path={path} />
