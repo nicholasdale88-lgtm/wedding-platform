@@ -1290,6 +1290,33 @@ export const RFQ_LINES: Record<string, string[]> = {
   '': ['Package price', 'Extras', 'Travel'],
 };
 
+/**
+ * What a couple can tick on a tender request (build-specs-04 Job 31, build-specs-05 Job 36): three to six plain items
+ * per kind of vendor, trimmed from RFQ_LINES above (the same lines, not a second checklist). Ids are stable
+ * ({category}.{slug}): requests store them, and vendors answer each with Yes, No or Extra cost. Edit the labels here.
+ */
+export const TENDER_INCLUSIONS: Record<string, { id: string; label: string }[]> = {
+  venue: [{ id: 'venue.ceremony-hire', label: 'Ceremony hire' }, { id: 'venue.reception-hire', label: 'Reception hire' }, { id: 'venue.tables-and-chairs', label: 'Tables and chairs' }, { id: 'venue.cleanup', label: 'Cleanup' }, { id: 'venue.alcohol-licence', label: 'Alcohol licence' }, { id: 'venue.staff-and-security', label: 'Staff and security' }],
+  celebrant: [{ id: 'celebrant.ceremony', label: 'Ceremony' }, { id: 'celebrant.rehearsal', label: 'Rehearsal' }, { id: 'celebrant.microphone-and-speaker', label: 'Microphone and speaker' }, { id: 'celebrant.travel', label: 'Travel' }],
+  florist: [{ id: 'florist.bridal-bouquet', label: 'Bridal bouquet' }, { id: 'florist.bridesmaids-posies', label: 'Bridesmaids’ posies' }, { id: 'florist.ceremony-arch', label: 'Ceremony arch' }, { id: 'florist.table-centrepieces', label: 'Table centrepieces' }, { id: 'florist.buttonholes-and-corsages', label: 'Buttonholes and corsages' }, { id: 'florist.delivery-and-set-up', label: 'Delivery and set-up' }],
+  photographer: [{ id: 'photographer.hours-of-coverage', label: 'Hours of coverage' }, { id: 'photographer.second-shooter', label: 'Second shooter' }, { id: 'photographer.album', label: 'Album' }, { id: 'photographer.raw-files', label: 'Raw files' }, { id: 'photographer.online-gallery', label: 'Online gallery' }, { id: 'photographer.engagement-shoot', label: 'Engagement shoot' }],
+  videographer: [{ id: 'videographer.hours-of-coverage', label: 'Hours of coverage' }, { id: 'videographer.highlights-film', label: 'Highlights film' }, { id: 'videographer.full-ceremony-and-speeches', label: 'Full ceremony and speeches' }, { id: 'videographer.raw-footage', label: 'Raw footage' }, { id: 'videographer.drone-footage', label: 'Drone footage' }, { id: 'videographer.travel', label: 'Travel' }],
+  caterer: [{ id: 'caterer.canap-s', label: 'Canapés' }, { id: 'caterer.entr-e', label: 'Entrée' }, { id: 'caterer.main', label: 'Main' }, { id: 'caterer.dessert', label: 'Dessert' }, { id: 'caterer.staff', label: 'Staff' }, { id: 'caterer.equipment-hire', label: 'Equipment hire' }],
+  cake: [{ id: 'cake.wedding-cake', label: 'Wedding cake' }, { id: 'cake.tasting', label: 'Tasting' }, { id: 'cake.delivery-and-set-up', label: 'Delivery and set-up' }, { id: 'cake.stand-hire', label: 'Stand hire' }],
+  hair: [{ id: 'hair.bride-trial', label: 'Bride: trial' }, { id: 'hair.bride-on-the-day', label: 'Bride: on the day' }, { id: 'hair.bridal-party', label: 'Bridal party' }, { id: 'hair.travel', label: 'Travel' }],
+  makeup: [{ id: 'makeup.bride-trial', label: 'Bride: trial' }, { id: 'makeup.bride-on-the-day', label: 'Bride: on the day' }, { id: 'makeup.bridal-party', label: 'Bridal party' }, { id: 'makeup.lashes', label: 'Lashes' }, { id: 'makeup.travel', label: 'Travel' }],
+  bridal: [{ id: 'bridal.gown', label: 'Gown' }, { id: 'bridal.alterations', label: 'Alterations' }, { id: 'bridal.veil-and-accessories', label: 'Veil and accessories' }, { id: 'bridal.steaming-and-pressing', label: 'Steaming and pressing' }],
+  suits: [{ id: 'suits.suit-hire-or-purchase', label: 'Suit hire or purchase' }, { id: 'suits.alterations', label: 'Alterations' }, { id: 'suits.shirts-and-ties', label: 'Shirts and ties' }, { id: 'suits.shoes', label: 'Shoes' }],
+  jewellery: [{ id: 'jewellery.engagement-ring', label: 'Engagement ring' }, { id: 'jewellery.wedding-bands', label: 'Wedding bands' }, { id: 'jewellery.engraving', label: 'Engraving' }, { id: 'jewellery.resizing', label: 'Resizing' }],
+  accommodation: [{ id: 'accommodation.room-block', label: 'Room block' }, { id: 'accommodation.bridal-suite', label: 'Bridal suite' }, { id: 'accommodation.getting-ready-room', label: 'Getting-ready room' }, { id: 'accommodation.late-checkout', label: 'Late checkout' }],
+  transport: [{ id: 'transport.bridal-car', label: 'Bridal car' }, { id: 'transport.guest-shuttle', label: 'Guest shuttle' }, { id: 'transport.waiting-time', label: 'Waiting time' }, { id: 'transport.decorations', label: 'Decorations' }],
+  hire: [{ id: 'hire.marquee', label: 'Marquee' }, { id: 'hire.tables-and-chairs', label: 'Tables and chairs' }, { id: 'hire.linen', label: 'Linen' }, { id: 'hire.lighting', label: 'Lighting' }, { id: 'hire.styling-and-set-up', label: 'Styling and set-up' }, { id: 'hire.delivery-and-pack-down', label: 'Delivery and pack-down' }],
+  print: [{ id: 'print.invitations', label: 'Invitations' }, { id: 'print.save-the-dates', label: 'Save the dates' }, { id: 'print.menus', label: 'Menus' }, { id: 'print.place-cards', label: 'Place cards' }, { id: 'print.signage', label: 'Signage' }],
+  music: [{ id: 'music.ceremony-music', label: 'Ceremony music' }, { id: 'music.reception-band-or-dj', label: 'Reception band or DJ' }, { id: 'music.speakers-and-lighting', label: 'Speakers and lighting' }, { id: 'music.mc', label: 'MC' }, { id: 'music.extra-hour', label: 'Extra hour' }, { id: 'music.travel', label: 'Travel' }],
+};
+/** The label of a ticked item, by id ("" if it is no longer in the list). */
+export const inclusionLabel = (id: string) => TENDER_INCLUSIONS[id.split('.')[0] ?? '']?.find((x) => x.id === id)?.label ?? '';
+
 /** The usual email for a quote request, by service: {couple}, {date}, {venue}, {guests}, {due}, {link} are filled in when sent. */
 export function rfqDraft(service: string): { subject: string; message: string } {
   const what = (VENDOR_SEARCH[service]?.label ?? 'your services').toLowerCase().replace(/s$/, '');

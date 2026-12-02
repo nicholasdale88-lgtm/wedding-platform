@@ -1,4 +1,5 @@
 import { CoupleRequest, MAX_LIVE_SPECIALS, SpecialFields, ENQUIRY_STAGES, isBookedStage, LeadUpdate, Vendor as VendorShape, DEFAULT_VENDOR_LOOK, Enquiry, REQUEST_KIND_LABEL, RFQ_LINES, ThreadReply, VENDOR_SEARCH, ListingFields, ListingJoin, ListingPackage, MAX_INTEREST_VENUES, MAX_WORKED_VENUES, Promos, regionOf, REGIONS, VENUE_CATEGORY, VendorLook, VenueTag, type Listing, type ListingCard } from '@wp/shared';
+import { recordEmailSource } from '../lib/emailSource';
 import { Hono, type Context } from 'hono';
 import type { Env } from '../env';
 import { z } from 'zod';
@@ -233,7 +234,7 @@ export async function taggedAtVenue(db: D1Database, category: string, venueIds: 
 
 const longDate = (ymd: string) => (ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '');
 /** The vendor's own link to one lead in their Enquiries. */
-const leadLink = (env: Env, id: string) => `${env.PUBLIC_BASE_URL.replace(/\/+$/, '')}/vendors/me?tab=enquiries&lead=${encodeURIComponent(id)}`;
+export const leadLink = (env: Env, id: string) => `${env.PUBLIC_BASE_URL.replace(/\/+$/, '')}/vendors/me?tab=enquiries&lead=${encodeURIComponent(id)}`;
 
 /**
  * Files a request in the vendor's Enquiries (the one inbox: Job 18) and emails their business address a short
@@ -528,6 +529,8 @@ export function directoryRoutes() {
     } catch {
       return err(c, 409, 'exists', 'There is already an account with that email. Sign in instead.');
     }
+    // Their business email, as they gave it to list themselves (send-20: the only kind ever emailed a request).
+    await recordEmailSource(db, id, f.email, 'vendor_join', userId).catch(() => undefined);
     // Their partner code for their couples (10% off), made straight away.
     await ensureVendorCode(db, id, f.name).catch(() => '');
     // Couples who already have them in their planner (by this email: invited them, or asked for a quote) are
@@ -552,7 +555,7 @@ const stageOf = (s: string): Stage => (s === 'replied' ? 'followup' : (ENQUIRY_S
  * come back. Either way a short note goes in the request's thread, and an email when the site's email is on.
  * Nothing is charged: the amounts are a record.
  */
-async function syncBooking(env: Env, l: { id: string; name: string; category: string; phone: string; website: string }, e: { id: string; wedding_id: string; quote_amount: number; deposit_amount: number }, booked: boolean) {
+export async function syncBooking(env: Env, l: { id: string; name: string; category: string; phone: string; website: string }, e: { id: string; wedding_id: string; quote_amount: number; deposit_amount: number }, booked: boolean) {
   const db = env.DB;
   const dir = `v:${l.id}`;
   await changeDoc(db, e.wedding_id, 'vendors', '', (d) => {

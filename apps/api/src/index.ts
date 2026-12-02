@@ -11,6 +11,7 @@ import { hookRoutes } from './routes/hooks';
 import { pagesRoutes } from './routes/pages';
 import { photoRoutes } from './routes/photos';
 import { homeBannerRoutes } from './routes/homeBanner';
+import { coupleTenderRoutes, tenderTokenRoutes, vendorQuoteRoutes } from './routes/tender';
 import { oauthRoutes, photoLinkRoutes } from './routes/photoLinks';
 import { partyGuestRoutes, plannerRoutes } from './routes/planner';
 import { liveAdminRoutes, liveScreenRoutes } from './routes/live';
@@ -116,6 +117,10 @@ export function createApp(deps: (env: Env) => EngineDeps = engineDeps) {
   app.route('/a/w/:wid/seating', seatingRoutes());
   app.route('/a/w/:wid/photos', photoRoutes());
   app.route('/a/w/:wid/home-banner', homeBannerRoutes());
+  // send-20: the tender board (behind tenderBoard), its no-login reply page and a vendor's quote.
+  app.route('/a/w/:wid/tender', coupleTenderRoutes());
+  app.route('/tender', tenderTokenRoutes());
+  app.route('/a/vendor/leads', vendorQuoteRoutes());
   app.route('/a/w/:wid/photo-links', photoLinkRoutes());
   app.route('/a/w/:wid/planner', plannerRoutes());
   app.route('/a/w/:wid/live', liveAdminRoutes());

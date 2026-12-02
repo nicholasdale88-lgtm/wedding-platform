@@ -1328,6 +1328,9 @@ export interface CompanySettings {
   partnersPage?: boolean;
   oneBarNav?: boolean;
   homeBannerPhoto?: boolean;
+  tenderBoard?: boolean;
+  tenderEmailKill?: boolean;
+  businessAddress?: string;
 }
 export interface CompanyFeedback { id: string; kind: 'idea' | 'problem' | 'love'; text: string; page: string; status: 'new' | 'planned' | 'in_progress' | 'done' | 'not_now'; note: string; createdAt: string; assignee: string; names: string; slug: string; email: string }
 export interface CompanyStaff { id: string; name: string; email: string; role: string; roleName?: string; founder: boolean; since: string; lastIn: string }
