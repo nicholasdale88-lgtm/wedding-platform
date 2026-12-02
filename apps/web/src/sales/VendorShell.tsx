@@ -1,7 +1,7 @@
 import { DEFAULT_VENDOR_LOOK, type VendorLook, type VendorMenuKey } from '@wp/shared';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { BottomTabBar, useTabBarScrollPadding } from '../lib/BottomTabBar';
+import { BottomTabBar, useBottomBars, useTabBarScrollPadding } from '../lib/BottomTabBar';
 import { ProfileSwitch } from '../lib/ProfileSwitch';
 import { BRAND } from './brand';
 
@@ -180,6 +180,8 @@ export function VendorShell({
 }) {
   // Scrolled into view (a tab, a link to a part of the page) lands above the phone's tab bar, not under it.
   useTabBarScrollPadding(true);
+  // send-21: the page ends clear of every bar fixed along the bottom (measured).
+  useBottomBars(true);
   const [more, setMore] = useState(false);
   const c = coloursOf(look);
   const dark = look.side === 'dark';
@@ -325,7 +327,7 @@ export function VendorShell({
 
         {/* On a phone the page ends clear of the tab bar: its height (56px) plus the safe area, and room to
             breathe; anything scrolled into view stops above it too (the scroll padding, above; send-10b, send-11). */}
-        <main className="w-full max-w-[1120px] mx-auto px-4 min-[760px]:px-10 pt-5 min-[760px]:pt-9 pb-[calc(56px+env(safe-area-inset-bottom)+40px)] min-[760px]:pb-16 min-w-0">
+        <main className="w-full max-w-[1120px] mx-auto px-4 min-[760px]:px-10 pt-5 min-[760px]:pt-9 pb-[max(calc(var(--yl-bottom-bars,0px)+24px),calc(96px+env(safe-area-inset-bottom)))] min-[760px]:pb-16 min-w-0">
           <div className="flex flex-col gap-1 pb-4">
             <span className="text-[12px] tracking-[.16em] uppercase font-semibold" style={{ color: c.accent }}>
               {here.label}

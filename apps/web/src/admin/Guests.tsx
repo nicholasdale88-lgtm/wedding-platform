@@ -420,8 +420,8 @@ export function Guests() {
           aria-label="Search name or mobile"
           className={`${mob ? 'w-full' : 'flex-[0_1_280px] min-w-[200px]'} py-[10px] px-[14px] border border-[var(--adm-line,#d3c6a4)] rounded-full bg-[var(--adm-card,#fbf8f2)] text-[14px]`}
         />
-        {/* Phones: the quick filters are one row that scrolls sideways. */}
-        <div className={mob ? 'flex gap-[6px] overflow-x-auto [scrollbar-width:none] -mx-4 px-4 py-[3px] -my-[3px] w-[calc(100%+32px)]' : 'flex gap-[6px] flex-wrap'}>
+        {/* The quick filters wrap onto as many rows as they need (send-21: a sideways row clipped the last ones). */}
+        <div data-guest-filters className="flex gap-[6px] flex-wrap w-full min-w-0">
           {quick.map((f) => {
             const on = state.filter === f.key;
             return (

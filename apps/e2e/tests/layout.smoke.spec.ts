@@ -1206,3 +1206,77 @@ test('send-19 (Jobs 48 to 51, the sample has the new menu): one bar on a phone, 
   expect(await sideways(page)).toBeLessThanOrEqual(1);
   expect(problems).toEqual([]);
 });
+
+/** send-21: scrolled to the end, the page's last item ends above every bar fixed along the bottom (0 when none). */
+async function endsClearOfBars(page: Page) {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(400);
+  return page.evaluate(() => {
+    const bars = [...document.querySelectorAll<HTMLElement>('[data-tab-bar], [data-phone-actions], [data-bottom-bar], [role="region"]')].filter((el) => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return cs.position === 'fixed' && cs.display !== 'none' && r.height > 0 && r.bottom >= window.innerHeight - 2;
+    });
+    const top = Math.min(window.innerHeight, ...bars.map((b) => b.getBoundingClientRect().top));
+    const main = document.querySelector('main') ?? document.body;
+    // The deepest last visible thing in the page's content.
+    let el: Element | null = main;
+    while (el && el.lastElementChild) {
+      const kids = [...el.children].filter((k) => {
+        const r = k.getBoundingClientRect();
+        return r.height > 0 && getComputedStyle(k).position !== 'fixed';
+      });
+      if (!kids.length) break;
+      el = kids.reduce((a, b) => (b.getBoundingClientRect().bottom > a.getBoundingClientRect().bottom ? b : a));
+    }
+    const bottom = el ? el.getBoundingClientRect().bottom : 0;
+    return { bottom: Math.round(bottom), barTop: Math.round(top), clear: bottom <= top + 0.5 };
+  });
+}
+
+test('send-21: every page ends clear of the bars along the bottom; the guest chips wrap; the new-guest sheet shows Done from the start with the RSVP folded; /try and the claim link', async ({ page }, info) => {
+  const problems = await watch(page);
+  const mob = phone(info.project.name);
+  for (const path of ['/admin/demo', '/admin/demo/wedding/pages', '/admin/demo/wedding/guests', '/admin/demo/wedding/seating', '/vendors/me?sample=1', '/try']) {
+    await page.goto(path);
+    await page.waitForLoadState('networkidle').catch(() => undefined);
+    await page.waitForTimeout(1200);
+    const r = await endsClearOfBars(page);
+    expect(r.clear, `${path}: the last item (bottom ${r.bottom}) ends above the bars (top ${r.barTop})`).toBe(true);
+  }
+  // Guests: the quick filters wrap; none is cut off at the right.
+  await page.goto('/admin/demo/wedding/guests');
+  const chips = page.locator('[data-guest-filters] button');
+  await expect(chips.first()).toBeVisible({ timeout: 20_000 });
+  const vw = page.viewportSize()!.width;
+  for (const c of await chips.all()) {
+    const b = (await c.boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width, 'a filter chip is cut off').toBeLessThanOrEqual(vw + 0.5);
+  }
+  // A new guest: Done shows straight away; on a phone the RSVP block is under More details.
+  const add = mob ? page.locator('[data-phone-actions]').getByRole('button', { name: 'Add guest' }) : page.getByRole('button', { name: 'Add guest' }).first();
+  await add.click();
+  const footer = page.locator('[data-new-guest-actions]');
+  await expect(footer.getByRole('button', { name: 'Done' })).toBeVisible({ timeout: 10_000 });
+  await expect(footer.getByRole('button', { name: 'Add another guest' })).toBeDisabled();
+  if (mob) await expect(page.getByRole('dialog').getByText('RSVP', { exact: true })).toBeHidden();
+  // /try: on a phone the header is the logo (no Back); the bar steps aside at the form's fields.
+  await page.goto('/try');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
+  if (mob) {
+    await expect(page.getByRole('link', { name: '← Back' })).toBeHidden();
+    await page.getByRole('checkbox').first().scrollIntoViewIfNeeded();
+    await page.evaluate(() => {
+      const c = document.querySelector('#trial input[type="checkbox"]') as HTMLElement;
+      const r = c.getBoundingClientRect();
+      window.scrollBy(0, r.top - (window.innerHeight - 40));
+    });
+    await page.waitForTimeout(400);
+    await expect(page.getByRole('region', { name: 'Book your free trial' })).toHaveCount(0);
+  }
+  // The claim link chooses Venues.
+  await page.goto('/vendors/join?intent=claim');
+  await expect(page.getByRole('combobox', { name: 'What you do' })).toHaveValue('venue', { timeout: 20_000 });
+  expect(problems).toEqual([]);
+});

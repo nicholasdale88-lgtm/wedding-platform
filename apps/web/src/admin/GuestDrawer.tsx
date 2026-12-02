@@ -343,6 +343,71 @@ export function GuestDrawer({
       ? [['all', 'Both', events.map((e) => e.key)], ...events.map((e) => [e.key, `${shortLabel(e.name)} only`, [e.key]] as [string, string, string[]])]
       : events.map((e) => [e.key, shortLabel(e.name), g.invited.includes(e.key) ? g.invited.filter((k) => k !== e.key) : [...g.invited, e.key]]);
 
+  // The RSVP block: under More details for a new guest on a phone (send-21, Job 44), in its place otherwise.
+  const rsvpBlock = (
+      <section className="flex flex-col gap-[14px] pt-5 border-t border-[var(--adm-line,#e2d7bc)]">
+        <Eyebrow>RSVP</Eyebrow>
+        {invitedEvents.map((e) => (
+          <div key={e.key} className="flex flex-col gap-[6px]" role="group" aria-label={e.name}>
+            <span className="text-[13px] text-[var(--adm-muted,#5b6a52)]">{e.name} · {dayOf(e.startsAt)}</span>
+            <div className="flex gap-[6px]">
+              {SEG.map(([val, label, bg, fg]) => {
+                const on = (g.rsvp[e.key]?.attending ?? null) === val;
+                return (
+                  <button key={label} aria-pressed={on} onClick={() => void rsvp({ events: { [e.key]: { attending: val } } })} className="flex-1 py-[9px] px-[10px] rounded-[10px] border border-[var(--adm-line,#c6b794)] text-[14px] cursor-pointer" style={{ background: on ? bg : '#fbf8f2', color: on ? fg : '#33402f' }}>
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+        <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-3">
+          <Label text="Attending">
+            <select value={count} onChange={(e) => void rsvp({ events: {}, count: Number(e.target.value) })} className={inputCls}>
+              {Array.from({ length: Math.max(g.seatsHeld, count) }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+            </select>
+          </Label>
+          {invitedEvents.flatMap((e) =>
+            g.rsvp[e.key]?.attending
+              ? e.questions.filter((q) => q.type === 'choice').map((q) => (
+                  <Label key={`${e.key}:${q.key}`} text={q.label}>
+                    <select value={g.rsvp[e.key]?.answers[q.key] ?? ''} onChange={(ev) => void rsvp({ events: { [e.key]: { attending: true, answers: { ...g.rsvp[e.key]?.answers, [q.key]: ev.target.value } } } })} className={inputCls}>
+                      <option value="" disabled>Choose…</option>
+                      {q.options?.map((o) => <option key={o} value={o}>{o}</option>)}
+                    </select>
+                  </Label>
+                ))
+              : [],
+          )}
+        </div>
+        <div className="flex justify-between items-center gap-3 pt-1">
+          <span className="text-[12px] text-[var(--adm-muted,#5b6a52)]">{override ? 'Manual override is on: you can change what the guest told you.' : 'What the guest told you (locked so it can’t be changed by accident).'}</span>
+          <label className="flex items-center gap-2 text-[13px] cursor-pointer flex-none">
+            <input type="checkbox" role="switch" checked={override} onChange={(e) => toggleOverride(e.target.checked)} className="w-[18px] h-[18px] accent-[#a5533c]" />
+            Manual override
+          </label>
+        </div>
+        <Label text="Dietary requirements">
+          {override ? (
+            <textarea rows={2} value={diet} onChange={(e) => setDiet(e.target.value)} onBlur={() => diet !== joinDiet(g.people) && void rsvp({ events: {}, diet })} className={`${inputCls} resize-y !border-[#c98a70]`} />
+          ) : (
+            <div aria-readonly="true" className="min-h-[44px] py-[10px] px-3 rounded-[10px] border border-dashed border-[var(--adm-line,#d3c6a4)] bg-[var(--adm-card,#f6f0e2)] text-[15px] whitespace-pre-wrap">
+              {diet.trim() || <span className="text-[#7a7466]">None</span>}
+            </div>
+          )}
+        </Label>
+        <Label text="Message for the couple">
+          {override ? (
+            <textarea rows={2} value={message} onChange={(e) => setMessage(e.target.value)} onBlur={() => message !== (Object.values(g.rsvp).map((r) => r.message).find((m) => m.trim()) ?? '') && void rsvp({ events: {}, message })} className={`${inputCls} resize-y !border-[#c98a70]`} />
+          ) : (
+            <div aria-readonly="true" className="min-h-[44px] py-[10px] px-3 rounded-[10px] border border-dashed border-[var(--adm-line,#d3c6a4)] bg-[var(--adm-card,#f6f0e2)] text-[15px] italic whitespace-pre-wrap">
+              {message.trim() ? `“${message.trim()}”` : <span className="not-italic text-[#7a7466]">No message</span>}
+            </div>
+          )}
+        </Label>
+      </section>
+  );
   return (
     <Drawer onClose={close} label={`Guest: ${g.people[0]?.name || 'New guest'}`}>
       {/* The name and Close stay in view while you scroll the guest's details, flush with the top (no gap above it). */}
@@ -711,73 +776,13 @@ export function GuestDrawer({
           </>
           )}
         </fieldset>
+        {phoneSize && isNew && rsvpBlock}
         </MoreDetails>
         {!g.phone && <div className="text-[13px] text-[#8a5a45]">No mobile, so this guest will not receive any texts.</div>}
         {g.optOut && <div className="text-[13px] text-[#8a5a45]">Opted out of texts (replied STOP).</div>}
       </section>
 
-      <section className="flex flex-col gap-[14px] pt-5 border-t border-[var(--adm-line,#e2d7bc)]">
-        <Eyebrow>RSVP</Eyebrow>
-        {invitedEvents.map((e) => (
-          <div key={e.key} className="flex flex-col gap-[6px]" role="group" aria-label={e.name}>
-            <span className="text-[13px] text-[var(--adm-muted,#5b6a52)]">{e.name} · {dayOf(e.startsAt)}</span>
-            <div className="flex gap-[6px]">
-              {SEG.map(([val, label, bg, fg]) => {
-                const on = (g.rsvp[e.key]?.attending ?? null) === val;
-                return (
-                  <button key={label} aria-pressed={on} onClick={() => void rsvp({ events: { [e.key]: { attending: val } } })} className="flex-1 py-[9px] px-[10px] rounded-[10px] border border-[var(--adm-line,#c6b794)] text-[14px] cursor-pointer" style={{ background: on ? bg : '#fbf8f2', color: on ? fg : '#33402f' }}>
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-        <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-3">
-          <Label text="Attending">
-            <select value={count} onChange={(e) => void rsvp({ events: {}, count: Number(e.target.value) })} className={inputCls}>
-              {Array.from({ length: Math.max(g.seatsHeld, count) }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
-            </select>
-          </Label>
-          {invitedEvents.flatMap((e) =>
-            g.rsvp[e.key]?.attending
-              ? e.questions.filter((q) => q.type === 'choice').map((q) => (
-                  <Label key={`${e.key}:${q.key}`} text={q.label}>
-                    <select value={g.rsvp[e.key]?.answers[q.key] ?? ''} onChange={(ev) => void rsvp({ events: { [e.key]: { attending: true, answers: { ...g.rsvp[e.key]?.answers, [q.key]: ev.target.value } } } })} className={inputCls}>
-                      <option value="" disabled>Choose…</option>
-                      {q.options?.map((o) => <option key={o} value={o}>{o}</option>)}
-                    </select>
-                  </Label>
-                ))
-              : [],
-          )}
-        </div>
-        <div className="flex justify-between items-center gap-3 pt-1">
-          <span className="text-[12px] text-[var(--adm-muted,#5b6a52)]">{override ? 'Manual override is on: you can change what the guest told you.' : 'What the guest told you (locked so it can’t be changed by accident).'}</span>
-          <label className="flex items-center gap-2 text-[13px] cursor-pointer flex-none">
-            <input type="checkbox" role="switch" checked={override} onChange={(e) => toggleOverride(e.target.checked)} className="w-[18px] h-[18px] accent-[#a5533c]" />
-            Manual override
-          </label>
-        </div>
-        <Label text="Dietary requirements">
-          {override ? (
-            <textarea rows={2} value={diet} onChange={(e) => setDiet(e.target.value)} onBlur={() => diet !== joinDiet(g.people) && void rsvp({ events: {}, diet })} className={`${inputCls} resize-y !border-[#c98a70]`} />
-          ) : (
-            <div aria-readonly="true" className="min-h-[44px] py-[10px] px-3 rounded-[10px] border border-dashed border-[var(--adm-line,#d3c6a4)] bg-[var(--adm-card,#f6f0e2)] text-[15px] whitespace-pre-wrap">
-              {diet.trim() || <span className="text-[#7a7466]">None</span>}
-            </div>
-          )}
-        </Label>
-        <Label text="Message for the couple">
-          {override ? (
-            <textarea rows={2} value={message} onChange={(e) => setMessage(e.target.value)} onBlur={() => message !== (Object.values(g.rsvp).map((r) => r.message).find((m) => m.trim()) ?? '') && void rsvp({ events: {}, message })} className={`${inputCls} resize-y !border-[#c98a70]`} />
-          ) : (
-            <div aria-readonly="true" className="min-h-[44px] py-[10px] px-3 rounded-[10px] border border-dashed border-[var(--adm-line,#d3c6a4)] bg-[var(--adm-card,#f6f0e2)] text-[15px] italic whitespace-pre-wrap">
-              {message.trim() ? `“${message.trim()}”` : <span className="not-italic text-[#7a7466]">No message</span>}
-            </div>
-          )}
-        </Label>
-      </section>
+      {!(phoneSize && isNew) && rsvpBlock}
 
       <section className="flex flex-col gap-[10px] pt-5 border-t border-[var(--adm-line,#e2d7bc)]">
         <Eyebrow>Personal link</Eyebrow>
@@ -825,11 +830,12 @@ export function GuestDrawer({
       </section>
 
       <button onClick={remove} className="self-start p-0 border-0 bg-transparent text-[#8a5a45] text-[13px] underline cursor-pointer">Remove guest</button>
-      {isNew && onAddAnother && (g.phone || g.people.some((p) => p.name.trim())) && (
+      {isNew && onAddAnother && (
         <div data-new-guest-actions className="sticky bottom-0 z-[2] -mx-[18px] sm:-mx-[26px] -mb-[calc(40px+env(safe-area-inset-bottom))] mt-auto px-[18px] sm:px-[26px] pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] flex gap-2 bg-[var(--adm-card,#f6f0e2)] border-t border-[var(--adm-line,#e2d7bc)] shadow-[0_-6px_16px_rgba(51,64,47,.08)]">
           <Pill
             kind="primary"
-            disabled={adding}
+            disabled={adding || !(g.phone || g.people.some((p) => p.name.trim()))}
+            title={g.phone || g.people.some((p) => p.name.trim()) ? undefined : 'Add a name first'}
             className="flex-1 min-h-[44px]"
             onClick={async () => {
               setAdding(true);

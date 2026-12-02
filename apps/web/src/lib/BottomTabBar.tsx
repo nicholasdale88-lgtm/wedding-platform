@@ -6,7 +6,8 @@ export function useTabBarScrollPadding(on: boolean, extra = 0) {
     if (!on) return;
     const root = document.documentElement;
     const was = root.style.scrollPaddingBottom;
-    root.style.scrollPaddingBottom = `calc(${TAB_BAR_H + extra + 16}px + env(safe-area-inset-bottom))`;
+    // The bars as measured (useBottomBars), or at least the tab bar and any action bar.
+    root.style.scrollPaddingBottom = `max(calc(var(--yl-bottom-bars, 0px) + 16px), calc(${TAB_BAR_H + extra + 16}px + env(safe-area-inset-bottom)))`;
     return () => {
       root.style.scrollPaddingBottom = was;
     };
@@ -73,3 +74,44 @@ export function BottomTabBar({ label, tabs, colours, className = '' }: { label: 
     </nav>
   );
 }
+
+/**
+ * send-21: one rule for every phone page with bars fixed along the bottom (the tab bar, a page's action bar, a
+ * sample's bar): the page's bottom padding is the height they take up together, safe area included, measured as
+ * they are (a bar that wraps onto two lines counts as two). Written to --yl-bottom-bars on the page's root, and
+ * kept current as bars come, go or change size. Pages pad with `var(--yl-bottom-bars)` plus a little air.
+ */
+export function useBottomBars(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const root = document.documentElement;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      let taken = 0;
+      for (const el of document.querySelectorAll<HTMLElement>('[data-tab-bar], [data-phone-actions], [data-bottom-bar]')) {
+        const cs = getComputedStyle(el);
+        if (cs.position !== 'fixed' || cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const r = el.getBoundingClientRect();
+        // Anchored to the bottom (its foot within a bar's height of the screen's): everything from its top down.
+        if (r.height && r.bottom >= window.innerHeight - 160) taken = Math.max(taken, window.innerHeight - r.top);
+      }
+      root.style.setProperty('--yl-bottom-bars', `${Math.ceil(taken)}px`);
+    };
+    const soon = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    const mo = new MutationObserver(soon);
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    window.addEventListener('resize', soon);
+    return () => {
+      mo.disconnect();
+      window.removeEventListener('resize', soon);
+      if (frame) cancelAnimationFrame(frame);
+      root.style.removeProperty('--yl-bottom-bars');
+    };
+  }, [on]);
+}
+/** A page's bottom padding on a phone: every fixed bottom bar (measured), the safe area and 24px of air. */
+export const bottomBarsPad = (atLeast: number) => `max(calc(var(--yl-bottom-bars, 0px) + 24px), calc(${atLeast}px + env(safe-area-inset-bottom)))`;

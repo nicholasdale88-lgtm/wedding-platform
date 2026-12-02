@@ -20,8 +20,43 @@ export function PhoneStartBar({ cta, formId, price, menu, title, ink, paper }: {
     io.observe(form);
     return () => io.disconnect();
   }, [formId]);
+  // send-21: it also steps aside whenever it would cover one of the form's fields (one in the bottom 96px of the
+  // screen, where the bar sits) or while a field has the focus, so it never covers a field or the opt-in.
+  const [overField, setOverField] = useState(false);
+  useEffect(() => {
+    const form = document.getElementById(formId);
+    if (!form || typeof IntersectionObserver === 'undefined') return;
+    const fields = [...form.querySelectorAll<HTMLElement>('input:not([type="hidden"]):not([aria-hidden="true"]), select, textarea, button[type="submit"]')].map((el) => el.closest('label') ?? el);
+    let io: IntersectionObserver | null = null;
+    const under = new Set<Element>();
+    const watch = () => {
+      io?.disconnect();
+      under.clear();
+      io = new IntersectionObserver(
+        (seen) => {
+          for (const e of seen) {
+            if (e.isIntersecting) under.add(e.target);
+            else under.delete(e.target);
+          }
+          setOverField(under.size > 0 || form.contains(document.activeElement));
+        },
+        { rootMargin: `-${Math.max(0, window.innerHeight - 96)}px 0px 0px 0px` },
+      );
+      for (const f of fields) io.observe(f);
+    };
+    watch();
+    const focus = () => setOverField(under.size > 0 || form.contains(document.activeElement));
+    window.addEventListener('resize', watch);
+    form.addEventListener('focusin', focus);
+    form.addEventListener('focusout', () => setTimeout(focus, 0));
+    return () => {
+      io?.disconnect();
+      window.removeEventListener('resize', watch);
+      form.removeEventListener('focusin', focus);
+    };
+  }, [formId]);
   // A class that sets display would beat the hidden attribute, so the bar is simply not drawn while the form shows.
-  if (formIn) return null;
+  if (formIn || overField) return null;
   return (
     <div
       role="region"

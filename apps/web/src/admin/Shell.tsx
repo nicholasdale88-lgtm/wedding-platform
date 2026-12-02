@@ -9,7 +9,7 @@ import { api, ApiError, type Me, type Overview } from '../lib/api';
 import { resetMeCache, useMe } from '../lib/ProfileSwitch';
 import { rememberPlace } from '../lib/places';
 import { coupleName } from '../lib/remember';
-import { BottomTabBar, TAB_BAR_H, useTabBarScrollPadding, type Tab } from '../lib/BottomTabBar';
+import { BottomTabBar, bottomBarsPad, TAB_BAR_H, useBottomBars, useTabBarScrollPadding, type Tab } from '../lib/BottomTabBar';
 import { DEFAULT_LOOK, lookVars } from './AdminLook';
 import { confirmLeave, LeaveGuard } from './leave';
 import { TellUs } from './TellUs';
@@ -518,6 +518,8 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
   // bar is at the top of the page on a phone, in its flow: send-15).
   const below = TAB_BAR_H + (acts ? ACTIONS_H : 0);
   useTabBarScrollPadding(mob, below - TAB_BAR_H);
+  // send-21: the page ends clear of every bar fixed along the bottom (measured), whatever its size.
+  useBottomBars(mob);
   // The new phone title bar: anything scrolled into view stops below it.
   useEffect(() => {
     if (!(mob && oneBar)) return;
@@ -593,7 +595,7 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
                   {askButton('dark')}
                 </div>
               </header>
-              <main className="min-w-0 px-4" style={{ paddingTop: `calc(${TITLE_H + 16}px + env(safe-area-inset-top))`, paddingBottom: `calc(${below + 40}px + env(safe-area-inset-bottom))` }}>
+              <main className="min-w-0 px-4" style={{ paddingTop: `calc(${TITLE_H + 16}px + env(safe-area-inset-top))`, paddingBottom: bottomBarsPad(below + 40) }}>
                 {demo && <DemoBar inline />}
                 {children}
               </main>
@@ -616,7 +618,7 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
             <div className="font-script text-[24px] leading-[1.15] min-w-0 truncate flex-1">{name}</div>
             {o && o.events.length > 1 && <EventSwitcher tone="dark" compact />}
           </header>
-          <main className="min-w-0 pt-5 px-4" style={{ paddingBottom: `calc(${below + 40}px + env(safe-area-inset-bottom))` }}>
+          <main className="min-w-0 pt-5 px-4" style={{ paddingBottom: bottomBarsPad(below + 40) }}>
             {demo && <DemoBar inline />}
             <BackBar />
             {children}

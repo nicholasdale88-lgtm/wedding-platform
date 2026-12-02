@@ -1230,6 +1230,10 @@ export function VendorJoinPage() {
   const claiming = joinParams.get('intent') === 'claim';
   const [f, setF] = useState<ListingFields>(() => (claiming ? { ...BLANK, category: VENUE_CATEGORY } : BLANK));
   const [acct, setAcct] = useState({ email: joinParams.get('email') ?? '', passcode: '', company: '' });
+  // Arriving at ?intent=claim while the page is already open (a link from the same page) chooses Venues too (send-21).
+  useEffect(() => {
+    if (claiming) setF((x) => (x.category === VENUE_CATEGORY ? x : { ...x, category: VENUE_CATEGORY }));
+  }, [claiming]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const submit = async (e: FormEvent) => {

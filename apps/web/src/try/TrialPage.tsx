@@ -68,7 +68,8 @@ export function TrialPage() {
           <Link to="/" aria-label="The Yes List" className="no-underline inline-flex items-center min-h-[44px]">
             <Wordmark size={22} />
           </Link>
-          <Link to="/" className="text-[15px] no-underline inline-flex items-center min-h-[44px] px-2" style={{ color: INK }}>
+          {/* A phone (send-15, send-21): the header is the logo; Menu is in the bar along the bottom. */}
+          <Link to="/" className="hidden min-[760px]:inline-flex text-[15px] no-underline items-center min-h-[44px] px-2" style={{ color: INK }}>
             ← Back
           </Link>
         </header>
