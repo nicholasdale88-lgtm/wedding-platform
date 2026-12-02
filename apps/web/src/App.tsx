@@ -60,6 +60,7 @@ const VendorPage = lazy(() => fresh(import('./guest/vendor/VendorPage')).then((m
 const DirectoryPage = lazy(() => fresh(import('./sales/Directory')).then((m) => ({ default: m.DirectoryPage })));
 const ListingPage = lazy(() => fresh(import('./sales/Directory')).then((m) => ({ default: m.ListingPage })));
 const VendorJoinPage = lazy(() => fresh(import('./sales/Directory')).then((m) => ({ default: m.VendorJoinPage })));
+const TenderReplyPage = lazy(() => fresh(import('./sales/TenderReply')).then((m) => ({ default: m.TenderReplyPage })));
 const CompanyPortal = lazy(() => fresh(import('./company/CompanyPortal')).then((m) => ({ default: m.CompanyPortal })));
 const VendorHomePage = lazy(() => fresh(import('./sales/Directory')).then((m) => ({ default: m.VendorHomePage })));
 
@@ -173,6 +174,8 @@ function Pages() {
         <Route path="/for-vendors" element={<PartnersRoute />} />
         <Route path="/vendors" element={<DirectoryPage />} />
         <Route path="/vendors/join" element={<VendorJoinPage />} />
+        {/* send-20 (Job 34): a business answers one couple's request without an account. */}
+        <Route path="/vendors/request/:token" element={<TenderReplyPage />} />
         <Route path="/vendors/me" element={<VendorHomePage />} />
         <Route path="/vendors/:slug" element={<ListingPage />} />
         <Route path="/proposal/:token" element={<ProposalPage />} />

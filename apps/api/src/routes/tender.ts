@@ -95,6 +95,7 @@ interface LeadRow {
   vendor: string | null;
   slug: string | null;
   claimed: number;
+  vendor_messages?: number;
 }
 const json = <T>(s: string | null | undefined, d: T): T => {
   try {
@@ -363,7 +364,8 @@ async function leadsOf(db: D1Database, requestId: string): Promise<LeadRow[]> {
   return (
     await db
       .prepare(
-        `SELECT e.*, COALESCE(l.name, d.name) AS vendor, l.slug AS slug, CASE WHEN l.id IS NOT NULL THEN 1 ELSE 0 END AS claimed
+        `SELECT e.*, COALESCE(l.name, d.name) AS vendor, l.slug AS slug, CASE WHEN l.id IS NOT NULL THEN 1 ELSE 0 END AS claimed,
+                (SELECT COUNT(*) FROM vendor_enquiry_messages m WHERE m.enquiry_id = e.id AND m.sender = 'vendor') AS vendor_messages
            FROM vendor_enquiry e LEFT JOIN vendor_listing l ON l.id = e.listing_id LEFT JOIN vendor_directory d ON d.id = e.directory_id
           WHERE e.request_id = ? ORDER BY e.created_at`,
       )
@@ -393,6 +395,12 @@ function leadView(l: LeadRow, asked: string[]) {
   };
 }
 
+/** Decline (Job 30 / 36): declined and Lost; a reason goes in the thread for the couple. */
+async function declineLead(db: D1Database, id: string, reason: string) {
+  await db.prepare(`UPDATE vendor_enquiry SET declined_at = COALESCE(declined_at, ?), stage = 'lost' WHERE id = ?`).bind(new Date().toISOString(), id).run();
+  if (reason) await db.prepare(`INSERT INTO vendor_enquiry_messages (id, enquiry_id, sender, body, created_at) VALUES (?, ?, 'vendor', ?, ?)`).bind(crypto.randomUUID(), id, reason, new Date().toISOString()).run();
+}
+
 const threadOf = async (db: D1Database, enquiryId: string) =>
   (await db.prepare(`SELECT id, sender, body, created_at FROM vendor_enquiry_messages WHERE enquiry_id = ? ORDER BY created_at LIMIT 300`).bind(enquiryId).all<{ id: string; sender: string; body: string; created_at: string }>()).results.map((m) => ({
     id: m.id,
@@ -414,7 +422,7 @@ async function fileResponse(env: Env, l: { quote_file_key: string | null; quote_
       'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${name}"`,
       'cache-control': 'private, no-store',
       'x-content-type-options': 'nosniff',
-      'content-security-policy': "default-src 'none'; sandbox",
+      'content-security-policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
     },
   });
 }
@@ -424,9 +432,10 @@ async function saveQuote(env: Env, leadId: string, q: QuoteIn) {
   const db = env.DB;
   const lead = await db.prepare(`SELECT e.*, r.inclusion_ids FROM vendor_enquiry e LEFT JOIN tender_request r ON r.id = e.request_id WHERE e.id = ?`).bind(leadId).first<LeadRow & { inclusion_ids: string | null; quote_file_type: string | null }>();
   if (!lead) return { error: 'That request isn’t here any more.' };
-  if (lead.accepted_at && lead.stage !== 'new' && lead.stage !== 'quoted' && lead.stage !== 'followup') return { error: 'The couple has accepted; the quote can’t change now.' };
+  if (lead.accepted_at) return { error: 'The couple has accepted; the quote can’t change now.', status: 409 as const };
   const asked = new Set(json<string[]>(lead.inclusion_ids, []));
-  const answers = Object.fromEntries(Object.entries(q.inclusions).filter(([id]) => asked.has(id)));
+  if (Object.keys(q.inclusions).some((id) => !asked.has(id))) return { error: 'Answer only the items the couple asked about.' };
+  const answers = q.inclusions;
   let link: string | null = lead.quote_link_url;
   let fileKey = lead.quote_file_key;
   if (q.link !== undefined) {
@@ -461,7 +470,8 @@ async function saveQuoteFile(env: Env, leadId: string, name: string, bytes: Uint
   const lead = await env.DB.prepare(`SELECT id, quote_file_key, accepted_at FROM vendor_enquiry WHERE id = ?`).bind(leadId).first<{ id: string; quote_file_key: string | null; accepted_at: string | null }>();
   if (!lead) return { status: 404 as const, error: 'That request isn’t here any more.' };
   if (lead.accepted_at) return { status: 409 as const, error: 'The couple has accepted; the quote can’t change now.' };
-  const key = `quotes/${crypto.randomUUID()}.${kind.ext}`;
+  const w = await env.DB.prepare(`SELECT wedding_id FROM vendor_enquiry WHERE id = ?`).bind(leadId).first<{ wedding_id: string | null }>();
+  const key = `tender-quotes/${w?.wedding_id ?? 'none'}/${leadId}/${crypto.randomUUID()}.${kind.ext}`;
   await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: kind.type } });
   if (lead.quote_file_key) await env.MEDIA.delete(lead.quote_file_key);
   // A file clears the link (never both).
@@ -532,7 +542,7 @@ export function tenderTokenRoutes() {
     const b = QuoteIn.safeParse(await readJson(c.req.raw));
     if (!b.success) return err(c, 400, 'invalid', b.error.issues[0]?.message ?? 'Please check the quote.');
     const r = await saveQuote(c.env, l.id, b.data);
-    if ('error' in r) return err(c, 400, 'invalid', r.error ?? 'Please check the quote.');
+    if ('error' in r) return err(c, 'status' in r && r.status === 409 ? 409 : 400, 'invalid', r.error ?? 'Please check the quote.');
     return c.json({ ok: true });
   });
   app.put('/t/:token/file', async (c) => {
@@ -559,6 +569,12 @@ export function tenderTokenRoutes() {
     await c.env.DB.prepare(`INSERT INTO vendor_enquiry_messages (id, enquiry_id, sender, body, created_at) VALUES (?, ?, 'vendor', ?, ?)`).bind(crypto.randomUUID(), l.id, b.data.body, new Date().toISOString()).run();
     return c.json({ ok: true, thread: await threadOf(c.env.DB, l.id) });
   });
+  app.post('/t/:token/unavailable', async (c) => {
+    const l = await leadOf(c);
+    if (!l) return err(c, 404, 'not_found', 'This link has expired or isn’t right.');
+    await declineLead(c.env.DB, l.id, 'Unavailable on this date.');
+    return c.json({ ok: true });
+  });
   app.post('/t/:token/decline', async (c) => {
     const l = await leadOf(c);
     if (!l) return err(c, 404, 'not_found', 'This link has expired or isn’t right.');
@@ -583,7 +599,7 @@ export function vendorQuoteRoutes() {
     const b = QuoteIn.safeParse(await readJson(c.req.raw));
     if (!b.success) return err(c, 400, 'invalid', b.error.issues[0]?.message ?? 'Please check the quote.');
     const r = await saveQuote(c.env, lead.id, b.data);
-    if ('error' in r) return err(c, 400, 'invalid', r.error ?? 'Please check the quote.');
+    if ('error' in r) return err(c, 'status' in r && r.status === 409 ? 409 : 400, 'invalid', r.error ?? 'Please check the quote.');
     return c.json({ ok: true });
   });
   app.put('/:id/quote-file', async (c) => {
@@ -598,6 +614,21 @@ export function vendorQuoteRoutes() {
     const lead = await mine(c);
     if (!lead?.quote_file_key) return err(c, 404, 'not_found', 'No quote file here.');
     return fileResponse(c.env, lead);
+  });
+  app.post('/:id/decline', async (c) => {
+    const lead = await mine(c);
+    if (!lead) return err(c, 404, 'not_found', 'That enquiry isn’t here.');
+    await declineLead(c.env.DB, lead.id, '');
+    return c.json({ ok: true });
+  });
+  /** Unavailable on this date (Job 36): the day goes on their calendar, and the request is declined with that reason. */
+  app.post('/:id/unavailable', async (c) => {
+    const lead = await mine(c);
+    if (!lead) return err(c, 404, 'not_found', 'That enquiry isn’t here.');
+    const day = (lead as unknown as { date: string }).date;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(day ?? '')) await c.env.DB.prepare(`INSERT OR IGNORE INTO vendor_busy (listing_id, date, note) VALUES (?, ?, '')`).bind(lead.listing_id, day).run();
+    await declineLead(c.env.DB, lead.id, 'Unavailable on this date.');
+    return c.json({ ok: true });
   });
   /** First look at a tender lead: the couple's board shows Viewed. */
   app.post('/:id/viewed', async (c) => {

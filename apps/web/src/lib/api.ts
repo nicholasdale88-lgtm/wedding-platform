@@ -647,7 +647,14 @@ export interface MyListing {
     quoteAmount?: number; depositAmount?: number; followUpOn?: string;
     /** Job 20: the special they asked about (its title). */
     special?: string;
+    /** send-20 (Jobs 32 and 36): a tender lead's ticked items and the vendor's quote; opened; declined; their messages. */
+    tender?: { asked: { id: string; label: string }[]; category: string; answers: Record<string, InclusionAnswer>; includes: string; note: string; file: string; link: string; accepted: boolean } | null;
+    viewed?: boolean;
+    declined?: boolean;
+    vendorMessages?: number;
   }[];
+  /** send-20: the tender board is on (the five headings and the quote form). */
+  tenderBoard?: boolean;
   /** Days they've marked unavailable (yyyy-mm-dd). */
   busy?: { date: string; note: string }[];
 }
@@ -1014,6 +1021,9 @@ export const quoteApi = {
   upload: (leadId: string, file: File) => putFile<{ ok: true }>(`/a/vendor/leads/${encodeURIComponent(leadId)}/quote-file`, file),
   fileUrl: (leadId: string) => `/api/a/vendor/leads/${encodeURIComponent(leadId)}/quote-file`,
   viewed: (leadId: string) => send<{ ok: true }>('POST', `/a/vendor/leads/${encodeURIComponent(leadId)}/viewed`),
+  decline: (leadId: string) => send<{ ok: true }>('POST', `/a/vendor/leads/${encodeURIComponent(leadId)}/decline`),
+  unavailable: (leadId: string) => send<{ ok: true }>('POST', `/a/vendor/leads/${encodeURIComponent(leadId)}/unavailable`),
+  pageUnavailable: (token: string) => send<{ ok: true }>('POST', `/tender/t/${token}/unavailable`),
   page: (token: string) => request<TenderPage>(`/tender/t/${token}`),
   pageQuote: (token: string, b: QuoteBody) => send<{ ok: true }>('POST', `/tender/t/${token}/quote`, b),
   pageUpload: (token: string, file: File) => putFile<{ ok: true }>(`/tender/t/${token}/file`, file),

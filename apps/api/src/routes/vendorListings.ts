@@ -1,4 +1,4 @@
-import { CoupleRequest, MAX_LIVE_SPECIALS, SpecialFields, ENQUIRY_STAGES, isBookedStage, LeadUpdate, Vendor as VendorShape, DEFAULT_VENDOR_LOOK, Enquiry, REQUEST_KIND_LABEL, RFQ_LINES, ThreadReply, VENDOR_SEARCH, ListingFields, ListingJoin, ListingPackage, MAX_INTEREST_VENUES, MAX_WORKED_VENUES, Promos, regionOf, REGIONS, VENUE_CATEGORY, VendorLook, VenueTag, type Listing, type ListingCard } from '@wp/shared';
+import { CoupleRequest, inclusionLabel, SiteSettings, MAX_LIVE_SPECIALS, SpecialFields, ENQUIRY_STAGES, isBookedStage, LeadUpdate, Vendor as VendorShape, DEFAULT_VENDOR_LOOK, Enquiry, REQUEST_KIND_LABEL, RFQ_LINES, ThreadReply, VENDOR_SEARCH, ListingFields, ListingJoin, ListingPackage, MAX_INTEREST_VENUES, MAX_WORKED_VENUES, Promos, regionOf, REGIONS, VENUE_CATEGORY, VendorLook, VenueTag, type Listing, type ListingCard } from '@wp/shared';
 import { recordEmailSource } from '../lib/emailSource';
 import { Hono, type Context } from 'hono';
 import type { Env } from '../env';
@@ -616,6 +616,10 @@ export function vendorAccountRoutes() {
     if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
     const { results } = await c.env.DB.prepare(
       `SELECT id, name, email, phone, date, guests, message, read, stage, note, created_at, kind, venue, includes, wedding_id, quote_amount, deposit_amount, follow_up_on,
+              request_id, viewed_at, declined_at, accepted_at, quote_includes, quote_note, quote_inclusions, quote_file_name, quote_link_url,
+              (SELECT r.inclusion_ids FROM tender_request r WHERE r.id = vendor_enquiry.request_id) AS asked,
+              (SELECT r.category FROM tender_request r WHERE r.id = vendor_enquiry.request_id) AS asked_category,
+              (SELECT COUNT(*) FROM vendor_enquiry_messages m WHERE m.enquiry_id = vendor_enquiry.id AND m.sender = 'vendor') AS vendor_messages,
               (SELECT COUNT(*) FROM vendor_enquiry_messages m WHERE m.enquiry_id = vendor_enquiry.id) AS replies,
               (SELECT s.title FROM vendor_specials s WHERE s.id = vendor_enquiry.special_id) AS special_title,
               (SELECT COUNT(*) FROM vendor_enquiry_messages m WHERE m.enquiry_id = vendor_enquiry.id AND m.sender = 'couple' AND m.read_at IS NULL) AS unread
@@ -626,7 +630,10 @@ export function vendorAccountRoutes() {
         id: string; name: string; email: string; phone: string; date: string; guests: number; message: string; read: number; stage: string; note: string; created_at: string;
         kind: string; venue: string; includes: string; wedding_id: string | null; replies: number; unread: number;
         quote_amount: number; deposit_amount: number; follow_up_on: string | null; special_title: string | null;
+        request_id: string | null; viewed_at: string | null; declined_at: string | null; accepted_at: string | null; quote_includes: string; quote_note: string; quote_inclusions: string;
+        quote_file_name: string | null; quote_link_url: string | null; asked: string | null; asked_category: string | null; vendor_messages: number;
       }>();
+    const site = await readSetting(c.env.DB, 'site', SiteSettings);
     const codes = await readSetting(c.env.DB, 'promos', Promos);
     const code = codes.codes.find((p) => p.note === `vendor:${r.id}`)?.code ?? '';
     const uses = code ? ((await promoUses(c.env.DB))[code] ?? 0) : 0;
@@ -639,7 +646,18 @@ export function vendorAccountRoutes() {
         id: e.id, name: e.name, email: e.email, phone: e.phone, date: e.date, guests: e.guests, message: e.message, read: !!e.read, stage: stageOf(e.stage), note: e.note, at: e.created_at,
         kind: e.kind, venue: e.venue, includes: list(e.includes), couple: !!e.wedding_id, replies: e.replies, unread: e.unread,
         quoteAmount: e.quote_amount, depositAmount: e.deposit_amount, followUpOn: e.follow_up_on ?? '', special: e.special_title ?? '',
+        // send-20 (Jobs 32 and 36): a tender lead's request, the vendor's quote and where it sits.
+        tender: e.request_id
+          ? {
+              asked: (() => { try { return (JSON.parse(e.asked ?? '[]') as string[]).map((id) => ({ id, label: inclusionLabel(id) })).filter((x) => x.label); } catch { return []; } })(),
+              category: e.asked_category ?? '',
+              answers: (() => { try { return JSON.parse(e.quote_inclusions || '{}') as Record<string, unknown>; } catch { return {}; } })(),
+              includes: e.quote_includes, note: e.quote_note, file: e.quote_file_name ?? '', link: e.quote_link_url ?? '', accepted: !!e.accepted_at,
+            }
+          : null,
+        viewed: !!e.viewed_at, declined: !!e.declined_at, vendorMessages: e.vendor_messages,
       })),
+      tenderBoard: site.tenderBoard,
       busy: await busyOf(c.env.DB, r.id),
     });
   });

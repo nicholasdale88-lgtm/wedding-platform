@@ -58,23 +58,40 @@ export const COUPLE_STAGES = ['sent', 'viewed', 'quoted', 'declined', 'booked', 
 export type CoupleStage = (typeof COUPLE_STAGES)[number];
 export const COUPLE_STAGE_LABEL: Record<CoupleStage, string> = { sent: 'Sent', viewed: 'Viewed', quoted: 'Quoted', declined: 'Declined', booked: 'Booked', deposit: 'Deposit paid' };
 /** Job 30's table: a lead's place on the couple's board. */
-export function coupleStage(l: { stage: string; viewed_at?: string | null; declined_at?: string | null; quote_amount?: number }): CoupleStage {
+export function coupleStage(l: { stage: string; viewed_at?: string | null; declined_at?: string | null; quote_amount?: number; vendor_messages?: number }): CoupleStage {
   if (l.stage === 'deposit' || l.stage === 'balance') return 'deposit';
   if (l.stage === 'booked') return 'booked';
   if (l.declined_at || l.stage === 'lost') return 'declined';
-  if (l.stage === 'quoted' || l.stage === 'followup') return 'quoted';
-  if (l.viewed_at) return 'viewed';
+  if ((l.stage === 'quoted' || l.stage === 'followup') && (l.quote_amount ?? 0) > 0) return 'quoted';
+  if (l.viewed_at || l.stage === 'quoted' || l.stage === 'followup' || (l.vendor_messages ?? 0) > 0) return 'viewed';
   return 'sent';
 }
 
+/** The vendor's five headings (Job 36): display only, over Job 19's stored stages. */
+export const VENDOR_HEADINGS = ['new', 'replied', 'quoted', 'won', 'lost'] as const;
+export type VendorHeading = (typeof VENDOR_HEADINGS)[number];
+export const VENDOR_HEADING_LABEL: Record<VendorHeading, string> = { new: 'New', replied: 'Replied', quoted: 'Quote sent', won: 'Won', lost: 'Lost or Declined' };
+/** Where a lead sits on the vendor's board (first match wins). */
+export function vendorHeading(l: { stage: string; viewed?: boolean; declined?: boolean; quoteAmount?: number; vendorMessages?: number }): VendorHeading {
+  if (l.stage === 'booked' || l.stage === 'deposit' || l.stage === 'balance') return 'won';
+  if (l.declined || l.stage === 'lost') return 'lost';
+  if (l.stage === 'quoted' || l.stage === 'followup' || (l.quoteAmount ?? 0) > 0) return 'quoted';
+  if (l.viewed || (l.vendorMessages ?? 0) > 0) return 'replied';
+  return 'new';
+}
+
 /** A vendor's answer to one ticked item (Job 36): Yes, No, or Extra cost (an optional whole-dollar amount). */
-export const InclusionAnswer = z.object({ a: z.enum(['yes', 'no', 'extra']), amount: z.number().int().min(0).max(1_000_000).optional() }).strict();
+export const InclusionAnswer = z
+  .object({ a: z.enum(['yes', 'no', 'extra']), amount: z.number().int().min(0).max(100_000).optional() })
+  .strict()
+  .refine((x) => x.amount === undefined || x.a === 'extra', 'An amount goes with Extra cost only.');
 export type InclusionAnswer = z.infer<typeof InclusionAnswer>;
 
 /** A vendor's quote (Job 36): one screen; a total, what's included, a note; a file or a link is sent on its own. */
 export const QuoteIn = z
   .object({
-    amount: z.number().int().min(0).max(10_000_000).default(0),
+    /** The price, whole dollars: required to send a quote. */
+    amount: z.number().int().min(1, 'Add your price.').max(10_000_000),
     includes: z.string().trim().max(1000).default(''),
     note: z.string().trim().max(2000).default(''),
     inclusions: z.record(z.string().max(80), InclusionAnswer).default({}),
@@ -103,7 +120,7 @@ export const inclusionsFor = (category: string) => TENDER_INCLUSIONS[category] ?
  * or password, no IP address or localhost, no port but 443, no punycode, no link shortener, no program or archive
  * file; at most 2,000 characters. It is never fetched: only shown, behind a notice, and opened in a new tab.
  */
-const SHORTENERS = new Set(['bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'buff.ly', 'rebrand.ly', 'cutt.ly', 'shorturl.at', 'rb.gy', 'tiny.cc', 'bl.ink', 'lnkd.in', 's.id', 'v.gd', 'qr.ae', 'adf.ly', 'shorte.st', 't.ly']);
+const SHORTENERS = new Set(['db.tt', '1drv.ms', 'bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'buff.ly', 'rebrand.ly', 'cutt.ly', 'shorturl.at', 'rb.gy', 'tiny.cc', 'bl.ink', 'lnkd.in', 's.id', 'v.gd', 'qr.ae', 'adf.ly', 'shorte.st', 't.ly']);
 const RISKY_PATH = /\.(exe|msi|bat|cmd|com|scr|ps1|vbs|js|jar|apk|app|dmg|pkg|sh|bin|dll|zip|rar|7z|tar|gz|tgz|bz2|xz|iso)$/i;
 export function checkQuoteLink(raw: string): { ok: true; url: string; host: string } | { ok: false; why: string } {
   const text = raw.trim();
@@ -140,6 +157,7 @@ export const QUOTE_FILE_KINDS: Record<string, { type: string; inline: boolean }>
   jpeg: { type: 'image/jpeg', inline: true },
   png: { type: 'image/png', inline: true },
   heic: { type: 'image/heic', inline: false },
+  heif: { type: 'image/heif', inline: false },
 };
 /** The file's kind from its name and first bytes, or why it's refused (no double extensions, no programs). */
 export function quoteFileKind(name: string, b: Uint8Array): { ext: string; type: string; inline: boolean } | { why: string } {
@@ -161,7 +179,7 @@ export function quoteFileKind(name: string, b: Uint8Array): { ext: string; type:
     : ext === 'doc' || ext === 'xls' ? ole
     : ext === 'jpg' || ext === 'jpeg' ? at(0, 0xff, 0xd8, 0xff)
     : ext === 'png' ? at(0, 0x89, 0x50, 0x4e, 0x47)
-    : ext === 'heic' ? ascii(4, 'ftyp') && /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(String.fromCharCode(...b.slice(8, 12)))
+    : ext === 'heic' || ext === 'heif' ? ascii(4, 'ftyp') && /^(heic|heif|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(String.fromCharCode(...b.slice(8, 12)))
     : false;
   if (!ok) return { why: 'That file isn’t what its name says. Save it again as a PDF, Word, Excel, JPG, PNG or HEIC file.' };
   return { ext, ...kind };
