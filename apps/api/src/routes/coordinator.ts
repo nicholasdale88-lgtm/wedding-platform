@@ -112,6 +112,9 @@ export function coordinatorPageRoutes() {
     const saved = await changeDoc(c.env.DB, ok.w.id, 'coord-log', '', (d) => {
       full.hit = false;
       if (b.data.action === 'add' && b.data.text) {
+        // The same note again within two minutes is a retry (its first try saved but the answer was lost): kept once.
+        const text = b.data.text;
+        if (d.entries.some((e) => e.text === text && Date.now() - Date.parse(e.at) < 120_000)) return false;
         if (d.entries.length >= 200) {
           full.hit = true;
           return false;

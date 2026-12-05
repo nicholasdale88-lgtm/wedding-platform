@@ -71,4 +71,12 @@ describe('the coordinator’s notes', () => {
     const row = await real.prepare(`SELECT data FROM planner_doc WHERE wedding_id = ? AND kind = 'coord-log'`).bind(wid).first<{ data: string }>();
     expect((JSON.parse(row!.data) as { entries: unknown[] }).entries).toHaveLength(200);
   });
+
+  it('a note sent again (a retry whose first try saved) is kept once', async () => {
+    expect((await note({ action: 'add', text: 'Bus 10 min late' })).status).toBe(200);
+    const again = await note({ action: 'add', text: 'Bus 10 min late' });
+    expect(again.status).toBe(200);
+    const log = ((await again.json()) as { log: { text: string }[] }).log;
+    expect(log.filter((e) => e.text === 'Bus 10 min late')).toHaveLength(1);
+  });
 });

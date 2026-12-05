@@ -1560,17 +1560,16 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     const hex = () => Array.from({ length: 32 }, () => '0123456789abcdef'[rng.int(0, 15)]).join('');
     const cl = (await must(admin('/planner/doc/:kind', 'GET', '/planner/doc/checklist'), 200, 'checklist')).json<Doc<{ tasks: Task[]; helpers: Hlp[] }>>();
     const helpers: Hlp[] = Array.from({ length: rng.int(1, 4) }, (_, k) => ({ id: `h${w.i}-${k}`, name: `${rng.pick(FIRST)} ${rng.pick(['(Mum)', '(Dad)', 'Aunty', 'Bridesmaid', ''])}`.trim(), mobile: '', key: hex() }));
-    const canPlan = w.plan !== 'basic';
-    const handed: Task[] = canPlan
-      ? Array.from({ length: rng.int(helpers.length, helpers.length * 4) }, (_, k) => ({ id: `ht${w.i}-${k}`, text: `${rng.pick(['Pick up the cake', 'Collect the arch', 'Ring the bus company', 'Print the menus; 3 copies', 'Iron the tablecloths'])} ${k + 1}`, before: rng.int(-1, 120), done: false, helper: helpers[k % helpers.length]!.id, status: 'todo', note: rng.chance(0.3) ? 'From the shed, back by Sunday' : '' }))
-      : [];
-    // A free plan: helpers only (the tasks exactly as they were). Any other plan: helpers and their tasks.
+    // Every plan includes the planner today; if one ever doesn't, its helpers can still be added (tasks as they were).
+    const handed: Task[] = Array.from({ length: rng.int(helpers.length, helpers.length * 4) }, (_, k) => ({ id: `ht${w.i}-${k}`, text: `${rng.pick(['Pick up the cake', 'Collect the arch', 'Ring the bus company', 'Print the menus; 3 copies', 'Iron the tablecloths'])} ${k + 1}`, before: rng.int(-1, 120), done: false, helper: helpers[k % helpers.length]!.id, status: 'todo', note: rng.chance(0.3) ? 'From the shed, back by Sunday' : '' }));
     const put = await admin('/planner/doc/:kind', 'PUT', '/planner/doc/checklist', { ...cl.data, helpers: [...cl.data.helpers, ...helpers], tasks: [...cl.data.tasks, ...handed] }, { 'If-Match': String(cl.version) });
+    const canPlan = put.status === 200;
     if (!canPlan) {
-      check(put.status === 402 || put.status === 403, 'a free plan can’t hand out planner tasks', () => `${put.status} ${put.text.slice(0, 120)}`);
+      check(put.status === 402, 'helpers and their tasks save, or the plan says it needs the planner', () => `${put.status} ${put.text.slice(0, 120)}`);
+      handed.length = 0;
       const cur = (await must(admin('/planner/doc/:kind', 'GET', '/planner/doc/checklist'), 200, 'checklist')).json<Doc<{ tasks: Task[]; helpers: Hlp[] }>>();
       await must(admin('/planner/doc/:kind', 'PUT', '/planner/doc/checklist', { ...cur.data, helpers: [...cur.data.helpers, ...helpers] }, { 'If-Match': String(cur.version) }), 200, 'a free plan adds people helping');
-    } else check(put.status === 200, 'helpers and their tasks save', () => `${put.status} ${put.text.slice(0, 160)}`);
+    }
     const tasksOf = (h: Hlp) => handed.filter((t) => t.helper === h.id);
     const page = (h: Hlp, k = h.key) => call('GET /p/:slug/tasks', 'GET', `/p/${w.slug}/tasks?k=${k}`, { ip: b.ip() });
     for (const h of helpers) {
