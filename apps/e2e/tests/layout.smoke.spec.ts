@@ -786,6 +786,20 @@ test('the sample app on a phone: the guest filters, Filters and Help’s buttons
   await page.goto('/vendors/me?sample=1&tab=listing');
   const off = page.getByRole('button', { name: /^Take .+ off$/ }).first();
   if (await off.count()) await check(off);
+  // 5 December: a long venue name squeezed the chip's × to 29px wide; every × is 44px wide too (36px and its 4px edge).
+  for (const b of await page.getByRole('button', { name: /^Take .+ off$/ }).all()) {
+    await b.scrollIntoViewIfNeeded();
+    const wide = await b.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const y = r.top + r.height / 2;
+      const x = r.left + r.width / 2;
+      return [x - 21, x + 21].map((xx) => {
+        const hit = document.elementFromPoint(xx, y);
+        return !!hit && (hit === el || el.contains(hit));
+      });
+    });
+    expect(wide, (await b.getAttribute('aria-label')) ?? '').toEqual([true, true]);
+  }
 });
 
 test('send-11, Jobs 26 and 27: a couple with two events: one menu (the tab bar on a phone, the sidebar on a computer), one event switcher, nothing under the bar', async ({ page }, info) => {
