@@ -81,4 +81,18 @@ describe('a save the database reports busy after it landed', () => {
     expect(res.status).toBe(200);
     expect(((await res.json()) as { version: number }).version).toBe(before.version + 1);
   });
+
+  // 5 December (stress run, seed 20261205, wedding 573): publishing had the same gap, so the page's retry was told
+  // "Save your changes (or reload) before publishing".
+  it('seating: publishing goes through, first time', async () => {
+    const before = (await (await call('/seating?event=wedding')).json()) as { version: number };
+    const state = loseAnswer(/^\s*UPDATE wedding SET version = version \+ 1/);
+    const res = await call('/seating/publish', { method: 'POST', headers: { 'If-Match': String(before.version) }, body: JSON.stringify({ event: 'wedding' }) });
+    env.DB = real;
+    expect(state.failed).toBe(true);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { version: number }).version).toBe(before.version + 1);
+    const row = await real.prepare(`SELECT COUNT(*) AS n FROM seat_publish`).first<{ n: number }>();
+    expect(row!.n).toBeGreaterThan(0);
+  });
 });

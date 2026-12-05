@@ -401,8 +401,8 @@ export function seatingRoutes() {
     if (loaded.view.version !== v) return err(c, 409, 'conflict', 'Save your changes (or reload) before publishing.');
     const db = c.env.DB;
     const now = new Date().toISOString();
-    const claim = await db.prepare(`UPDATE wedding SET version = version + 1, updated_at = ? WHERE id = ? AND version = ?`).bind(now, wid(c), v).run();
-    if (!claim.meta.changes) return err(c, 409, 'conflict', 'Updated elsewhere, reloaded.');
+    // A "busy" answer after the claim landed still publishes, first time (as a save does).
+    if (!(await claimVersion(db, wid(c), v, now))) return err(c, 409, 'conflict', 'Updated elsewhere, reloaded.');
     await afterClaim(db, wid(c), v, [
       db
         .prepare(`INSERT INTO seat_publish (event_id, snapshot, published_at, published_by) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (event_id) DO UPDATE SET snapshot = ?2, published_at = ?3, published_by = ?4`)
@@ -513,8 +513,7 @@ export function seatingRoutes() {
     const db = c.env.DB;
     const ev = loaded.eventId;
     const now = new Date().toISOString();
-    const claim = await db.prepare(`UPDATE wedding SET version = version + 1, updated_at = ? WHERE id = ? AND version = ?`).bind(now, wid(c), ver).run();
-    if (!claim.meta.changes) return err(c, 409, 'conflict', 'Updated elsewhere, reloaded.');
+    if (!(await claimVersion(db, wid(c), ver, now))) return err(c, 409, 'conflict', 'Updated elsewhere, reloaded.');
     const keep = new Set(snap.tables.map((t) => t.id));
     const coming = new Set(loaded.view.people.map((p) => p.id)); // invited and not said no
     const stmts: D1PreparedStatement[] = [
