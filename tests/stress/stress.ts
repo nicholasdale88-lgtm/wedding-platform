@@ -1,4 +1,4 @@
-import { autoSeat, dietCategories, zonedToUtc, localParts, type RulePerson, type SeatRules } from '@wp/shared';
+import { autoSeat, cleanCircles, dietCategories, zonedToUtc, localParts, type RulePerson, type SeatRules } from '@wp/shared';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1672,6 +1672,75 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     check(turnOff.status === 200 && turnOff.json<{ on: boolean }>().on === false, 'payment reminders can always be switched off', () => `${turnOff.status} ${turnOff.text.slice(0, 120)}`);
   }
 
+  // 12l. Bulk edits and the backup (Guests → tick some → Set side / relationship / circles; Settings → Backup →
+  //      Download). The ticked guests take the side, relationship and circles (circles tidied, each once, at most
+  //      eight), and nobody else changes; the same change sent again (the page retrying) changes nothing more. A
+  //      made-up guest id changes nothing. Then the owner's backup holds exactly this wedding: every guest and name
+  //      on the list, every row its own (people, replies and seats hang off its own invitations and events), and no
+  //      sign-in secrets.
+  if (rng.chance(0.6)) {
+    type Tie = { id: string; side: string; relation: string; circles: string[]; people: { name: string }[] };
+    const ties = async () => (await must(admin('/guests', 'GET', '/guests'), 200, 'guest list')).json<{ guests: Tie[] }>().guests;
+    const before = await ties();
+    if (before.length) {
+      const ticked = before.filter(() => rng.chance(0.3)).slice(0, rng.int(1, 60));
+      if (!ticked.length) ticked.push(before[0]!);
+      const CIRCLES = ['Uni crew', 'Netball', 'Work mates', 'Book club', 'uni CREW', ' Surf  club ', 'School, year 12', 'A very long circle name that goes on and on past forty letters'];
+      const change = {
+        ids: [...ticked.map((g) => g.id), ...(rng.chance(0.3) ? [`nobody-${w.i}`] : [])],
+        ...(rng.chance(0.7) ? { side: rng.pick(['p1', 'p2', 'both', ''] as const) } : {}),
+        ...(rng.chance(0.6) ? { relation: rng.pick(['', 'friend_uni', 'family_extended', 'work', 'neighbour'] as const) } : {}),
+        ...(rng.chance(0.8) ? { addCircles: Array.from({ length: rng.int(1, 4) }, () => rng.pick(CIRCLES)) } : {}),
+        ...(rng.chance(0.4) ? { removeCircles: [rng.pick(CIRCLES)] } : {}),
+      } as { ids: string[]; side?: string; relation?: string; addCircles?: string[]; removeCircles?: string[] };
+      const drop = new Set((change.removeCircles ?? []).map((x) => x.trim().toLowerCase()));
+      const want = (g: Tie) => ({
+        side: change.side ?? g.side,
+        relation: change.relation ?? g.relation,
+        circles: change.addCircles || change.removeCircles ? cleanCircles([...g.circles.filter((x) => !drop.has(x.toLowerCase())), ...(change.addCircles ?? [])]) : g.circles,
+      });
+      const r = await admin('/guests/bulk', 'POST', '/guests/bulk', change);
+      check(r.status === 200 && r.json<{ updated: number }>().updated === ticked.length, 'a bulk change updates exactly the ticked guests', () => `${r.status} ${r.text.slice(0, 160)} (ticked ${ticked.length})`);
+      const again = await admin('/guests/bulk', 'POST', '/guests/bulk', change);
+      check(again.status === 200, 'the same bulk change sent again is fine', () => `${again.status} ${again.text.slice(0, 120)}`);
+      const after = new Map((await ties()).map((g) => [g.id, g]));
+      const tickedIds = new Set(ticked.map((g) => g.id));
+      let wrong = '';
+      for (const g of before) {
+        const a = after.get(g.id);
+        const exp = tickedIds.has(g.id) ? want(g) : { side: g.side, relation: g.relation, circles: g.circles };
+        const got = a ? { side: a.side, relation: a.relation, circles: a.circles } : null;
+        if (JSON.stringify(got) !== JSON.stringify(exp)) wrong ||= `${g.people[0]?.name}: ${JSON.stringify(got)} want ${JSON.stringify(exp)}`;
+      }
+      check(!wrong, 'after a bulk change, the ticked guests have it and nobody else changed', () => wrong);
+      check([...after.values()].every((g) => g.circles.length <= 8 && g.circles.every((c) => c.length <= 40 && !c.includes(','))), 'circles stay tidy: at most eight, short, no commas');
+      check((await admin('/guests/bulk', 'POST', '/guests/bulk', { ids: [`nobody-${w.i}`], side: 'p1' })).status === 404, 'a bulk change for nobody on the list changes nothing');
+    }
+
+    const bk = await admin('/backup', 'GET', '/backup');
+    type Rows = Record<string, unknown>[];
+    const j = bk.status === 200 ? bk.json<{ format: string; wedding: { id: string; slug: string }; events: Rows; invitations: Rows; people: Rows; rsvps: Rows; seating: { seats: Rows }; more: Record<string, Rows> }>() : null;
+    check(!!j && j.format === 'wedding-backup' && j.wedding.id === w.id && j.wedding.slug === w.slug, 'the owner downloads their backup', () => `${bk.status} ${bk.text.slice(0, 160)}`);
+    if (j) {
+      const list = await ties();
+      const live = j.invitations.filter((i) => !i.deleted_at);
+      check(live.length === list.length, 'the backup has every guest on the list', () => `${live.length} in the backup, ${list.length} on the list`);
+      const invIds = new Set(j.invitations.map((i) => String(i.id)));
+      const evIds = new Set(j.events.map((e) => String(e.id)));
+      const names = new Set(j.people.filter((p) => !p.deleted_at).map((p) => String(p.name)));
+      const missing = list.flatMap((g) => g.people.map((p) => p.name)).filter((n) => !names.has(n));
+      check(!missing.length, 'the backup has every name on the list', () => missing.slice(0, 3).join(', '));
+      const rows = [j.events, j.invitations, ...Object.values(j.more).filter(Array.isArray)].flat();
+      const foreign = rows.find((row) => row && typeof row === 'object' && 'wedding_id' in row && row.wedding_id !== w.id);
+      check(!foreign, 'a backup holds only its own wedding’s rows', () => JSON.stringify(foreign).slice(0, 160));
+      const stray = [...j.people.filter((p) => !invIds.has(String(p.invitation_id))), ...j.rsvps.filter((x) => !invIds.has(String(x.invitation_id))), ...j.seating.seats.filter((s) => !evIds.has(String(s.event_id)))];
+      check(!stray.length, 'people, replies and seats in the backup are all its own', () => JSON.stringify(stray[0]).slice(0, 160));
+      // Column names only (snake_case keys); a planner note that mentions a wifi password is the couple's own words.
+      const secret = [...bk.text.matchAll(/"([a-z_]*(?:_hash|secret|refresh_enc)[a-z_]*)"\s*:/g)].map((m) => m[1]);
+      check(!secret.length, 'a backup holds no sign-in secrets', () => secret.slice(0, 3).join(', '));
+    }
+  }
+
   // 13. Everything agrees everywhere.
   await checkAll(b, w, check, guests);
   w.done = true;
@@ -1931,6 +2000,7 @@ async function crossProbes(b: Batch, ws: Wed[], check: (i: number) => Check) {
     c((await call('GET /a/w/:wid/guests/:id', 'GET', `/a/w/${a.id}/guests/${h.id}`, { cookie: a.cookie })).status === 404, 'a couple can’t read another wedding’s guest');
     c((await call('PATCH /a/w/:wid/guests/:id', 'PATCH', `/a/w/${a.id}/guests/${h.id}`, { cookie: a.cookie, body: { party: 'Mine now' }, headers: { 'If-Match': '1' } })).status === 404, 'a couple can’t change another wedding’s guest');
     c((await call('PUT /a/w/:wid/people/:pid/meal', 'PUT', `/a/w/${a.id}/people/${h.personIds[0]}/meal`, { cookie: a.cookie, body: { menu: '', entree: '', main: 'x', dessert: '' } })).status === 404, 'a couple can’t give another wedding’s guest a meal');
+    c((await call('POST /a/w/:wid/guests/bulk', 'POST', `/a/w/${a.id}/guests/bulk`, { cookie: a.cookie, body: { ids: [h.id], side: 'p1', addCircles: ['Not yours'] } })).status === 404, 'a couple can’t bulk-change another wedding’s guest');
     if (o.partyCookie) {
       const me = await call('GET /p/:slug/portal/me', 'GET', `/p/${a.slug}/portal/me`, { cookie: o.partyCookie });
       c(me.status === 200 && me.json<{ signedIn: boolean }>().signedIn === false, 'another wedding’s party sign-in isn’t signed in here', () => `${me.status} ${me.text.slice(0, 120)}`);
