@@ -1694,11 +1694,9 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
         ...(rng.chance(0.4) ? { removeCircles: [rng.pick(CIRCLES)] } : {}),
       } as { ids: string[]; side?: string; relation?: string; addCircles?: string[]; removeCircles?: string[] };
       const drop = new Set((change.removeCircles ?? []).map((x) => x.trim().toLowerCase()));
-      const want = (g: Tie) => ({
-        side: change.side ?? g.side,
-        relation: change.relation ?? g.relation,
-        circles: change.addCircles || change.removeCircles ? cleanCircles([...g.circles.filter((x) => !drop.has(x.toLowerCase())), ...(change.addCircles ?? [])]) : g.circles,
-      });
+      // Sent twice (as the page may), so a circle both taken away and added ends up last, as it would by hand.
+      const once = (cs: string[]) => (change.addCircles || change.removeCircles ? cleanCircles([...cs.filter((x) => !drop.has(x.toLowerCase())), ...(change.addCircles ?? [])]) : cs);
+      const want = (g: Tie) => ({ side: change.side ?? g.side, relation: change.relation ?? g.relation, circles: once(once(g.circles)) });
       const r = await admin('/guests/bulk', 'POST', '/guests/bulk', change);
       check(r.status === 200 && r.json<{ updated: number }>().updated === ticked.length, 'a bulk change updates exactly the ticked guests', () => `${r.status} ${r.text.slice(0, 160)} (ticked ${ticked.length})`);
       const again = await admin('/guests/bulk', 'POST', '/guests/bulk', change);
@@ -1717,7 +1715,7 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
       check((await admin('/guests/bulk', 'POST', '/guests/bulk', { ids: [`nobody-${w.i}`], side: 'p1' })).status === 404, 'a bulk change for nobody on the list changes nothing');
     }
 
-    const bk = await admin('/backup', 'GET', '/backup');
+    const bk = await admin('/settings/backup', 'GET', '/settings/backup');
     type Rows = Record<string, unknown>[];
     const j = bk.status === 200 ? bk.json<{ format: string; wedding: { id: string; slug: string }; events: Rows; invitations: Rows; people: Rows; rsvps: Rows; seating: { seats: Rows }; more: Record<string, Rows> }>() : null;
     check(!!j && j.format === 'wedding-backup' && j.wedding.id === w.id && j.wedding.slug === w.slug, 'the owner downloads their backup', () => `${bk.status} ${bk.text.slice(0, 160)}`);
