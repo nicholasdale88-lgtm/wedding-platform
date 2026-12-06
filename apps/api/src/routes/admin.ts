@@ -448,13 +448,23 @@ export function adminRoutes(deps: (env: Env) => EngineDeps) {
     // D1 batches are all-or-nothing and up to ~100 statements: pack whole guests, never half of one.
     // A batch that fails is retried once (each batch is all-or-nothing). If it still fails, say exactly how many
     // were added: running the import again adds the rest and skips everyone already added.
+    // A batch whose answer was lost after it saved (a busy moment) isn't run again: its last guest being there says
+    // the whole batch is (stress run, seed 20261205: the page's retry was told "0 added, 135 already on your list").
     let added = 0;
     let pending = 0;
+    let lastId = '';
+    const landed = (invId: string) =>
+      db
+        .prepare(`SELECT 1 AS x FROM invitation WHERE id = ?`)
+        .bind(invId)
+        .first()
+        .then((r) => !!r)
+        .catch(() => false);
     const commit = async (stmts: D1PreparedStatement[], guests: number) => {
       try {
         await db.batch(stmts);
       } catch {
-        await db.batch(stmts);
+        if (!(await landed(lastId))) await db.batch(stmts);
       }
       added += guests;
     };
@@ -474,6 +484,7 @@ export function adminRoutes(deps: (env: Env) => EngineDeps) {
       }
       batch.push(...one);
       pending++;
+      lastId = invId;
     }
     if (batch.length) await commit(batch, pending);
     } catch {
@@ -483,7 +494,13 @@ export function adminRoutes(deps: (env: Env) => EngineDeps) {
         503,
       );
     }
-    await audit(c, 'guest.import', w, { added, skipped: skipped.length }).run();
+    // Everyone is in: a busy moment writing the log line doesn't turn that into an error (whose retry would report
+    // "0 added"). Tried twice.
+    const importLog = audit(c, 'guest.import', w, { added, skipped: skipped.length });
+    await importLog
+      .run()
+      .catch(() => importLog.run())
+      .catch((e: unknown) => console.error('guest.import: audit', String(e)));
     return c.json({ added, wouldAdd: ok.length, skipped, problems: [], dry: false });
   });
 
