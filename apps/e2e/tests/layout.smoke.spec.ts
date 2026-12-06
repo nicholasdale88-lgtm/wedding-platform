@@ -223,6 +223,13 @@ test('front page sign-up: "Already have one? Sign in" is a 44px tap, tall and wi
   expect(box.width).toBeGreaterThanOrEqual(43.5);
 });
 
+test('the sample seating PDF: Save as PDF is a 44px tap (it was 37px tall)', async ({ page }) => {
+  await page.goto('/demo/seating-pdf');
+  const save = page.getByRole('button', { name: 'Save as PDF' });
+  await expect(save).toBeVisible({ timeout: 20_000 });
+  expect((await save.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+});
+
 test('the sample vendor account: no card runs past the edge of the screen (Needs you and Coming up were cut off on a phone)', async ({ page }) => {
   await page.goto('/vendors/me?sample=1');
   await expect(page.getByRole('region', { name: 'Next 3 things' })).toBeVisible({ timeout: 20_000 });
