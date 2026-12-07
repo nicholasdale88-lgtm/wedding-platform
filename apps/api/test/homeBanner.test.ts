@@ -54,15 +54,15 @@ describe('the new couple menu and the Home banner photo', () => {
   it('flags: on for the company’s own wedding, off for any other until the company portal turns them on for all', async () => {
     const boss = await login('owner@example.com', 'valley-2027');
     const w = await wid(boss);
-    expect((await flagsOf(w, boss)).flags).toEqual({ oneBarNav: true, homeBannerPhoto: true });
+    expect((await flagsOf(w, boss)).flags).toEqual({ oneBarNav: true, homeBannerPhoto: true, tenderBoard: false });
     // Another couple's wedding.
     const res = await call('/a/signup', { method: 'POST', body: JSON.stringify({ firstName: 'Harriet', partnerName: 'Theo', email: 'ht@example.com', passcode: 'long-enough-123', date: '2027-11-18', guests: 80 }) });
     expect(res.status).toBe(200);
     const ht = cookieOf(res);
     const w2 = await wid(ht);
-    expect((await flagsOf(w2, ht)).flags).toEqual({ oneBarNav: false, homeBannerPhoto: false });
+    expect((await flagsOf(w2, ht)).flags).toEqual({ oneBarNav: false, homeBannerPhoto: false, tenderBoard: false });
     await t.db.prepare(`INSERT OR REPLACE INTO platform_setting (key, value, updated_at) VALUES ('site', '{"oneBarNav":true}', '2026-12-02')`).run();
-    expect((await flagsOf(w2, ht)).flags).toEqual({ oneBarNav: true, homeBannerPhoto: false });
+    expect((await flagsOf(w2, ht)).flags).toEqual({ oneBarNav: true, homeBannerPhoto: false, tenderBoard: false });
   });
 
   it('upload: JPEG and HEIC up to 10 MB; over 10 MB or not a photo refused; replaced in place; the couple only; removed on request', async () => {

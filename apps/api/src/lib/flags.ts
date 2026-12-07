@@ -12,6 +12,8 @@ import { superAdmins } from '../routes/auth';
 export interface WeddingFlags {
   oneBarNav: boolean;
   homeBannerPhoto: boolean;
+  /** The tender board (send-20): the company portal's switch only (off). */
+  tenderBoard: boolean;
 }
 
 export async function weddingFlags(env: Env, weddingId: string): Promise<WeddingFlags> {
@@ -27,5 +29,5 @@ export async function weddingFlags(env: Env, weddingId: string): Promise<Wedding
         .first());
     }
   }
-  return { oneBarNav: site.oneBarNav || pilot, homeBannerPhoto: site.homeBannerPhoto || pilot };
+  return { oneBarNav: site.oneBarNav || pilot, homeBannerPhoto: site.homeBannerPhoto || pilot, tenderBoard: site.tenderBoard };
 }

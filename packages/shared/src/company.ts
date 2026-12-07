@@ -45,6 +45,18 @@ export const SiteSettings = z.object({
   oneBarNav: z.boolean().default(false),
   /** The couple's Home banner photo (Job 51), on the same terms as oneBarNav. */
   homeBannerPhoto: z.boolean().default(false),
+  /**
+   * The tender board (build-specs-04 Jobs 30 to 34): a couple sends one request to several vendors. Off by
+   * default; switching it off keeps every request and quote. Stays off until Nick turns it on.
+   */
+  tenderBoard: z.boolean().default(false),
+  /** Staff kill switch: on stops every tender email at once (in-app requests and reply links keep working). */
+  tenderEmailKill: z.boolean().default(false),
+  /**
+   * The Australian business address printed at the foot of every tender email (the Spam Act). Empty: no tender email
+   * is sent at all (fail closed) until Nick supplies it, with the published contact email (supportEmail).
+   */
+  businessAddress: z.string().trim().max(200).default(''),
 });
 export type SiteSettings = z.infer<typeof SiteSettings>;
 

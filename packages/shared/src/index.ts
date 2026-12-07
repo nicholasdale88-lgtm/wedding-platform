@@ -30,3 +30,4 @@ export * from './budgetImport';
 export * from './ads';
 export * from './calendar';
 export * from './tools';
+export * from './tender';

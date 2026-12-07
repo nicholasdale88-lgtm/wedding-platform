@@ -215,11 +215,20 @@ test('front page header: the logo (home) is a 44px tap, as on /for-vendors and /
   expect((await logo.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
 });
 
-test('front page sign-up: "Already have one? Sign in" is a 44px tap', async ({ page }) => {
+test('front page sign-up: "Already have one? Sign in" is a 44px tap, tall and wide (it was 42px wide on a phone)', async ({ page }) => {
   await page.goto('/');
   const link = page.locator('form').getByRole('link', { name: 'Sign in', exact: true });
   await link.scrollIntoViewIfNeeded();
-  expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  const box = (await link.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(43.5);
+  expect(box.width).toBeGreaterThanOrEqual(43.5);
+});
+
+test('the sample seating PDF: Save as PDF is a 44px tap (it was 37px tall)', async ({ page }) => {
+  await page.goto('/demo/seating-pdf');
+  const save = page.getByRole('button', { name: 'Save as PDF' });
+  await expect(save).toBeVisible({ timeout: 20_000 });
+  expect((await save.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
 });
 
 test('the sample vendor account: no card runs past the edge of the screen (Needs you and Coming up were cut off on a phone)', async ({ page }) => {
@@ -781,6 +790,13 @@ test('the sample app on a phone: the guest filters, Filters and Help’s buttons
   await page.goto('/vendors/me?sample=1&tab=calendar');
   await check(page.getByRole('button', { name: 'Previous month' }));
   await check(page.getByRole('button', { name: 'Next month' }));
+  // 6 December: each day of the month was 40px wide on a phone; now 44px wide (and 54px tall).
+  const days = page.getByRole('button', { name: /^\w{3} \d{1,2} \w+ \d{4}/ });
+  await expect(days.first()).toBeVisible();
+  for (const d of (await days.all()).slice(0, 7)) {
+    const r = (await d.boundingBox())!;
+    expect(Math.min(r.width, r.height), (await d.getAttribute('aria-label')) ?? '').toBeGreaterThanOrEqual(43.5);
+  }
   await page.goto('/vendors/me?sample=1&tab=couples');
   await check(page.getByRole('searchbox', { name: 'Find a couple' }));
   const send = page.getByRole('button', { name: 'Send an invitation' });
@@ -788,6 +804,20 @@ test('the sample app on a phone: the guest filters, Filters and Help’s buttons
   await page.goto('/vendors/me?sample=1&tab=listing');
   const off = page.getByRole('button', { name: /^Take .+ off$/ }).first();
   if (await off.count()) await check(off);
+  // 5 December: a long venue name squeezed the chip's × to 29px wide; every × is 44px wide too (36px and its 4px edge).
+  for (const b of await page.getByRole('button', { name: /^Take .+ off$/ }).all()) {
+    await b.scrollIntoViewIfNeeded();
+    const wide = await b.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const y = r.top + r.height / 2;
+      const x = r.left + r.width / 2;
+      return [x - 21, x + 21].map((xx) => {
+        const hit = document.elementFromPoint(xx, y);
+        return !!hit && (hit === el || el.contains(hit));
+      });
+    });
+    expect(wide, (await b.getAttribute('aria-label')) ?? '').toEqual([true, true]);
+  }
 });
 
 test('send-11, Jobs 26 and 27: a couple with two events: one menu (the tab bar on a phone, the sidebar on a computer), one event switcher, nothing under the bar', async ({ page }, info) => {

@@ -28,6 +28,8 @@ const INVITE_DAYS = 14;
 const RESET_HOURS = 48;
 /** Wrong passwords in a row before the sign-in locks for 15 minutes. */
 const LOCK_AFTER = 5;
+/** How long a just-used invite or reset link still signs in a retry with the same password. */
+const USED_RETRY_MS = 2 * 60_000;
 const now = () => new Date().toISOString();
 const secret = (env: Env) => {
   if (!env.SESSION_SECRET) throw new Error('SESSION_SECRET is not set: the party portal is off until it is.');
@@ -182,7 +184,17 @@ export function partyPortalRoutes() {
     if (!(await allow(c.env.DB, `plink:${ip}`, 20, 15 * 60_000))) return err(c, 429, 'slow_down', 'Too many tries. Wait 15 minutes and try again.');
     const h = await hashOf(c.env, b.data.t);
     const acc = (await accountOf(c.env.DB, 'wedding_id = ? AND invite_hash = ? AND invite_expires > ?', w.id, h, now())) ?? (await accountOf(c.env.DB, 'wedding_id = ? AND reset_hash = ? AND reset_expires > ?', w.id, h, now()));
-    if (!acc) return err(c, 404, 'no_link', 'This link has expired or been used. Ask the couple for a new one.');
+    if (!acc) {
+      // The page trying again after a busy moment, when the first try had in fact saved (stress run, seed 20261205,
+      // wedding 122): a link used in the last two minutes, with the same password, signs them in as the first did.
+      const usedH = `used:${h}`;
+      const used = await accountOf(c.env.DB, 'wedding_id = ? AND (invite_hash = ? OR reset_hash = ?) AND updated_at > ?', w.id, usedH, usedH, new Date(Date.now() - USED_RETRY_MS).toISOString());
+      if (used?.pass_hash && (await verifyPasscode(b.data.password, used.pass_hash))) {
+        await signIn(c, used, w.slug);
+        return c.json({ ok: true });
+      }
+      return err(c, 404, 'no_link', 'This link has expired or been used. Ask the couple for a new one.');
+    }
     const problem = passcodeProblem(b.data.password);
     if (problem) return err(c, 400, 'weak', problem);
     // They sign in with an email or a mobile (either is fine; both if they like).
@@ -195,13 +207,10 @@ export function partyPortalRoutes() {
     if (email && (await accountOf(c.env.DB, 'wedding_id = ? AND email = ? AND id != ?', w.id, email, acc.id))) return err(c, 409, 'email_taken', 'Someone in the wedding party already signs in with that email.');
     if (phone && (await accountOf(c.env.DB, 'wedding_id = ? AND phone = ? AND id != ?', w.id, phone, acc.id))) return err(c, 409, 'phone_taken', 'Someone in the wedding party already signs in with that mobile.');
     const saved = await c.env.DB.batch([
-      c.env.DB.prepare(`UPDATE party_account SET email = ?, phone = ?, pass_hash = ?, invite_hash = NULL, invite_expires = NULL, reset_hash = NULL, reset_expires = NULL, failed = 0, locked_until = NULL, updated_at = ? WHERE id = ?`).bind(
-        email,
-        phone,
-        await hashPasscode(b.data.password),
-        now(),
-        acc.id,
-      ),
+      // The link is spent. Its hash is kept only as "used:…", which no lookup opens, so a retry can be told apart.
+      c.env.DB.prepare(
+        `UPDATE party_account SET email = ?1, phone = ?2, pass_hash = ?3, invite_hash = CASE WHEN invite_hash = ?6 THEN 'used:' || ?6 END, invite_expires = NULL, reset_hash = CASE WHEN reset_hash = ?6 THEN 'used:' || ?6 END, reset_expires = NULL, failed = 0, locked_until = NULL, updated_at = ?4 WHERE id = ?5`,
+      ).bind(email, phone, await hashPasscode(b.data.password), now(), acc.id, h),
       // A new password signs out every other device.
       c.env.DB.prepare(`DELETE FROM party_session WHERE account_id = ?`).bind(acc.id),
     ]).catch((e: unknown) => {

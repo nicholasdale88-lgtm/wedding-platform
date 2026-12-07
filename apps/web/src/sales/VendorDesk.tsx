@@ -1,6 +1,7 @@
-import { dateIn, ENQUIRY_STAGE_LABEL, ENQUIRY_STAGES, localParts, REQUEST_KIND_LABEL } from '@wp/shared';
+import { dateIn, ENQUIRY_STAGE_LABEL, ENQUIRY_STAGES, localParts, REQUEST_KIND_LABEL, VENDOR_HEADINGS, VENDOR_HEADING_LABEL, VENDOR_SEARCH, vendorHeading } from '@wp/shared';
+import { TenderQuoteForm } from './TenderQuote';
 import { useEffect, useMemo, useState } from 'react';
-import { directoryApi, type EnquiryStage, type MyListing, type RequestMessage, type VendorCouple } from '../lib/api';
+import { directoryApi, quoteApi, type EnquiryStage, type MyListing, type RequestMessage, type VendorCouple } from '../lib/api';
 import { FeeProposalBuilder } from './FeeProposal';
 
 /**
@@ -117,6 +118,14 @@ export function VendorOverview({
     needs.push({ text: `Follow up ${e.name}`, detail: [e.followUpOn === now ? 'Due today' : `Due ${inDays(daysTo(e.followUpOn!))}`, e.quoteAmount ? `quote $${e.quoteAmount.toLocaleString('en-AU')}` : ''].filter(Boolean).join(' · '), to: 'enquiries', urgent: true, request: true, lead: e.id });
   for (const c of couples.filter((x) => x.unread)) needs.push({ text: `${c.couple} wrote to you`, detail: c.last?.body ?? '', to: 'couples', urgent: true });
   for (const p of changes) needs.push({ text: `${p.to} asked for changes`, detail: `${p.title}: ${p.message}`.slice(0, 160), to: 'proposals', urgent: true, request: true });
+  // send-20 (Job 36): in-app reminders only (no email): a request waiting 24 hours unopened, a quote unanswered a week.
+  if (data.tenderBoard) {
+    const hrs = (iso: string) => (Date.now() - Date.parse(iso)) / 3_600_000;
+    for (const e of data.enquiries.filter((x) => x.tender && stageOf(x) === 'new' && !x.viewed && !x.declined && !x.vendorMessages && hrs(x.at) >= 24))
+      needs.push({ text: `${e.name}’s request has been waiting 24 hours`, detail: e.date ? longDate(e.date) : '', to: 'enquiries', urgent: true, request: true, lead: e.id });
+    for (const e of data.enquiries.filter((x) => x.tender && (stageOf(x) === 'quoted' || stageOf(x) === 'followup') && !x.declined && hrs(x.at) >= 24 * 7 && !x.unread))
+      needs.push({ text: `${e.name} haven’t answered your quote`, detail: e.quoteAmount ? `$${e.quoteAmount.toLocaleString('en-AU')}` : '', to: 'enquiries', request: true, lead: e.id });
+  }
   for (const e of newEnq) needs.push({ text: `New enquiry from ${e.name}`, detail: [e.date && longDate(e.date), e.guests ? `${e.guests} guests` : ''].filter(Boolean).join(' · '), to: 'enquiries', urgent: true, request: true });
   for (const c of couples)
     for (const q of c.quotes ?? [])
@@ -343,7 +352,8 @@ export function VendorCalendar({ data, couples, onBusy }: { data: MyListing; cou
   const title = firstDay.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' });
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-start">
-      <section aria-label="Calendar" className={card}>
+      {/* On a phone the month is a little wider (less side padding, narrower gaps) so each day is a 44px tap. */}
+      <section aria-label="Calendar" className={`${card} max-sm:px-2.5`}>
         <div className="flex items-center justify-between gap-3">
           <button type="button" aria-label="Previous month" onClick={() => shift(-1)} className="w-11 h-11 rounded-full border border-[#c6b794] bg-white cursor-pointer text-[18px]" style={{ color: INK }}>
             ‹
@@ -355,12 +365,12 @@ export function VendorCalendar({ data, couples, onBusy }: { data: MyListing; cou
             ›
           </button>
         </div>
-        <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold tracking-[.1em] uppercase" style={{ color: SOFT }}>
+        <div className="grid grid-cols-7 gap-0.5 sm:gap-1 text-center text-[11px] font-semibold tracking-[.1em] uppercase" style={{ color: SOFT }}>
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
             <span key={d}>{d}</span>
           ))}
         </div>
-        <div className="grid grid-cols-7 gap-1">
+        <div className="grid grid-cols-7 gap-0.5 sm:gap-1">
           {cells.map((d, i) => {
             if (!d) return <span key={`x${i}`} />;
             const x = on(d);
@@ -511,6 +521,14 @@ function LeadThread({ id, name, count, unread, couple }: { id: string; name: str
   );
 }
 
+/** send-20 (Job 36): the stored Job 19 stages under the five headings (New and Replied share New enquiry). */
+const STAGE_GROUPS: [string, string[]][] = [
+  ['New / Replied', ['new']],
+  ['Quote sent', ['quoted', 'followup']],
+  ['Won', ['booked', 'deposit', 'balance']],
+  ['Lost or Declined', ['lost']],
+];
+
 export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing; couples: VendorCouple[]; onChanged: () => Promise<void> }) {
   const [filter, setFilter] = useState<EnquiryStage | 'open' | 'all'>('open');
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -519,6 +537,12 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
   // A lead opened from Overview's Next 3 things or the email's button (?lead=), else none: tap a card to open it.
   const lead = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('lead');
   const [opened, setOpened] = useState<Set<string>>(() => new Set(lead ? [lead] : []));
+  useEffect(() => {
+    for (const id of opened) {
+      const e = data.enquiries.find((x) => x.id === id);
+      if (e?.tender && !e.viewed) void quoteApi.viewed(id).catch(() => undefined);
+    }
+  }, [opened, data.enquiries]);
   useEffect(() => {
     const id = lead;
     if (!id) return;
@@ -557,7 +581,12 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
     ['all', 'All', data.enquiries.length],
   ];
   // Grouped by stage (Job 19): a list of groups on a phone, columns on a computer; each heading with its count.
-  const groups = STAGES.map(([k, t]) => [k, t, list.filter((e) => stageOf(e) === k)] as const).filter(([k, , es]) => es.length || filter === k);
+  const board = !!data.tenderBoard;
+  // send-20 (Job 36): the five headings (display only) over the stored stages; Won keeps Booked / Deposit / Balance.
+  const headingOf = (e: Enquiry) => vendorHeading({ stage: stageOf(e), viewed: e.viewed, declined: e.declined, quoteAmount: e.quoteAmount, vendorMessages: e.vendorMessages });
+  const groups: (readonly [string, string, Enquiry[]])[] = board
+    ? VENDOR_HEADINGS.map((h) => [h, VENDOR_HEADING_LABEL[h], list.filter((e) => headingOf(e) === h)] as const).filter(([, , es]) => es.length)
+    : STAGES.map(([k, t]) => [k, t, list.filter((e) => stageOf(e) === k)] as const).filter(([k, , es]) => es.length || filter === k);
   const booked = (s: EnquiryStage) => s === 'booked' || s === 'deposit' || s === 'balance';
   const money = (n?: number) => (n ? `$${n.toLocaleString('en-AU')}` : '');
   const amount = (v: string) => Math.max(0, Math.min(10_000_000, Math.round(Number(v.replace(/[^\d.]/g, '')) || 0)));
@@ -578,7 +607,7 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
           </span>
         )}
       </div>
-      <div role="tablist" aria-label="Show enquiries" className="flex flex-wrap gap-2 pb-1">
+      <div role="tablist" aria-label="Show enquiries" className={board ? 'hidden' : 'flex flex-wrap gap-2 pb-1'}>
         {chips.map(([k, t, n]) => (
           <button
             key={k}
@@ -628,6 +657,12 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
                     <span className="text-[14px]" style={{ color: INK }}>
                       {[e.date && `Wedding ${longDate(e.date)}`, e.venue, e.guests ? `about ${e.guests} guests` : ''].filter(Boolean).join(' · ')}
                     </span>
+                    {board && (st === 'booked' || st === 'deposit' || st === 'balance' || st === 'followup') && (
+                      <span className="text-[12px] font-semibold" style={{ color: SOFT }}>
+                        {st === 'booked' ? 'Booked' : st === 'deposit' ? 'Deposit paid' : st === 'balance' ? 'Balance paid' : 'Follow up'}
+                      </span>
+                    )}
+                    {board && e.tender && <span className="text-[12px]" style={{ color: SOFT }}>Part of a request {e.name} sent to a few {(VENDOR_SEARCH[e.tender.category]?.label ?? 'vendors').toLowerCase()}</span>}
                     {(e.quoteAmount || e.depositAmount || e.followUpOn) && (
                       <span className="text-[13px]" style={{ color: due ? '#7a2e20' : SOFT }}>
                         {[e.quoteAmount ? `Quote ${money(e.quoteAmount)}` : '', e.depositAmount ? `deposit ${money(e.depositAmount)}` : '', e.followUpOn ? `follow up ${inDays(daysTo(e.followUpOn))}` : ''].filter(Boolean).join(' · ')}
@@ -637,11 +672,21 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
                   <label className="flex items-center gap-2 text-[13px]" style={{ color: SOFT }}>
                     Stage
                     <select aria-label={`${e.name}’s stage`} value={st} onChange={(ev) => void set(e, { stage: ev.target.value as EnquiryStage })} className="min-h-[44px] py-[6px] px-2 rounded-[10px] border border-[#c6b794] bg-white text-[14px] flex-1 min-w-0" style={{ color: INK }}>
-                      {STAGES.map(([sk, stl]) => (
-                        <option key={sk} value={sk}>
-                          {stl}
-                        </option>
-                      ))}
+                      {board
+                        ? STAGE_GROUPS.map(([label, keys]) => (
+                            <optgroup key={label} label={label}>
+                              {STAGES.filter(([sk]) => keys.includes(sk)).map(([sk, stl]) => (
+                                <option key={sk} value={sk}>
+                                  {stl}
+                                </option>
+                              ))}
+                            </optgroup>
+                          ))
+                        : STAGES.map(([sk, stl]) => (
+                            <option key={sk} value={sk}>
+                              {stl}
+                            </option>
+                          ))}
                     </select>
                   </label>
                   {isOpen && (
@@ -713,6 +758,27 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
                         className="w-full py-2 px-3 rounded-[10px] border border-[#e2d7bc] bg-[#fbf8f0] text-[15px] resize-y"
                         style={{ color: INK }}
                       />
+                      {board && e.tender && (
+                        <TenderQuoteForm
+                          asked={e.tender.asked}
+                          start={{ amount: e.quoteAmount ?? 0, includes: e.tender.includes, note: e.tender.note, inclusions: e.tender.answers, file: e.tender.file, link: e.tender.link, accepted: e.tender.accepted }}
+                          onSave={async (b) => {
+                            await quoteApi.save(e.id, b);
+                            await onChanged();
+                          }}
+                          onUpload={(f) => quoteApi.upload(e.id, f)}
+                          fileUrl={quoteApi.fileUrl(e.id)}
+                          onDecline={async () => {
+                            await quoteApi.decline(e.id);
+                            await onChanged();
+                          }}
+                          onUnavailable={async () => {
+                            await quoteApi.unavailable(e.id);
+                            await onChanged();
+                          }}
+                          date={e.date}
+                        />
+                      )}
                       <LeadThread id={e.id} name={e.name} count={e.replies ?? 0} unread={e.unread ?? 0} couple={!!e.couple} />
                       <div className="flex gap-x-4 gap-y-1 flex-wrap text-[14px]">
                         <a href={draft(e)} onClick={() => st === 'new' && void set(e, { stage: 'followup' })} className="inline-flex items-center min-h-[44px] font-semibold" style={{ color: INK }}>

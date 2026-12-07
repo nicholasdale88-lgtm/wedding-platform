@@ -1,4 +1,5 @@
-import { CoupleRequest, MAX_LIVE_SPECIALS, SpecialFields, ENQUIRY_STAGES, isBookedStage, LeadUpdate, Vendor as VendorShape, DEFAULT_VENDOR_LOOK, Enquiry, REQUEST_KIND_LABEL, RFQ_LINES, ThreadReply, VENDOR_SEARCH, ListingFields, ListingJoin, ListingPackage, MAX_INTEREST_VENUES, MAX_WORKED_VENUES, Promos, regionOf, REGIONS, VENUE_CATEGORY, VendorLook, VenueTag, type Listing, type ListingCard } from '@wp/shared';
+import { CoupleRequest, inclusionLabel, SiteSettings, MAX_LIVE_SPECIALS, SpecialFields, ENQUIRY_STAGES, isBookedStage, LeadUpdate, Vendor as VendorShape, DEFAULT_VENDOR_LOOK, Enquiry, REQUEST_KIND_LABEL, RFQ_LINES, ThreadReply, VENDOR_SEARCH, ListingFields, ListingJoin, ListingPackage, MAX_INTEREST_VENUES, MAX_WORKED_VENUES, Promos, regionOf, REGIONS, VENUE_CATEGORY, VendorLook, VenueTag, type Listing, type ListingCard } from '@wp/shared';
+import { recordEmailSource } from '../lib/emailSource';
 import { Hono, type Context } from 'hono';
 import type { Env } from '../env';
 import { z } from 'zod';
@@ -258,7 +259,7 @@ export async function taggedAtVenue(db: D1Database, category: string, venueIds: 
 
 const longDate = (ymd: string) => (ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '');
 /** The vendor's own link to one lead in their Enquiries. */
-const leadLink = (env: Env, id: string) => `${env.PUBLIC_BASE_URL.replace(/\/+$/, '')}/vendors/me?tab=enquiries&lead=${encodeURIComponent(id)}`;
+export const leadLink = (env: Env, id: string) => `${env.PUBLIC_BASE_URL.replace(/\/+$/, '')}/vendors/me?tab=enquiries&lead=${encodeURIComponent(id)}`;
 
 /**
  * Files a request in the vendor's Enquiries (the one inbox: Job 18) and emails their business address a short
@@ -581,6 +582,8 @@ export function directoryRoutes() {
     } catch {
       return err(c, 409, 'exists', 'There is already an account with that email. Sign in instead.');
     }
+    // Their business email, as they gave it to list themselves (send-20: the only kind ever emailed a request).
+    await recordEmailSource(db, id, f.email, 'vendor_join', userId).catch(() => undefined);
     // Their partner code for their couples (10% off), made straight away.
     await ensureVendorCode(db, id, f.name).catch(() => '');
     // Couples who already have them in their planner (by this email: invited them, or asked for a quote) are
@@ -605,7 +608,7 @@ const stageOf = (s: string): Stage => (s === 'replied' ? 'followup' : (ENQUIRY_S
  * come back. Either way a short note goes in the request's thread, and an email when the site's email is on.
  * Nothing is charged: the amounts are a record.
  */
-async function syncBooking(env: Env, l: { id: string; name: string; category: string; phone: string; website: string }, e: { id: string; wedding_id: string; quote_amount: number; deposit_amount: number }, booked: boolean) {
+export async function syncBooking(env: Env, l: { id: string; name: string; category: string; phone: string; website: string }, e: { id: string; wedding_id: string; quote_amount: number; deposit_amount: number }, booked: boolean) {
   const db = env.DB;
   const dir = `v:${l.id}`;
   await changeDoc(db, e.wedding_id, 'vendors', '', (d) => {
@@ -666,6 +669,10 @@ export function vendorAccountRoutes() {
     if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
     const { results } = await c.env.DB.prepare(
       `SELECT id, name, email, phone, date, guests, message, read, stage, note, created_at, kind, venue, includes, wedding_id, quote_amount, deposit_amount, follow_up_on,
+              request_id, viewed_at, declined_at, accepted_at, quote_includes, quote_note, quote_inclusions, quote_file_name, quote_link_url,
+              (SELECT r.inclusion_ids FROM tender_request r WHERE r.id = vendor_enquiry.request_id) AS asked,
+              (SELECT r.category FROM tender_request r WHERE r.id = vendor_enquiry.request_id) AS asked_category,
+              (SELECT COUNT(*) FROM vendor_enquiry_messages m WHERE m.enquiry_id = vendor_enquiry.id AND m.sender = 'vendor') AS vendor_messages,
               (SELECT COUNT(*) FROM vendor_enquiry_messages m WHERE m.enquiry_id = vendor_enquiry.id) AS replies,
               (SELECT s.title FROM vendor_specials s WHERE s.id = vendor_enquiry.special_id) AS special_title,
               (SELECT COUNT(*) FROM vendor_enquiry_messages m WHERE m.enquiry_id = vendor_enquiry.id AND m.sender = 'couple' AND m.read_at IS NULL) AS unread
@@ -676,7 +683,10 @@ export function vendorAccountRoutes() {
         id: string; name: string; email: string; phone: string; date: string; guests: number; message: string; read: number; stage: string; note: string; created_at: string;
         kind: string; venue: string; includes: string; wedding_id: string | null; replies: number; unread: number;
         quote_amount: number; deposit_amount: number; follow_up_on: string | null; special_title: string | null;
+        request_id: string | null; viewed_at: string | null; declined_at: string | null; accepted_at: string | null; quote_includes: string; quote_note: string; quote_inclusions: string;
+        quote_file_name: string | null; quote_link_url: string | null; asked: string | null; asked_category: string | null; vendor_messages: number;
       }>();
+    const site = await readSetting(c.env.DB, 'site', SiteSettings);
     const codes = await readSetting(c.env.DB, 'promos', Promos);
     const code = codes.codes.find((p) => p.note === `vendor:${r.id}`)?.code ?? '';
     const uses = code ? ((await promoUses(c.env.DB))[code] ?? 0) : 0;
@@ -689,7 +699,18 @@ export function vendorAccountRoutes() {
         id: e.id, name: e.name, email: e.email, phone: e.phone, date: e.date, guests: e.guests, message: e.message, read: !!e.read, stage: stageOf(e.stage), note: e.note, at: e.created_at,
         kind: e.kind, venue: e.venue, includes: list(e.includes), couple: !!e.wedding_id, replies: e.replies, unread: e.unread,
         quoteAmount: e.quote_amount, depositAmount: e.deposit_amount, followUpOn: e.follow_up_on ?? '', special: e.special_title ?? '',
+        // send-20 (Jobs 32 and 36): a tender lead's request, the vendor's quote and where it sits.
+        tender: e.request_id
+          ? {
+              asked: (() => { try { return (JSON.parse(e.asked ?? '[]') as string[]).map((id) => ({ id, label: inclusionLabel(id) })).filter((x) => x.label); } catch { return []; } })(),
+              category: e.asked_category ?? '',
+              answers: (() => { try { return JSON.parse(e.quote_inclusions || '{}') as Record<string, unknown>; } catch { return {}; } })(),
+              includes: e.quote_includes, note: e.quote_note, file: e.quote_file_name ?? '', link: e.quote_link_url ?? '', accepted: !!e.accepted_at,
+            }
+          : null,
+        viewed: !!e.viewed_at, declined: !!e.declined_at, vendorMessages: e.vendor_messages,
       })),
+      tenderBoard: site.tenderBoard,
       busy: await busyOf(c.env.DB, r.id),
     });
   });

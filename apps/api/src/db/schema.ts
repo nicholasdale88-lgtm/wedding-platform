@@ -741,6 +741,68 @@ export const vendorEnquiry = sqliteTable('vendor_enquiry', {
   followUpOn: text('follow_up_on'),
   /** migration 0064 (Job 20): the special a request is about. */
   specialId: text('special_id'),
+  /** migration 0068 (send-20): the tender request, first look, decline, Accept, the quote, its file or link. */
+  requestId: text('request_id'),
+  viewedAt: text('viewed_at'),
+  declinedAt: text('declined_at'),
+  acceptedAt: text('accepted_at'),
+  quoteNote: text('quote_note').notNull().default(''),
+  quoteIncludes: text('quote_includes').notNull().default(''),
+  quoteInclusions: text('quote_inclusions').notNull().default('{}'),
+  quotedAt: text('quoted_at'),
+  quoteFileKey: text('quote_file_key'),
+  quoteFileName: text('quote_file_name'),
+  quoteFileType: text('quote_file_type'),
+  quoteFileSize: integer('quote_file_size'),
+  quoteLinkUrl: text('quote_link_url'),
+  quoteLinkDisabledAt: text('quote_link_disabled_at'),
+  directoryId: text('directory_id'),
+});
+
+/** A couple's tender request (migrations/0068, routes/tender.ts). */
+export const tenderRequest = sqliteTable('tender_request', {
+  id: text('id').primaryKey(),
+  weddingId: text('wedding_id').notNull(),
+  category: text('category').notNull(),
+  kind: text('kind').notNull().default('quote'),
+  date: text('date').notNull().default(''),
+  guests: integer('guests').notNull().default(0),
+  venueId: text('venue_id'),
+  venueLabel: text('venue_label').notNull().default(''),
+  budgetCents: integer('budget_cents'),
+  notes: text('notes').notNull().default(''),
+  inclusionIds: text('inclusion_ids').notNull().default('[]'),
+  createdBy: text('created_by').notNull().default(''),
+  createdAt: text('created_at').notNull(),
+});
+
+/** A no-login reply link for one tender lead (only the hash is kept). */
+export const tenderReplyToken = sqliteTable('tender_reply_token', {
+  id: text('id').primaryKey(),
+  enquiryId: text('enquiry_id').notNull(),
+  tokenHash: text('token_hash').notNull(),
+  expiresAt: text('expires_at').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
+/** Where a business email came from (append-only; the Spam Act). */
+export const listingEmailSource = sqliteTable('listing_email_source', {
+  id: text('id').primaryKey(),
+  listingId: text('listing_id').notNull(),
+  email: text('email').notNull(),
+  source: text('source').notNull(),
+  at: text('at').notNull(),
+  actor: text('actor').notNull().default('system'),
+});
+
+/** Every tender email sent (for the caps). */
+export const tenderEmailLog = sqliteTable('tender_email_log', {
+  id: text('id').primaryKey(),
+  emailKey: text('email_key').notNull(),
+  listingId: text('listing_id').notNull(),
+  requestId: text('request_id').notNull(),
+  enquiryId: text('enquiry_id').notNull(),
+  at: text('at').notNull(),
 });
 
 /** A vendor's specials (migrations/0064, lib/specials.ts). */

@@ -1,4 +1,4 @@
-import { autoSeat, dietCategories, zonedToUtc, localParts, type RulePerson, type SeatRules } from '@wp/shared';
+import { autoSeat, cleanCircles, dietCategories, zonedToUtc, localParts, type RulePerson, type SeatRules } from '@wp/shared';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -167,6 +167,9 @@ interface Wed {
   quoteKey?: string;
   /** A wedding party member's portal cookie (step 12j), for the cross-wedding probe. */
   partyCookie?: string;
+  /** A helper's task-list key and the coordinator's key (step 12k), for the cross-wedding probe. */
+  helperKey?: string;
+  coordKey?: string;
   done: boolean;
 }
 
@@ -1542,6 +1545,200 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     }
   }
 
+  // 12k. People helping and the day-of coordinator (Planner → Checklist → People helping; Wedding party →
+  //      Coordinator). The couple adds one to four helpers, each with a private task-list link, and hands them
+  //      tasks (a free plan can add the helpers but not save tasks). Each helper sees only their own tasks and
+  //      calendar, and all of them marking tasks at the same moment all save (the couple's checklist agrees,
+  //      "done" in step with the status). A helper can't mark another's task; a removed helper's link opens
+  //      nothing. The coordinator link shows the booked suppliers and only wedding party members still on the
+  //      list; several notes added at once are all kept, ticked and unticked; a new link stops the old one and
+  //      switching it off stops both. Payment reminders: on needs a mobile, the planner, and off always works.
+  if (rng.chance(0.5)) {
+    type Doc<T> = { version: number; data: T };
+    type Task = { id: string; text: string; before: number; done: boolean; helper: string; status: string; note: string };
+    type Hlp = { id: string; name: string; mobile: string; key: string };
+    const hex = () => Array.from({ length: 32 }, () => '0123456789abcdef'[rng.int(0, 15)]).join('');
+    const cl = (await must(admin('/planner/doc/:kind', 'GET', '/planner/doc/checklist'), 200, 'checklist')).json<Doc<{ tasks: Task[]; helpers: Hlp[] }>>();
+    const helpers: Hlp[] = Array.from({ length: rng.int(1, 4) }, (_, k) => ({ id: `h${w.i}-${k}`, name: `${rng.pick(FIRST)} ${rng.pick(['(Mum)', '(Dad)', 'Aunty', 'Bridesmaid', ''])}`.trim(), mobile: '', key: hex() }));
+    // Every plan includes the planner today; if one ever doesn't, its helpers can still be added (tasks as they were).
+    const handed: Task[] = Array.from({ length: rng.int(helpers.length, helpers.length * 4) }, (_, k) => ({ id: `ht${w.i}-${k}`, text: `${rng.pick(['Pick up the cake', 'Collect the arch', 'Ring the bus company', 'Print the menus; 3 copies', 'Iron the tablecloths'])} ${k + 1}`, before: rng.int(-1, 120), done: false, helper: helpers[k % helpers.length]!.id, status: 'todo', note: rng.chance(0.3) ? 'From the shed, back by Sunday' : '' }));
+    const put = await admin('/planner/doc/:kind', 'PUT', '/planner/doc/checklist', { ...cl.data, helpers: [...cl.data.helpers, ...helpers], tasks: [...cl.data.tasks, ...handed] }, { 'If-Match': String(cl.version) });
+    const canPlan = put.status === 200;
+    if (!canPlan) {
+      check(put.status === 402, 'helpers and their tasks save, or the plan says it needs the planner', () => `${put.status} ${put.text.slice(0, 120)}`);
+      handed.length = 0;
+      const cur = (await must(admin('/planner/doc/:kind', 'GET', '/planner/doc/checklist'), 200, 'checklist')).json<Doc<{ tasks: Task[]; helpers: Hlp[] }>>();
+      await must(admin('/planner/doc/:kind', 'PUT', '/planner/doc/checklist', { ...cur.data, helpers: [...cur.data.helpers, ...helpers] }, { 'If-Match': String(cur.version) }), 200, 'a free plan adds people helping');
+    }
+    const tasksOf = (h: Hlp) => handed.filter((t) => t.helper === h.id);
+    const page = (h: Hlp, k = h.key) => call('GET /p/:slug/tasks', 'GET', `/p/${w.slug}/tasks?k=${k}`, { ip: b.ip() });
+    for (const h of helpers) {
+      const r = await page(h);
+      const v = r.status === 200 ? r.json<{ name: string; tasks: { id: string; status: string }[]; calendar: string }>() : null;
+      check(!!v && v.name === h.name && JSON.stringify(v.tasks.map((t) => t.id).sort()) === JSON.stringify(tasksOf(h).map((t) => t.id).sort()), 'a helper sees exactly their own tasks', () => `${r.status} ${r.text.slice(0, 200)}`);
+      const cal = await call('GET /p/:slug/tasks/cal/:key.ics', 'GET', `/p/${w.slug}/tasks/cal/${h.key}.ics`, { ip: b.ip() });
+      const ics = cal.status === 200 ? icsProblems(cal.text) : null;
+      check(!!ics && !ics.problems.length, 'a helper’s calendar is a valid calendar', () => `${cal.status} ${ics?.problems.join('; ') ?? cal.text.slice(0, 120)}`);
+      if (ics) check(ics.props.filter((p) => p.name === 'BEGIN' && p.value === 'VEVENT').length === tasksOf(h).length, 'a helper’s calendar holds each of their jobs once', () => `${ics.props.filter((p) => p.name === 'BEGIN' && p.value === 'VEVENT').length} vs ${tasksOf(h).length}`);
+    }
+    if (canPlan && put.status === 200) {
+      // Every helper marks every one of their tasks, all at the same moment.
+      const want = new Map(handed.map((t) => [t.id, rng.pick(['todo', 'doing', 'done', 'done'] as const)]));
+      const marks = await Promise.all(
+        handed.map(async (t) => {
+          const h = helpers.find((x) => x.id === t.helper)!;
+          for (let tries = 0; ; tries++) {
+            const r = await call('POST /p/:slug/tasks', 'POST', `/p/${w.slug}/tasks`, { ip: b.ip(), body: { k: h.key, id: t.id, status: want.get(t.id) } });
+            // "Busy, try again" is what the page does on its own; anything else is the answer.
+            if (r.status !== 409 || tries >= 3) return r;
+          }
+        }),
+      );
+      check(marks.every((r) => r.status === 200), 'helpers marking tasks at the same moment all save', () => marks.map((r) => `${r.status}`).join(','));
+      const after = (await must(admin('/planner/doc/:kind', 'GET', '/planner/doc/checklist'), 200, 'checklist')).json<Doc<{ tasks: Task[]; helpers: Hlp[] }>>();
+      const off = handed.filter((t) => {
+        const got = after.data.tasks.find((x) => x.id === t.id);
+        return !got || got.status !== want.get(t.id) || got.done !== (want.get(t.id) === 'done');
+      });
+      check(!off.length, 'the couple’s checklist shows what each helper marked (done in step)', () => off.map((t) => `${t.id} want ${want.get(t.id)} got ${JSON.stringify(after.data.tasks.find((x) => x.id === t.id))}`).join(' | ').slice(0, 300));
+      // Someone else's task: not theirs to mark.
+      const [h0, h1] = helpers;
+      const other = h1 && tasksOf(h1)[0];
+      if (h0 && other) {
+        const r = await call('POST /p/:slug/tasks', 'POST', `/p/${w.slug}/tasks`, { ip: b.ip(), body: { k: h0.key, id: other.id, status: 'done' } });
+        check(r.status === 404, 'a helper can’t mark another helper’s task', () => `${r.status} ${r.text.slice(0, 120)}`);
+      }
+      // A removed helper's link opens nothing.
+      if (h1) {
+        await must(admin('/planner/doc/:kind', 'PUT', '/planner/doc/checklist', { ...after.data, helpers: after.data.helpers.filter((x) => x.id !== h1.id) }, { 'If-Match': String(after.version) }), 200, 'remove a helper');
+        check((await page(h1)).status === 404, 'a removed helper’s link opens nothing');
+      }
+    }
+    check((await page(helpers[0]!, hex())).status === 404, 'a made-up task-list key opens nothing');
+    w.helperKey = helpers[0]!.key;
+
+    // The day-of coordinator.
+    const name = rng.pick(['Aunty Mel', 'Jo from the venue', 'Sam (MC)', 'Ngaio']);
+    const on = await must(admin('/coordinator', 'PUT', '/coordinator', { on: true, name }), 200, 'coordinator on');
+    const key1 = new URL(on.json<{ url: string }>().url).searchParams.get('k') ?? '';
+    const coord = (k: string) => call('GET /p/:slug/coordinator', 'GET', `/p/${w.slug}/coordinator?k=${k}`, { ip: b.ip() });
+    const cr = await coord(key1);
+    const cj = cr.status === 200 ? cr.json<{ name: string; vendors: { name: string }[]; party: { name: string; role: string }[]; log: { id: string; text: string; done: boolean }[] }>() : null;
+    check(!!cj && cj.name === name, 'the coordinator link opens with their name', () => `${cr.status} ${cr.text.slice(0, 160)}`);
+    if (cj) {
+      const vd = (await must(admin('/planner/doc/:kind', 'GET', '/planner/doc/vendors'), 200, 'vendors doc')).json<Doc<{ list: { status: string }[] }>>();
+      check(cj.vendors.length === vd.data.list.filter((v) => v.status === 'booked').length, 'the coordinator sees every booked supplier', () => `${cj.vendors.length} vs ${vd.data.list.filter((v) => v.status === 'booked').length}`);
+      const onList = new Set(w.houses.flatMap((h) => h.people));
+      const stray = cj.party.filter((p) => !onList.has(p.name) || !p.role);
+      check(!stray.length, 'the coordinator’s wedding party is only people still on the guest list', () => JSON.stringify(stray).slice(0, 200));
+      // Several notes at the same moment: every one is kept.
+      const notes = Array.from({ length: rng.int(2, 8) }, (_, k) => `Note ${k + 1}: ${rng.pick(['Mic battery low', 'Bus 10 min late', 'Rain plan: under the verandah', 'Cake knife missing'])}`);
+      const adds = await Promise.all(notes.map(async (text) => {
+        for (let tries = 0; ; tries++) {
+          const r = await call('POST /p/:slug/coordinator', 'POST', `/p/${w.slug}/coordinator`, { ip: b.ip(), body: { k: key1, action: 'add', text } });
+          if (r.status !== 409 || tries >= 3) return r;
+        }
+      }));
+      check(adds.every((r) => r.status === 200), 'coordinator notes added at the same moment all save', () => adds.map((r) => `${r.status} ${r.text.slice(0, 60)}`).join(' | '));
+      const log = (await coord(key1)).json<{ log: { id: string; text: string; done: boolean }[] }>().log;
+      check(notes.every((t) => log.filter((e) => e.text === t).length === 1), 'every coordinator note is kept, once', () => `${log.length} notes for ${notes.length}`);
+      const first = log[0];
+      if (first) {
+        const d = await call('POST /p/:slug/coordinator', 'POST', `/p/${w.slug}/coordinator`, { ip: b.ip(), body: { k: key1, action: 'done', id: first.id } });
+        check(d.status === 200 && !!d.json<{ log: { id: string; done: boolean }[] }>().log.find((e) => e.id === first.id)?.done, 'a coordinator note ticks off');
+        const u = await call('POST /p/:slug/coordinator', 'POST', `/p/${w.slug}/coordinator`, { ip: b.ip(), body: { k: key1, action: 'undo', id: first.id } });
+        check(u.status === 200 && u.json<{ log: { id: string; done: boolean }[] }>().log.find((e) => e.id === first.id)?.done === false, 'a ticked note unticks');
+      }
+    }
+    const fresh = await must(admin('/coordinator', 'PUT', '/coordinator', { on: true, fresh: true }), 200, 'coordinator new link');
+    const key2 = new URL(fresh.json<{ url: string }>().url).searchParams.get('k') ?? '';
+    check(fresh.json<{ name: string }>().name === name && key2 !== key1, 'a new coordinator link keeps their name');
+    check((await coord(key1)).status === 404 && (await coord(key2)).status === 200, 'a new coordinator link stops the old one');
+    const wrongKey = await call('POST /p/:slug/coordinator', 'POST', `/p/${w.slug}/coordinator`, { ip: b.ip(), body: { k: key1, action: 'add', text: 'From an old link' } });
+    check(wrongKey.status === 404, 'an old coordinator link can’t add notes');
+    if (rng.chance(0.5)) {
+      await must(admin('/coordinator', 'PUT', '/coordinator', { on: false }), 200, 'coordinator off');
+      check((await coord(key2)).status === 404, 'switched off, the coordinator link opens nothing');
+    } else w.coordKey = key2;
+
+    // Payment reminders by text.
+    const pr = (await must(admin('/pay-reminders', 'GET', '/pay-reminders'), 200, 'pay reminders')).json<{ on: boolean; days: number; hasMobile: boolean }>();
+    const days = rng.int(1, 30);
+    const turnOn = await admin('/pay-reminders', 'PUT', '/pay-reminders', { on: true, days });
+    const want = !canPlan ? 402 : !pr.hasMobile ? 400 : 200;
+    check(turnOn.status === want || (want === 402 && turnOn.status === 403), 'payment reminders switch on only with the planner and a mobile', () => `want ${want}, got ${turnOn.status} ${turnOn.text.slice(0, 120)}`);
+    if (turnOn.status === 200) check((await admin('/pay-reminders', 'GET', '/pay-reminders')).json<{ on: boolean; days: number }>().days === days, 'payment reminders keep their days');
+    const turnOff = await admin('/pay-reminders', 'PUT', '/pay-reminders', { on: false, days: 3 });
+    check(turnOff.status === 200 && turnOff.json<{ on: boolean }>().on === false, 'payment reminders can always be switched off', () => `${turnOff.status} ${turnOff.text.slice(0, 120)}`);
+  }
+
+  // 12l. Bulk edits and the backup (Guests → tick some → Set side / relationship / circles; Settings → Backup →
+  //      Download). The ticked guests take the side, relationship and circles (circles tidied, each once, at most
+  //      eight), and nobody else changes; the same change sent again (the page retrying) changes nothing more. A
+  //      made-up guest id changes nothing. Then the owner's backup holds exactly this wedding: every guest and name
+  //      on the list, every row its own (people, replies and seats hang off its own invitations and events), and no
+  //      sign-in secrets.
+  if (rng.chance(0.6)) {
+    type Tie = { id: string; side: string; relation: string; circles: string[]; people: { name: string }[] };
+    const ties = async () => (await must(admin('/guests', 'GET', '/guests'), 200, 'guest list')).json<{ guests: Tie[] }>().guests;
+    const before = await ties();
+    if (before.length) {
+      const ticked = before.filter(() => rng.chance(0.3)).slice(0, rng.int(1, 60));
+      if (!ticked.length) ticked.push(before[0]!);
+      const CIRCLES = ['Uni crew', 'Netball', 'Work mates', 'Book club', 'uni CREW', ' Surf  club ', 'School, year 12', 'A very long circle name that goes on and on past forty letters'];
+      const change = {
+        ids: [...ticked.map((g) => g.id), ...(rng.chance(0.3) ? [`nobody-${w.i}`] : [])],
+        ...(rng.chance(0.7) ? { side: rng.pick(['p1', 'p2', 'both', ''] as const) } : {}),
+        ...(rng.chance(0.6) ? { relation: rng.pick(['', 'friend_uni', 'family_extended', 'work', 'neighbour'] as const) } : {}),
+        ...(rng.chance(0.8) ? { addCircles: Array.from({ length: rng.int(1, 4) }, () => rng.pick(CIRCLES)) } : {}),
+        ...(rng.chance(0.4) ? { removeCircles: [rng.pick(CIRCLES)] } : {}),
+      } as { ids: string[]; side?: string; relation?: string; addCircles?: string[]; removeCircles?: string[] };
+      const drop = new Set((change.removeCircles ?? []).map((x) => x.trim().toLowerCase()));
+      // Sent twice (as the page may), so a circle both taken away and added ends up last, as it would by hand.
+      const once = (cs: string[]) => (change.addCircles || change.removeCircles ? cleanCircles([...cs.filter((x) => !drop.has(x.toLowerCase())), ...(change.addCircles ?? [])]) : cs);
+      const want = (g: Tie) => ({ side: change.side ?? g.side, relation: change.relation ?? g.relation, circles: once(once(g.circles)) });
+      const r = await admin('/guests/bulk', 'POST', '/guests/bulk', change);
+      check(r.status === 200 && r.json<{ updated: number }>().updated === ticked.length, 'a bulk change updates exactly the ticked guests', () => `${r.status} ${r.text.slice(0, 160)} (ticked ${ticked.length})`);
+      const again = await admin('/guests/bulk', 'POST', '/guests/bulk', change);
+      check(again.status === 200, 'the same bulk change sent again is fine', () => `${again.status} ${again.text.slice(0, 120)}`);
+      const after = new Map((await ties()).map((g) => [g.id, g]));
+      const tickedIds = new Set(ticked.map((g) => g.id));
+      let wrong = '';
+      for (const g of before) {
+        const a = after.get(g.id);
+        const exp = tickedIds.has(g.id) ? want(g) : { side: g.side, relation: g.relation, circles: g.circles };
+        const got = a ? { side: a.side, relation: a.relation, circles: a.circles } : null;
+        if (JSON.stringify(got) !== JSON.stringify(exp)) wrong ||= `${g.people[0]?.name}: ${JSON.stringify(got)} want ${JSON.stringify(exp)}`;
+      }
+      check(!wrong, 'after a bulk change, the ticked guests have it and nobody else changed', () => wrong);
+      check([...after.values()].every((g) => g.circles.length <= 8 && g.circles.every((c) => c.length <= 40 && !c.includes(','))), 'circles stay tidy: at most eight, short, no commas');
+      check((await admin('/guests/bulk', 'POST', '/guests/bulk', { ids: [`nobody-${w.i}`], side: 'p1' })).status === 404, 'a bulk change for nobody on the list changes nothing');
+    }
+
+    const bk = await admin('/settings/backup', 'GET', '/settings/backup');
+    type Rows = Record<string, unknown>[];
+    const j = bk.status === 200 ? bk.json<{ format: string; wedding: { id: string; slug: string }; events: Rows; invitations: Rows; people: Rows; rsvps: Rows; seating: { seats: Rows }; more: Record<string, Rows> }>() : null;
+    check(!!j && j.format === 'wedding-backup' && j.wedding.id === w.id && j.wedding.slug === w.slug, 'the owner downloads their backup', () => `${bk.status} ${bk.text.slice(0, 160)}`);
+    if (j) {
+      const list = await ties();
+      const live = j.invitations.filter((i) => !i.deleted_at);
+      check(live.length === list.length, 'the backup has every guest on the list', () => `${live.length} in the backup, ${list.length} on the list`);
+      const invIds = new Set(j.invitations.map((i) => String(i.id)));
+      const evIds = new Set(j.events.map((e) => String(e.id)));
+      const names = new Set(j.people.filter((p) => !p.deleted_at).map((p) => String(p.name)));
+      const missing = list.flatMap((g) => g.people.map((p) => p.name)).filter((n) => !names.has(n));
+      check(!missing.length, 'the backup has every name on the list', () => missing.slice(0, 3).join(', '));
+      const rows = [j.events, j.invitations, ...Object.values(j.more).filter(Array.isArray)].flat();
+      const foreign = rows.find((row) => row && typeof row === 'object' && 'wedding_id' in row && row.wedding_id !== w.id);
+      check(!foreign, 'a backup holds only its own wedding’s rows', () => JSON.stringify(foreign).slice(0, 160));
+      const stray = [...j.people.filter((p) => !invIds.has(String(p.invitation_id))), ...j.rsvps.filter((x) => !invIds.has(String(x.invitation_id))), ...j.seating.seats.filter((s) => !evIds.has(String(s.event_id)))];
+      check(!stray.length, 'people, replies and seats in the backup are all its own', () => JSON.stringify(stray[0]).slice(0, 160));
+      // Column names only (snake_case keys); a planner note that mentions a wifi password is the couple's own words.
+      const secret = [...bk.text.matchAll(/"([a-z_]*(?:_hash|secret|refresh_enc)[a-z_]*)"\s*:/g)].map((m) => m[1]);
+      check(!secret.length, 'a backup holds no sign-in secrets', () => secret.slice(0, 3).join(', '));
+    }
+  }
+
   // 13. Everything agrees everywhere.
   await checkAll(b, w, check, guests);
   w.done = true;
@@ -1801,11 +1998,14 @@ async function crossProbes(b: Batch, ws: Wed[], check: (i: number) => Check) {
     c((await call('GET /a/w/:wid/guests/:id', 'GET', `/a/w/${a.id}/guests/${h.id}`, { cookie: a.cookie })).status === 404, 'a couple can’t read another wedding’s guest');
     c((await call('PATCH /a/w/:wid/guests/:id', 'PATCH', `/a/w/${a.id}/guests/${h.id}`, { cookie: a.cookie, body: { party: 'Mine now' }, headers: { 'If-Match': '1' } })).status === 404, 'a couple can’t change another wedding’s guest');
     c((await call('PUT /a/w/:wid/people/:pid/meal', 'PUT', `/a/w/${a.id}/people/${h.personIds[0]}/meal`, { cookie: a.cookie, body: { menu: '', entree: '', main: 'x', dessert: '' } })).status === 404, 'a couple can’t give another wedding’s guest a meal');
+    c((await call('POST /a/w/:wid/guests/bulk', 'POST', `/a/w/${a.id}/guests/bulk`, { cookie: a.cookie, body: { ids: [h.id], side: 'p1', addCircles: ['Not yours'] } })).status === 404, 'a couple can’t bulk-change another wedding’s guest');
     if (o.partyCookie) {
       const me = await call('GET /p/:slug/portal/me', 'GET', `/p/${a.slug}/portal/me`, { cookie: o.partyCookie });
       c(me.status === 200 && me.json<{ signedIn: boolean }>().signedIn === false, 'another wedding’s party sign-in isn’t signed in here', () => `${me.status} ${me.text.slice(0, 120)}`);
       c((await call('GET /p/:slug/party', 'GET', `/p/${a.slug}/party`, { cookie: o.partyCookie })).status !== 200, 'another wedding’s party sign-in opens no party page here');
     }
+    if (o.helperKey) c((await call('GET /p/:slug/tasks', 'GET', `/p/${a.slug}/tasks?k=${o.helperKey}`)).status === 404, 'another wedding’s task-list link opens nothing here');
+    if (o.coordKey) c((await call('GET /p/:slug/coordinator', 'GET', `/p/${a.slug}/coordinator?k=${o.coordKey}`)).status === 404, 'another wedding’s coordinator link opens nothing here');
     if (o.quoteKey) c((await call('GET /p/:slug/rfq', 'GET', `/p/${a.slug}/rfq?k=${o.quoteKey}`)).status === 404, 'another wedding’s quote link opens nothing here');
     if (o.photos[0]) c((await call('GET /a/w/:wid/photos/:id', 'GET', `/a/w/${a.id}/photos/${o.photos[0].id}`, { cookie: a.cookie })).status === 404, 'a couple can’t open another wedding’s photo');
     if (a.vendor && (!o.vendor || o.vendor.k !== a.vendor.k)) {

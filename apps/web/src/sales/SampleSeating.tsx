@@ -41,7 +41,7 @@ export function SampleSeatingPage() {
         <span>
           <strong>A sample</strong> of the seating PDF couples give their caterer (made-up names).
         </span>
-        <button type="button" onClick={() => window.print()} className="py-2 px-4 rounded-full border-0 font-semibold cursor-pointer" style={{ background: '#e6cf9e', color: '#1b2218' }}>
+        <button type="button" onClick={() => window.print()} className="min-h-[44px] py-2 px-4 rounded-full border-0 font-semibold cursor-pointer" style={{ background: '#e6cf9e', color: '#1b2218' }}>
           Save as PDF
         </button>
       </div>

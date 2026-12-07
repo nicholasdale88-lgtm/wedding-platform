@@ -17,8 +17,13 @@ const PHOTO_PATH = /^\/api\/(?:p\/[a-z0-9-]+\/photos(?:\/[^/]+\/thumb)?|a\/w\/[^
 /** The couple's Home banner photo (build-specs-07 Job 51): one photo, up to 10 MB. */
 export const MAX_HOME_BANNER = 10 * 1024 * 1024;
 const BANNER_PATH = /^\/api\/a\/w\/[^/]+\/home-banner$/;
+<<<<<<< HEAD
 /** A photo from a venue a vendor has worked at (send-19 venue work): a shrunk photo, base64 in JSON, up to 600 KB. */
 const VENUE_PHOTO_PATH = /^\/api\/a\/vendor\/venues\/[^/]+\/photos$/;
+=======
+/** A vendor's quote file (send-20, Job 36): one file, up to 10 MB (signed in, or on the no-login reply page). */
+const QUOTE_PATH = /^\/api\/(?:a\/vendor\/leads\/[^/]+\/quote-file|tender\/t\/[0-9a-f]{48}\/file)$/;
+>>>>>>> ce0671ff31eb6c78a03a203b5bafeee292ee1a05
 
 /** Guest list imports: up to 1,000 rows. */
 export const MAX_IMPORT = 1024 * 1024;
@@ -33,7 +38,11 @@ const DOC_PATH = /^\/api\/a\/w\/[^/]+\/planner\/doc\//;
 
 /** The body limit for a path. */
 export const bodyLimitFor = (path: string) =>
+<<<<<<< HEAD
   PHOTO_PATH.test(path) ? MAX_VIDEO : BANNER_PATH.test(path) ? MAX_HOME_BANNER + 1024 : VENUE_PHOTO_PATH.test(path) ? 900 * 1024 : IMPORT_PATH.test(path) ? MAX_IMPORT : FILE_PATH.test(path) ? Math.ceil(MAX_PLANNER_FILE * 1.4) + 4096 : DOC_PATH.test(path) ? MAX_PLANNER_DOC : MAX_BODY;
+=======
+  PHOTO_PATH.test(path) ? MAX_VIDEO : BANNER_PATH.test(path) ? MAX_HOME_BANNER + 1024 : QUOTE_PATH.test(path) ? MAX_HOME_BANNER + 1024 : IMPORT_PATH.test(path) ? MAX_IMPORT : FILE_PATH.test(path) ? Math.ceil(MAX_PLANNER_FILE * 1.4) + 4096 : DOC_PATH.test(path) ? MAX_PLANNER_DOC : MAX_BODY;
+>>>>>>> ce0671ff31eb6c78a03a203b5bafeee292ee1a05
 
 const HEADERS: Record<string, string> = {
   'Cache-Control': 'no-store',

@@ -1380,6 +1380,21 @@ function Settings({ onNote }: { onNote: (s: string) => void }) {
           The Home banner photo, for every wedding
         </label>
       </section>
+      <section className={card} aria-label="Tender board">
+        <H sub="A couple sends one request to several vendors, claimed or not, from Plan → Vendors. Off until Nick turns it on. Emails to vendors also need the published contact email (above) and the business address below: without both, none are sent. The kill switch stops every tender email at once; requests in the app keep working.">Tender board</H>
+        <label className="flex items-center gap-2 text-[15px] cursor-pointer min-h-[44px]">
+          <input type="checkbox" checked={s.tenderBoard ?? false} onChange={(e) => setS({ ...s, tenderBoard: e.target.checked })} className="w-[20px] h-[20px] accent-[#7a3b4f]" />
+          The tender board
+        </label>
+        <label className="flex items-center gap-2 text-[15px] cursor-pointer min-h-[44px]">
+          <input type="checkbox" checked={s.tenderEmailKill ?? false} onChange={(e) => setS({ ...s, tenderEmailKill: e.target.checked })} className="w-[20px] h-[20px] accent-[#7a3b4f]" />
+          Stop every tender email (kill switch)
+        </label>
+        <label className="flex flex-col gap-1 text-[14px]">
+          Australian business address (printed on every tender email)
+          <input value={s.businessAddress ?? ''} maxLength={200} onChange={(e) => setS({ ...s, businessAddress: e.target.value })} className="min-h-[44px] px-3 rounded-[10px] border border-[#d3c6a4] bg-white text-[15px]" />
+        </label>
+      </section>
       {problem && <Problem text={problem} />}
       <button type="button" className={`${primary} self-start`} disabled={busy} onClick={() => void save()}>
         {busy ? 'Saving…' : 'Save settings'}
