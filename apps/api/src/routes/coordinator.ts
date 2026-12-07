@@ -3,7 +3,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { Env } from '../env';
 import { allow } from '../lib/rateLimit';
-import { readJson, safeJson } from '../lib/security';
+import { isBusy, readJson, safeJson } from '../lib/security';
 import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './auth';
 import { changeDoc, readDoc } from './planner';
 
@@ -107,16 +107,29 @@ export function coordinatorPageRoutes() {
     const ok = await check(c, b.data.k);
     if (!ok) return c.json({ error: { code: 'no_link', message: 'This link isn’t working.' } }, 404);
     if (!(await allow(c.env.DB, `coord-log:${ok.w.id}`, 300, 3_600_000))) return c.json({ error: { code: 'slow_down', message: 'Please wait a minute.' } }, 429);
-    if (b.data.action === 'add' && (await readDoc(c.env.DB, ok.w.id, 'coord-log', '')).data.entries.length >= 200) {
-      return c.json({ error: { code: 'full', message: 'The log is full (200 notes). Tick off or clear some first.' } }, 400);
-    }
+    // The 200-note limit is checked on the copy being saved, so notes added at the same moment can't pass it.
+    const full = { hit: false };
     const saved = await changeDoc(c.env.DB, ok.w.id, 'coord-log', '', (d) => {
-      if (b.data.action === 'add' && b.data.text) d.entries.unshift({ id: crypto.randomUUID().slice(0, 10), at: new Date().toISOString(), text: b.data.text, done: false });
-      else {
+      full.hit = false;
+      if (b.data.action === 'add' && b.data.text) {
+        // The same note again within two minutes is a retry (its first try saved but the answer was lost): kept once.
+        const text = b.data.text;
+        if (d.entries.some((e) => e.text === text && Date.now() - Date.parse(e.at) < 120_000)) return false;
+        if (d.entries.length >= 200) {
+          full.hit = true;
+          return false;
+        }
+        d.entries.unshift({ id: crypto.randomUUID().slice(0, 10), at: new Date().toISOString(), text: b.data.text, done: false });
+      } else {
         const e = d.entries.find((x) => x.id === b.data.id);
         if (e) e.done = b.data.action === 'done';
       }
+    }).catch((e: unknown) => {
+      // A database that's briefly busy (several people saving at once) answers "try again", never a crash.
+      if (!isBusy(e)) throw e;
+      return false;
     });
+    if (full.hit) return c.json({ error: { code: 'full', message: 'The log is full (200 notes). Tick off or clear some first.' } }, 400);
     if (!saved) return c.json({ error: { code: 'busy', message: 'Busy, try again.' } }, 409);
     return c.json({ log: (await readDoc(c.env.DB, ok.w.id, 'coord-log', '')).data.entries });
   });

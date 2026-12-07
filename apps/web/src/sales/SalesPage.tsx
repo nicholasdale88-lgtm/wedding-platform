@@ -753,7 +753,7 @@ function SignUp() {
       <p className="m-0 mt-5 text-[14px] text-center" style={{ color: SOFT }}>
         Already have one?{' '}
         {/* A 44px tap, the line's height unchanged (it was 18px tall on a phone). */}
-        <Link to="/admin" className="inline-block py-[13px] -my-[13px]" style={{ color: INK }}>
+        <Link to="/admin" className="inline-block py-[13px] -my-[13px] px-[3px] -mx-[3px]" style={{ color: INK }}>
           Sign in
         </Link>
       </p>

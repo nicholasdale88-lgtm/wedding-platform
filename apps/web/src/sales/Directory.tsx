@@ -1122,7 +1122,7 @@ function VenuesPicker({ region }: { region: string }) {
   const place = (v: VenueHit) => [v.suburb, v.area, v.state].filter(Boolean).join(', ');
   const on = new Set([...(mine?.worked ?? []), ...(mine?.interests ?? [])].map((v) => v.id));
   const chip = 'inline-flex items-center gap-2 min-h-[44px] pl-4 pr-1 rounded-full border border-[#d3c6a4] bg-white text-[14px]';
-  const x = "relative w-9 h-9 inline-flex items-center justify-center rounded-full border-0 bg-transparent cursor-pointer text-[18px] before:content-[''] before:absolute before:-inset-[4px]";
+  const x = "relative shrink-0 w-9 h-9 inline-flex items-center justify-center rounded-full border-0 bg-transparent cursor-pointer text-[18px] before:content-[''] before:absolute before:-inset-[4px]";
   return (
     <section aria-label="Venues you work at" className="flex flex-col gap-3 p-5 rounded-[16px] bg-[#fbf8f0] border border-[#e2d7bc]">
       <h2 className="m-0 text-[22px] font-normal" style={{ fontFamily: serif }}>

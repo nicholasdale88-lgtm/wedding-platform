@@ -352,7 +352,8 @@ export function VendorCalendar({ data, couples, onBusy }: { data: MyListing; cou
   const title = firstDay.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' });
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-start">
-      <section aria-label="Calendar" className={card}>
+      {/* On a phone the month is a little wider (less side padding, narrower gaps) so each day is a 44px tap. */}
+      <section aria-label="Calendar" className={`${card} max-sm:px-2.5`}>
         <div className="flex items-center justify-between gap-3">
           <button type="button" aria-label="Previous month" onClick={() => shift(-1)} className="w-11 h-11 rounded-full border border-[#c6b794] bg-white cursor-pointer text-[18px]" style={{ color: INK }}>
             ‹
@@ -364,12 +365,12 @@ export function VendorCalendar({ data, couples, onBusy }: { data: MyListing; cou
             ›
           </button>
         </div>
-        <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold tracking-[.1em] uppercase" style={{ color: SOFT }}>
+        <div className="grid grid-cols-7 gap-0.5 sm:gap-1 text-center text-[11px] font-semibold tracking-[.1em] uppercase" style={{ color: SOFT }}>
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
             <span key={d}>{d}</span>
           ))}
         </div>
-        <div className="grid grid-cols-7 gap-1">
+        <div className="grid grid-cols-7 gap-0.5 sm:gap-1">
           {cells.map((d, i) => {
             if (!d) return <span key={`x${i}`} />;
             const x = on(d);
