@@ -509,12 +509,12 @@ export interface OwnVenueView {
 export function parsePin(text: string): { lat: number; lon: number } | null {
   const t = text.trim();
   if (!t) return null;
-  const num = '(-?\d{1,3}(?:\.\d+)?)';
+  const num = String.raw`(-?\d{1,3}(?:\.\d+)?)`;
   const tries = [
-    new RegExp(`!3d${num}!4d${num}`),
-    new RegExp(`@${num},\s*${num}`),
-    new RegExp(`[?&](?:q|ll|query|center|destination)=${num}(?:,|%2C)\s*${num}`, 'i'),
-    new RegExp(`^${num}\s*[,\s]\s*${num}$`),
+    new RegExp(String.raw`!3d${num}!4d${num}`),
+    new RegExp(String.raw`@${num},\s*${num}`),
+    new RegExp(String.raw`[?&](?:q|ll|query|center|destination)=${num}(?:,|%2C)\s*${num}`, 'i'),
+    new RegExp(String.raw`^${num}\s*[,\s]\s*${num}$`),
   ];
   for (const re of tries) {
     const m = re.exec(t);
