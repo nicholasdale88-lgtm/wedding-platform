@@ -100,7 +100,7 @@ export function SeatChecks({
           • {p}
         </div>
       ))}
-      <button type="button" onClick={() => setOpen((x) => !x)} aria-expanded={open} className="relative self-start p-0 border-0 bg-transparent underline cursor-pointer text-[13px] text-[var(--adm-ink,#33402f)] before:content-[''] before:absolute before:-inset-x-1 before:-inset-y-[12px]">
+      <button type="button" onClick={() => setOpen((x) => !x)} aria-expanded={open} className="relative self-start p-0 border-0 bg-transparent underline cursor-pointer text-[13px] text-[var(--adm-ink,#33402f)] before:content-[''] before:absolute before:-inset-x-1 before:-inset-y-[12.5px]">
         {open ? 'Hide the rules' : `The rules (${SEAT_PRESETS.filter((x) => rules.presets[x.key]).length} on${rules.pairs.length ? `, ${rules.pairs.length} of your own` : ''})`}
       </button>
       {open && (

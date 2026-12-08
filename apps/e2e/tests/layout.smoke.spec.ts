@@ -255,6 +255,44 @@ test('the sample message board: a tap just above or below Reply still hits it (a
   expect(hits).toEqual([true, true]);
 });
 
+test('the sample message board: each heart is a 44px tap, however few likes it has (a single-digit heart was 43.6px wide)', async ({ page }) => {
+  await page.goto('/demo/board');
+  const hearts = page.locator('button[aria-pressed]');
+  await expect(hearts.first()).toBeVisible({ timeout: 20_000 });
+  for (const h of await hearts.all()) {
+    await h.scrollIntoViewIfNeeded();
+    const t = await h.evaluate((el) => {
+      const before = getComputedStyle(el, '::before');
+      const r = el.getBoundingClientRect();
+      const y = r.top + r.height / 2;
+      return { w: parseFloat(before.width), h: parseFloat(before.height), left: document.elementFromPoint(r.left - 4, y)?.closest('button') === el, right: document.elementFromPoint(r.right + 7, y)?.closest('button') === el };
+    });
+    expect(t.w, 'tap width').toBeGreaterThanOrEqual(44);
+    expect(t.h, 'tap height').toBeGreaterThanOrEqual(44);
+    expect([t.left, t.right]).toEqual([true, true]);
+  }
+});
+
+test('the sample app: Overview’s Guest list, Everyone, Add them and Set it up, and Seating’s The rules are 44px taps (were 43.5px)', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
+  // The tap area: the button itself, or its invisible edge (::before) when that's bigger.
+  const tap = (l: Locator) => l.evaluate((el) => Math.max(el.getBoundingClientRect().height, parseFloat(getComputedStyle(el, '::before').height) || 0));
+  await page.goto('/admin/demo/wedding/overview');
+  for (const name of ['Guest list', 'Everyone']) {
+    const b = page.getByRole('button', { name, exact: true }).first();
+    await expect(b).toBeVisible({ timeout: 20_000 });
+    expect(await tap(b), name).toBeGreaterThanOrEqual(44);
+  }
+  for (const name of ['Add them', 'Set it up']) {
+    const b = page.getByRole('button', { name, exact: true });
+    if (await b.count()) expect(await tap(b.first()), name).toBeGreaterThanOrEqual(44);
+  }
+  await page.goto('/admin/demo/wedding/seating');
+  const rules = page.getByRole('button', { name: /^The rules \(/ });
+  await page.waitForLoadState('networkidle');
+  if (await rules.count()) expect(await tap(rules.first()), 'The rules').toBeGreaterThanOrEqual(44);
+});
+
 test('the sample app overview: at most three next things, each a 44px button', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
   await page.goto('/admin/demo/wedding/overview');
