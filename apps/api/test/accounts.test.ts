@@ -123,6 +123,65 @@ describe('customer accounts', () => {
     expect((await call('/api/a/w/w1/members', {}, other)).status).toBe(404);
   });
 
+  it('two owners stepping down at the same moment still leave the wedding an owner', async () => {
+    await t.db.prepare(`INSERT INTO membership (wedding_id, user_id, role) VALUES ('w1', 'u2', 'owner')`).run();
+    const owner = await login('owner@example.com', 'valley-2027');
+    const other = await login('other@example.com', 'other-pass-1');
+    // Each change to a membership waits until both have passed their checks, as when they arrive together.
+    const db = t.db;
+    const waiting: (() => void)[] = [];
+    const together = () => new Promise<void>((go) => (waiting.push(go), waiting.length === 2 && waiting.forEach((f) => f())));
+    env = {
+      ...env,
+      DB: {
+        prepare: (sql: string) => {
+          const st = db.prepare(sql);
+          if (!/^(UPDATE|DELETE FROM) membership/.test(sql)) return st;
+          return { bind: (...a: unknown[]) => ({ run: async () => (await together(), st.bind(...a).run()) }) };
+        },
+        batch: (s: D1PreparedStatement[]) => db.batch(s),
+      } as unknown as D1Database,
+    };
+    // The main account steps down to editor while the other owner leaves.
+    const [a, b] = await Promise.all([call('/api/a/w/w1/members/u1', json('PATCH', { role: 'editor' }), owner), call('/api/a/w/w1/members/u2', { method: 'DELETE' }, other)]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect((await db.prepare(`SELECT COUNT(*) AS n FROM membership WHERE wedding_id = 'w1' AND role = 'owner'`).first<{ n: number }>())!.n).toBe(1);
+  });
+
+  it('a join that fails part-way (the database busy) leaves the link working for the retry', async () => {
+    const owner = await login('owner@example.com', 'valley-2027');
+    const { link } = (await (await call('/api/a/w/w1/members/invite', json('POST', { email: 'planner@example.com', role: 'editor', relation: 'planner' }), owner)).json()) as { link: string };
+    const token = new URL(link).searchParams.get('t')!;
+    const db = t.db;
+    let fail = true;
+    // The batch that adds them to the wedding fails once, as when the database is busy.
+    const joins = new WeakSet<object>();
+    env = {
+      ...env,
+      DB: {
+        prepare: (sql: string) => {
+          const st = db.prepare(sql);
+          if (!sql.startsWith('INSERT INTO membership')) return st;
+          return { bind: (...a: unknown[]) => { const b = st.bind(...a); joins.add(b); return b; } };
+        },
+        batch: async (s: D1PreparedStatement[]) => {
+          if (fail && s.some((x) => joins.has(x))) {
+            fail = false;
+            throw new Error('D1_ERROR: database is locked');
+          }
+          return db.batch(s);
+        },
+      } as unknown as D1Database,
+    };
+    const first = await call(`/api/a/invite/${token}`, json('POST', { passcode: 'planner-pass-1', firstName: 'Robin' }));
+    expect(first.status).toBeGreaterThanOrEqual(500);
+    const again = await call(`/api/a/invite/${token}`, json('POST', { passcode: 'planner-pass-1', firstName: 'Robin' }));
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ user: { email: 'planner@example.com' }, weddings: [{ id: 'w1', role: 'editor' }] });
+    // ...and once joined, it's used.
+    expect((await call(`/api/a/invite/${token}`, json('POST', { passcode: 'planner-pass-1', firstName: 'Robin' }))).status).toBe(410);
+  });
+
   it('the main account (the first owner) keeps the plan and billing; a partner owner does everything else', async () => {
     const owner = await login('owner@example.com', 'valley-2027');
     const { link } = (await (await call('/api/a/w/w1/members/invite', json('POST', { email: 'partner@example.com', role: 'owner' }), owner)).json()) as { link: string };

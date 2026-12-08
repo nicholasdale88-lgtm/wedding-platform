@@ -177,6 +177,8 @@ interface Wed {
   liveCode?: string;
   albumToken?: string;
   calKey?: string;
+  /** Someone the couple shared the wedding with (step 12n): their sign-in, for the cross-wedding probe. */
+  memberCookie?: string;
   done: boolean;
 }
 
@@ -1891,6 +1893,116 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     }
   }
 
+  // 12n. Sharing the wedding (Settings → People who can sign in). The couple invites one to three people: their
+  //      partner as an owner, a planner as an editor, family as a viewer. An invitation sent again stops the old
+  //      link; a cancelled one stops its link. Each joins from their link, some tapping Join twice at the same
+  //      moment (joined once, never a crash), and the link works once. A viewer reads the guest list without
+  //      anyone's invitation link and can't change a guest, invite anyone or see emails; an editor sees the links
+  //      but can't invite or remove anyone. The partner leaving while the main account steps down, at the same
+  //      moment, still leaves the wedding an owner. Someone removed can't open the wedding again, and a member
+  //      opens no other wedding (crossProbes).
+  if (rng.chance(0.35)) {
+    type Members = { members: { id: string; email: string; role: string; relation: string }[]; invites: { id: string; email: string; role: string }[] };
+    const asMember = (label: string, method: string, path: string, cookie: string, body?: unknown) =>
+      call(`${method} /a/w/:wid${label}`, method, `/a/w/${w.id}${path}`, { cookie, ...(body !== undefined ? { body } : {}) });
+    const members = async (cookie = w.cookie) => asMember('/members', 'GET', '/members', cookie);
+    const tokenOf = (r: Res) => new URL(r.json<{ link: string }>().link).searchParams.get('t') ?? '';
+    const invitePage = (t: string) => call('GET /a/invite/:token', 'GET', `/a/invite/${t}`, { ip: b.ip() });
+    const roster = [
+      { role: 'owner', relation: 'partner' },
+      { role: 'editor', relation: rng.pick(['planner', 'celebrant', 'venue']) },
+      { role: 'viewer', relation: rng.pick(['family', 'friend', 'party']) },
+    ].filter((_, k) => k === 0 || rng.chance(0.7));
+    const people = roster.map((r, k) => ({ ...r, email: `helper${w.i}-${k}@example.com`, pass: `helper-pass-${w.i}-${k}`, t: '', cookie: '', id: '' }));
+    const invite = async (p: (typeof people)[number]) =>
+      (p.t = tokenOf(await must(admin('/members/invite', 'POST', '/members/invite', { email: p.email, role: p.role, relation: p.relation }), 200, 'invite someone to the wedding')));
+    for (const p of people) await invite(p);
+    if (rng.chance(0.5)) {
+      const p = rng.pick(people);
+      const old = p.t;
+      await invite(p);
+      check((await invitePage(old)).status === 410, 'an invitation sent again stops the old link');
+    }
+    if (rng.chance(0.3)) {
+      const p = rng.pick(people);
+      const inv = (await must(members(), 200, 'people who can sign in')).json<Members>().invites.find((x) => x.email === p.email);
+      check(!!inv && inv.role === p.role, 'a sent invitation is listed, with its role', () => JSON.stringify(inv));
+      if (inv) {
+        await must(admin('/members/invites/:id', 'DELETE', `/members/invites/${inv.id}`), 200, 'cancel an invitation');
+        check((await invitePage(p.t)).status === 410, 'a cancelled invitation’s link stops');
+        await invite(p);
+      }
+    }
+    for (const p of people) {
+      const g = await invitePage(p.t);
+      const gj = g.status === 200 ? g.json<{ email: string; role: string; hasAccount: boolean }>() : null;
+      check(!!gj && gj.email === p.email && gj.role === p.role && !gj.hasAccount, 'an invitation link shows who it’s for and as what', () => `${g.status} ${g.text.slice(0, 120)}`);
+      const body = { passcode: p.pass, firstName: rng.pick(FIRST), lastName: rng.pick(LAST) };
+      const twice = rng.chance(0.3);
+      const rs = await Promise.all(Array.from({ length: twice ? 2 : 1 }, () => call('POST /a/invite/:token', 'POST', `/a/invite/${p.t}`, { ip: b.ip(), body })));
+      const joined = rs.filter((r) => r.status === 200);
+      check(joined.length === 1 && rs.every((r) => r.status === 200 || r.status === 410), twice ? 'Join tapped twice at the same moment joins once' : 'joining the wedding from an invitation', () =>
+        rs.map((r) => `${r.status} ${r.text.slice(0, 100)}`).join(' | '),
+      );
+      if (!joined[0]) continue;
+      p.cookie = (joined[0].headers.get('set-cookie') ?? '').split(';')[0]!;
+      const ws = joined[0].json<{ weddings: { id: string; role: string }[] }>().weddings;
+      check(ws.length === 1 && ws[0]!.id === w.id && ws[0]!.role === p.role, 'once joined, they have this wedding only, with their role', () => JSON.stringify(ws));
+      check((await call('POST /a/invite/:token', 'POST', `/a/invite/${p.t}`, { ip: b.ip(), body })).status === 410, 'an invitation link works once');
+    }
+    const joined = people.filter((p) => p.cookie);
+    const list = (await must(members(), 200, 'people who can sign in')).json<Members>();
+    for (const p of joined) {
+      const m = list.members.filter((x) => x.email === p.email);
+      check(m.length === 1 && m[0]!.role === p.role && m[0]!.relation === p.relation, 'everyone who joined is listed once, with their role and who they are', () => JSON.stringify(m));
+      p.id = m[0]?.id ?? '';
+    }
+    check(list.members.length === 1 + joined.length && list.invites.length === 0, 'the couple and each person who joined, with no invitation left waiting', () => `${list.members.length} people, ${list.invites.length} waiting`);
+    const mainId = list.members.find((m) => m.email === w.email)?.id ?? '';
+    const mine = await guests();
+    const viewer = joined.find((p) => p.role === 'viewer');
+    if (viewer) {
+      const g = await asMember('/guests', 'GET', '/guests', viewer.cookie);
+      const gj = g.status === 200 ? g.json<{ guests: unknown[]; links: Record<string, string> }>() : null;
+      check(!!gj && gj.guests.length === mine.guests.length && Object.keys(gj.links).length === 0, 'a viewer sees the guest list but nobody’s invitation link', () => `${g.status} ${gj?.guests.length} of ${mine.guests.length}, ${Object.keys(gj?.links ?? {}).length} links`);
+      const h = w.houses.find((x) => x.id);
+      if (h) check((await asMember('/guests/:id', 'PATCH', `/guests/${h.id}`, viewer.cookie, { party: 'Changed by a viewer' })).status === 403, 'a viewer can’t change a guest');
+      check((await asMember('/members/invite', 'POST', '/members/invite', viewer.cookie, { email: `nope${w.i}@example.com`, role: 'owner', relation: 'other' })).status === 403, 'a viewer can’t invite anyone');
+      const vm = (await members(viewer.cookie)).json<Members>();
+      check(vm.members.every((m) => m.email === '' || m.email === viewer.email) && vm.invites.length === 0, 'a viewer sees who’s who, not their emails');
+    }
+    const editor = joined.find((p) => p.role === 'editor');
+    if (editor) {
+      const g = await asMember('/guests', 'GET', '/guests', editor.cookie);
+      check(g.status === 200 && Object.keys(g.json<{ links: Record<string, string> }>().links).length === Object.keys(mine.links).length, 'an editor sees the guest list with everyone’s invitation link', () => `${g.status}`);
+      check((await asMember('/members/invite', 'POST', '/members/invite', editor.cookie, { email: `nope${w.i}@example.com`, role: 'owner', relation: 'other' })).status === 403, 'an editor can’t invite anyone');
+      check((await asMember('/members/:uid', 'DELETE', `/members/${mainId}`, editor.cookie)).status === 403, 'an editor can’t remove anyone');
+    }
+    const partner = joined.find((p) => p.role === 'owner');
+    if (partner && mainId && rng.chance(0.6)) {
+      // The partner leaves while the main account steps down to editor, at the same moment.
+      const [a, d] = await Promise.all([asMember('/members/:uid', 'PATCH', `/members/${mainId}`, w.cookie, { role: 'editor' }), asMember('/members/:uid', 'DELETE', `/members/${partner.id}`, partner.cookie)]);
+      const owners = (await b.t.db.prepare(`SELECT COUNT(*) AS n FROM membership WHERE wedding_id = ? AND role = 'owner'`).bind(w.id).first<{ n: number }>())?.n ?? 0;
+      check(owners >= 1 && [a.status, d.status].sort().join() === '200,409', 'the partner leaving as the main account steps down still leaves the wedding an owner', () => `step down ${a.status}, leave ${d.status}, ${owners} owners`);
+      // Back as it was for the rest of the run: the main account an owner.
+      if (a.status === 200) {
+        if (d.status === 200) await b.t.db.prepare(`UPDATE membership SET role = 'owner' WHERE wedding_id = ? AND user_id = ?`).bind(w.id, mainId).run();
+        else await must(asMember('/members/:uid', 'PATCH', `/members/${mainId}`, partner.cookie, { role: 'owner' }), 200, 'the partner makes the main account an owner again');
+      }
+      if (d.status === 200) {
+        check((await members(partner.cookie)).status === 404, 'someone who left can’t open the wedding');
+        partner.cookie = '';
+      }
+    }
+    const gone = joined.find((p) => p.cookie && p.role !== 'owner' && rng.chance(0.4));
+    if (gone) {
+      await must(admin('/members/:uid', 'DELETE', `/members/${gone.id}`), 200, 'remove someone from the wedding');
+      check((await asMember('/overview', 'GET', '/overview', gone.cookie)).status === 404, 'someone removed can’t open the wedding');
+      gone.cookie = '';
+    }
+    w.memberCookie = joined.find((p) => p.cookie)?.cookie;
+  }
+
   // 13. Everything agrees everywhere.
   await checkAll(b, w, check, guests);
   w.done = true;
@@ -2161,6 +2273,7 @@ async function crossProbes(b: Batch, ws: Wed[], check: (i: number) => Check) {
     if (o.quoteKey) c((await call('GET /p/:slug/rfq', 'GET', `/p/${a.slug}/rfq?k=${o.quoteKey}`)).status === 404, 'another wedding’s quote link opens nothing here');
     if (o.liveCode) c((await call('GET /p/:slug/live', 'GET', `/p/${a.slug}/live?k=${encodeURIComponent(o.liveCode)}`)).status === 404, 'another wedding’s photo wall code opens nothing here');
     if (o.albumToken) c((await call('GET /p/:slug/album', 'GET', `/p/${a.slug}/album?g=${o.albumToken}`)).status === 404, 'another wedding’s link opens no album here');
+    if (o.memberCookie) c((await call('GET /a/w/:wid/overview', 'GET', `/a/w/${a.id}/overview`, { cookie: o.memberCookie })).status === 404, 'someone another wedding shared with can’t open this wedding');
     if (o.calKey) c((await call('GET /cal/:wid/:key.ics', 'GET', `/cal/${a.id}/${o.calKey}.ics`)).status === 404, 'another wedding’s planner calendar key opens nothing here');
     if (o.photos[0]) c((await call('GET /a/w/:wid/photos/:id', 'GET', `/a/w/${a.id}/photos/${o.photos[0].id}`, { cookie: a.cookie })).status === 404, 'a couple can’t open another wedding’s photo');
     if (a.vendor && (!o.vendor || o.vendor.k !== a.vendor.k)) {
