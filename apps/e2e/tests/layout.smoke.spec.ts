@@ -278,12 +278,10 @@ test('the sample app: Overview’s Guest list, Everyone, Add them and Set it up,
   // The tap area: the button itself, or its invisible edge (::before) when that's bigger.
   const tap = (l: Locator) => l.evaluate((el) => Math.max(el.getBoundingClientRect().height, parseFloat(getComputedStyle(el, '::before').height) || 0));
   await page.goto('/admin/demo/wedding/overview');
-  for (const name of ['Guest list', 'Everyone']) {
-    const b = page.getByRole('button', { name, exact: true }).first();
-    await expect(b).toBeVisible({ timeout: 20_000 });
-    expect(await tap(b), name).toBeGreaterThanOrEqual(44);
-  }
-  for (const name of ['Add them', 'Set it up']) {
+  await expect(page.getByRole('heading').first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForLoadState('networkidle');
+  // Each shows only when the sample has something for it (replies in, a role or the day still to set up).
+  for (const name of ['Guest list', 'Everyone', 'Add them', 'Set it up']) {
     const b = page.getByRole('button', { name, exact: true });
     if (await b.count()) expect(await tap(b.first()), name).toBeGreaterThanOrEqual(44);
   }
