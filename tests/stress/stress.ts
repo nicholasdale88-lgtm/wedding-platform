@@ -161,7 +161,8 @@ interface Wed {
   published: Record<string, { seats: Record<string, string>; tables: number }>;
   /** eventKey -> personId -> courses given to them. */
   meals: Record<string, Record<string, { e: string; m: string; d: string }>>;
-  photos: { id: string; bytes: Uint8Array }[];
+  /** Each guest photo and the event it was sent from (its album). */
+  photos: { id: string; bytes: Uint8Array; ev: string }[];
   vendor: { k: number; entryId: string; proposalId: string; total1: number; total2: number } | null;
   /** A vendor's private quote link key (step 12i), for the cross-wedding probe. */
   quoteKey?: string;
@@ -170,6 +171,12 @@ interface Wed {
   /** A helper's task-list key and the coordinator's key (step 12k), for the cross-wedding probe. */
   helperKey?: string;
   coordKey?: string;
+  /** Setup's reply-by date (step 12d; '' for none), when it was saved. */
+  rsvpClose?: string;
+  /** The photo wall's code, a guest's album link and the planner calendar's key (step 12m), for the cross-wedding probe. */
+  liveCode?: string;
+  albumToken?: string;
+  calKey?: string;
   done: boolean;
 }
 
@@ -841,7 +848,7 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
         const ev = w.events[h.invited[0]!]!;
         const r = await call('PUT /p/:slug/photos', 'PUT', `/p/${w.slug}/photos?g=${h.token}&event=${encodeURIComponent(ev.key)}`, { ip: b.ip(), bytes, headers: { 'content-type': 'image/jpeg', 'X-Photo-By': encodeURIComponent(h.people[0]!) } });
         check(r.status === 200, 'a guest photo is saved', () => `${r.status} ${r.text.slice(0, 120)}`);
-        if (r.status === 200) w.photos.push({ id: r.json<{ id: string }>().id, bytes });
+        if (r.status === 200) w.photos.push({ id: r.json<{ id: string }>().id, bytes, ev: ev.key });
       }
     }
     const list = (await must(admin('/photos', 'GET', '/photos'), 200, 'photos')).json<{ items: { id: string; url: string }[] }>();
@@ -1042,6 +1049,7 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     check(put.status === 200, 'Setup saves', () => `${put.status} ${put.text.slice(0, 150)}`);
     if (put.status === 200) {
       if (renamed) w.name2 = renamed;
+      w.rsvpClose = close;
       const h = w.houses.find((x) => x.invited.includes(0)) ?? w.houses[0]!;
       const page = await call('GET /p/:slug/invite', 'GET', `/p/${w.slug}/invite?g=${h.token}&preview=1`, { ip: b.ip() });
       const j = page.status === 200 ? page.json<{ wedding: { name1: string; name2: string; theme: string }; content: { rsvpClose?: string }; texts: Record<string, string> }>() : null;
@@ -1739,6 +1747,150 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     }
   }
 
+  // 12m. The photo wall, the shared album and the planner on the couple's phone calendar (Photos → Photo wall;
+  //      Photos → Share the album; Planner → Add to my calendar). The wall starts off; switched on from two or three
+  //      pages at the same moment it has one code, which shows this wedding's photos and opens them; a made-up code
+  //      opens nothing; off stops the code, and on again makes a new one. The album starts closed to guests; once
+  //      shared, each guest sees exactly the photos from the events they're invited to (a wedding guest never sees
+  //      the 30th's, and the other way round), and can't open one from an event they're not invited to; closed
+  //      again, it shows nothing. The calendar feed: a valid calendar with each event on its own day (in the
+  //      wedding's time zone), every task not yet done once, "Replies close" when there's a reply-by date, and each
+  //      entry once; a new link stops the old one, and off stops it.
+  if (rng.chance(0.6)) {
+    // The wall.
+    const wall0 = await must(admin('/live', 'GET', '/live'), 200, 'photo wall');
+    check(wall0.json<{ on: boolean }>().on === false, 'the photo wall starts off', () => wall0.text.slice(0, 120));
+    const ons = await Promise.all(Array.from({ length: rng.int(2, 3) }, () => admin('/live', 'PUT', '/live', { on: true })));
+    const codes = new Set(ons.filter((r) => r.status === 200).map((r) => r.json<{ code: string | null }>().code));
+    check(ons.every((r) => r.status === 200) && codes.size === 1 && !codes.has(null), 'the photo wall switched on at the same moment has one code', () => `${ons.map((r) => r.status).join(',')} ${[...codes].join(' | ')}`);
+    const code = [...codes][0] ?? '';
+    const screen = (k: string, slug = w.slug) => call('GET /p/:slug/live', 'GET', `/p/${slug}/live?k=${encodeURIComponent(k)}`, { ip: b.ip() });
+    const sc = await screen(code);
+    const sj = sc.status === 200 ? sc.json<{ photos: { id: string; url: string }[]; posts: { id: string }[] }>() : null;
+    const want = w.photos.map((p) => p.id).sort();
+    check(!!sj && (want.length > 80 ? sj.photos.length === 80 : JSON.stringify(sj.photos.map((p) => p.id).sort()) === JSON.stringify(want)), 'the photo wall shows this wedding’s photos', () => `${sc.status} ${sj?.photos.length} of ${want.length} ${sc.text.slice(0, 120)}`);
+    check(!!sj && sj.posts.length <= 30, 'the photo wall shows at most 30 posts', () => `${sj?.posts.length}`);
+    const one = sj?.photos[0];
+    if (one) {
+      const r = await call('GET /p/:slug/live/photo/:id', 'GET', one.url.replace(/^\/api/, ''), { ip: b.ip() });
+      check(r.status === 200 && r.text.length > 0, 'a photo on the wall opens', () => `${r.status}`);
+    }
+    check((await screen(`made-up-${w.i}-code-1234`)).status === 404, 'a made-up photo wall code opens nothing');
+    if (rng.chance(0.6)) {
+      const off = await admin('/live', 'PUT', '/live', { on: false });
+      check(off.status === 200 && off.json<{ on: boolean }>().on === false, 'the photo wall switches off', () => `${off.status} ${off.text.slice(0, 120)}`);
+      check((await screen(code)).status === 404, 'once off, the photo wall’s code opens nothing');
+      if (one) check((await call('GET /p/:slug/live/photo/:id', 'GET', one.url.replace(/^\/api/, ''), { ip: b.ip() })).status === 404, 'once off, the wall’s photos don’t open');
+      if (rng.chance(0.5)) {
+        const again = await admin('/live', 'PUT', '/live', { on: true });
+        const k2 = again.status === 200 ? again.json<{ code: string | null }>().code : null;
+        check(!!k2 && k2 !== code, 'on again, the photo wall has a new code', () => `${again.status} ${k2}`);
+        if (k2) {
+          check((await screen(k2)).status === 200, 'the new photo wall code opens');
+          w.liveCode = k2;
+        }
+      }
+    } else w.liveCode = code;
+
+    // The album.
+    const al0 = await must(admin('/album', 'GET', '/album'), 200, 'album');
+    check(al0.json<{ on: boolean }>().on === false, 'the album starts closed to guests', () => al0.text.slice(0, 120));
+    const guestsNow = w.houses.filter((h) => h.token && h.invited.length);
+    const lookers = guestsNow.filter(() => rng.chance(0.2)).slice(0, 3);
+    if (!lookers.length && guestsNow[0]) lookers.push(guestsNow[0]);
+    const album = (h: House) => call('GET /p/:slug/album', 'GET', `/p/${w.slug}/album?g=${h.token}`, { ip: b.ip() });
+    for (const h of lookers.slice(0, 1)) {
+      const r = await album(h);
+      check(r.status === 404 && r.json<{ error: { code: string } }>().error.code === 'not_yet', 'before it’s shared, guests see no album', () => `${r.status} ${r.text.slice(0, 120)}`);
+    }
+    const shared = await admin('/album', 'PUT', '/album', { on: true });
+    check(shared.status === 200 && shared.json<{ on: boolean }>().on === true, 'the album is shared', () => `${shared.status} ${shared.text.slice(0, 120)}`);
+    for (const h of lookers) {
+      const r = await album(h);
+      const j = r.status === 200 ? r.json<{ photos: { id: string; url: string }[]; events: { key: string }[] }>() : null;
+      const mine = w.photos.filter((p) => isInvited(w, h, p.ev)).map((p) => p.id).sort();
+      check(!!j && JSON.stringify(j.photos.map((p) => p.id).sort()) === JSON.stringify(mine), 'a guest’s album has exactly the photos from their own events', () => `${r.status} ${j?.photos.length} want ${mine.length} (events ${evKeys(w, h).join(',')}) ${r.text.slice(0, 100)}`);
+      check(!!j && JSON.stringify(j.events.map((e) => e.key).sort()) === JSON.stringify(evKeys(w, h).slice().sort()), 'a guest’s album lists only their own events', () => `${JSON.stringify(j?.events)} want ${evKeys(w, h).join(',')}`);
+      const p = j?.photos[0];
+      if (p) {
+        const o = await call('GET /p/:slug/album/:id', 'GET', p.url.replace(/^\/api/, ''), { ip: b.ip() });
+        check(o.status === 200 && o.text.length > 0, 'a photo in the album opens', () => `${o.status}`);
+      }
+      const notMine = w.photos.find((x) => !isInvited(w, h, x.ev));
+      if (notMine) {
+        const o = await call('GET /p/:slug/album/:id', 'GET', `/p/${w.slug}/album/${notMine.id}?g=${h.token}`, { ip: b.ip() });
+        check(o.status === 404, 'a guest can’t open a photo from an event they’re not invited to', () => `${o.status} (photo from ${notMine.ev}, guest invited to ${evKeys(w, h).join(',')})`);
+      }
+    }
+    check((await call('GET /p/:slug/album', 'GET', `/p/${w.slug}/album?g=NotAToken${w.i}`, { ip: b.ip() })).status === 404, 'a made-up link opens no album');
+    if (rng.chance(0.4)) {
+      const closed = await admin('/album', 'PUT', '/album', { on: false });
+      check(closed.status === 200 && closed.json<{ on: boolean }>().on === false, 'the album is closed again', () => `${closed.status} ${closed.text.slice(0, 120)}`);
+      for (const h of lookers.slice(0, 1)) check((await album(h)).status === 404, 'once closed, guests see no album');
+      const p = w.photos.find((x) => lookers[0] && isInvited(w, lookers[0], x.ev));
+      if (p && lookers[0]) check((await call('GET /p/:slug/album/:id', 'GET', `/p/${w.slug}/album/${p.id}?g=${lookers[0].token}`, { ip: b.ip() })).status === 404, 'once closed, the album’s photos don’t open');
+    } else if (lookers[0]) w.albumToken = lookers[0].token;
+
+    // The planner's calendar feed.
+    const cal0 = await must(admin('/planner-calendar', 'GET', '/planner-calendar'), 200, 'planner calendar');
+    check(cal0.json<{ url: string }>().url === '', 'the planner’s calendar link starts off', () => cal0.text.slice(0, 120));
+    const keyIn = (url: string) => /\/api\/cal\/([^/]+)\/([^/]+)\.ics$/.exec(url);
+    const feed = (key: string, wid = w.id) => call('GET /cal/:wid/:key.ics', 'GET', `/cal/${wid}/${key}.ics`, { ip: b.ip() });
+    const on1 = await admin('/planner-calendar', 'PUT', '/planner-calendar', { on: true });
+    const m1 = on1.status === 200 ? keyIn(on1.json<{ url: string }>().url) : null;
+    check(!!m1 && m1[1] === w.id, 'the planner’s calendar link is made', () => `${on1.status} ${on1.text.slice(0, 160)}`);
+    if (m1) {
+      let key = m1[2]!;
+      if (rng.chance(0.4)) {
+        const on2 = await admin('/planner-calendar', 'PUT', '/planner-calendar', { on: true });
+        const m2 = on2.status === 200 ? keyIn(on2.json<{ url: string }>().url) : null;
+        check(!!m2 && m2[2] !== key, 'a new planner calendar link is different', () => `${on2.status} ${on2.text.slice(0, 120)}`);
+        if (m2) {
+          check((await feed(key)).status === 404, 'the old planner calendar link stops working');
+          key = m2[2]!;
+        }
+      }
+      const r = await feed(key);
+      const ics = r.status === 200 ? icsProblems(r.text) : null;
+      check(!!ics && !ics.problems.length, 'the planner’s calendar is a valid calendar', () => `${r.status} ${ics?.problems.slice(0, 3).join('; ') ?? r.text.slice(0, 120)}`);
+      if (ics) {
+        // Each VEVENT's own properties, in order.
+        const vevents: Record<string, string>[] = [];
+        let cur: Record<string, string> | null = null;
+        for (const p of ics.props) {
+          if (p.name === 'BEGIN' && p.value === 'VEVENT') cur = {};
+          else if (p.name === 'END' && p.value === 'VEVENT' && cur) {
+            vevents.push(cur);
+            cur = null;
+          } else if (cur && !(p.name in cur)) cur[p.name] = p.value;
+        }
+        const uids = vevents.map((v) => v.UID ?? '');
+        const dup = uids.find((u, k) => uids.indexOf(u) !== k);
+        check(!dup, 'each entry in the planner’s calendar is there once', () => `${dup} twice`);
+        const unesc = (s: string) => s.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1');
+        for (const e of w.events) {
+          const v = vevents.find((x) => x.UID === `event-${e.key}-${w.id}@wedding-platform`);
+          const day = ymdIn(w.tz, new Date(e.startsAt)).replace(/-/g, '');
+          check(!!v && v.DTSTART === day && unesc(v.SUMMARY ?? '') === e.name, 'each event is in the planner’s calendar on its own day', () => `${e.key}: ${JSON.stringify(v)} want ${day} "${e.name}"`);
+        }
+        type Task = { id: string; done: boolean };
+        const cl = (await must(admin('/planner/doc/:kind', 'GET', '/planner/doc/checklist'), 200, 'checklist')).json<{ data: { tasks: Task[] } }>();
+        const open = cl.data.tasks.filter((t) => !t.done).map((t) => `task-${t.id}-${w.id}@wedding-platform`).sort();
+        const got = uids.filter((u) => u.startsWith('task-')).sort();
+        check(JSON.stringify(got) === JSON.stringify(open), 'every task not yet done is in the planner’s calendar, once', () => `${got.length} in the calendar, ${open.length} not done`);
+        if (w.rsvpClose !== undefined) {
+          const rc = vevents.find((x) => x.UID === `rsvp-close-${w.id}@wedding-platform`);
+          check(w.rsvpClose ? !!rc && rc.DTSTART === w.rsvpClose.replace(/-/g, '') : !rc, 'the reply-by date is in the planner’s calendar (when there is one)', () => `${JSON.stringify(rc)} want "${w.rsvpClose}"`);
+        }
+      }
+      if (rng.chance(0.4)) {
+        const off = await admin('/planner-calendar', 'PUT', '/planner-calendar', { on: false });
+        check(off.status === 200 && off.json<{ url: string }>().url === '', 'the planner’s calendar link switches off', () => `${off.status} ${off.text.slice(0, 120)}`);
+        check((await feed(key)).status === 404, 'once off, the planner’s calendar link stops working');
+      } else w.calKey = key;
+    }
+  }
+
   // 13. Everything agrees everywhere.
   await checkAll(b, w, check, guests);
   w.done = true;
@@ -2007,6 +2159,9 @@ async function crossProbes(b: Batch, ws: Wed[], check: (i: number) => Check) {
     if (o.helperKey) c((await call('GET /p/:slug/tasks', 'GET', `/p/${a.slug}/tasks?k=${o.helperKey}`)).status === 404, 'another wedding’s task-list link opens nothing here');
     if (o.coordKey) c((await call('GET /p/:slug/coordinator', 'GET', `/p/${a.slug}/coordinator?k=${o.coordKey}`)).status === 404, 'another wedding’s coordinator link opens nothing here');
     if (o.quoteKey) c((await call('GET /p/:slug/rfq', 'GET', `/p/${a.slug}/rfq?k=${o.quoteKey}`)).status === 404, 'another wedding’s quote link opens nothing here');
+    if (o.liveCode) c((await call('GET /p/:slug/live', 'GET', `/p/${a.slug}/live?k=${encodeURIComponent(o.liveCode)}`)).status === 404, 'another wedding’s photo wall code opens nothing here');
+    if (o.albumToken) c((await call('GET /p/:slug/album', 'GET', `/p/${a.slug}/album?g=${o.albumToken}`)).status === 404, 'another wedding’s link opens no album here');
+    if (o.calKey) c((await call('GET /cal/:wid/:key.ics', 'GET', `/cal/${a.id}/${o.calKey}.ics`)).status === 404, 'another wedding’s planner calendar key opens nothing here');
     if (o.photos[0]) c((await call('GET /a/w/:wid/photos/:id', 'GET', `/a/w/${a.id}/photos/${o.photos[0].id}`, { cookie: a.cookie })).status === 404, 'a couple can’t open another wedding’s photo');
     if (a.vendor && (!o.vendor || o.vendor.k !== a.vendor.k)) {
       const v = b.vendors[a.vendor.k]!;
