@@ -2372,8 +2372,8 @@ async function crossProbes(b: Batch, ws: Wed[], check: (i: number) => Check) {
     if (o.memberCookie) c((await call('GET /a/w/:wid/overview', 'GET', `/a/w/${a.id}/overview`, { cookie: o.memberCookie })).status === 404, 'someone another wedding shared with can’t open this wedding');
     if (o.phoneMsg) {
       c((await call('POST /a/w/:wid/own-phone/:id/:what', 'POST', `/a/w/${a.id}/own-phone/${o.phoneMsg}/sent`, { cookie: a.cookie, body: {} })).status === 404, 'a couple can’t mark another wedding’s ready message');
-      const still = await b.t.db.prepare(`SELECT status FROM email_out WHERE id = ?`).bind(o.phoneMsg).first<{ status: string }>();
-      c(still?.status === 'ready', 'another wedding’s ready message is left as it was', () => `${still?.status}`);
+      const still = await call('GET /a/w/:wid/own-phone', 'GET', `/a/w/${o.id}/own-phone`, { cookie: o.cookie });
+      c(still.status === 200 && still.json<{ ready: { id: string }[] }>().ready.some((m) => m.id === o.phoneMsg), 'another wedding’s ready message is left as it was', () => `${still.status}`);
     }
     if (o.calKey) c((await call('GET /cal/:wid/:key.ics', 'GET', `/cal/${a.id}/${o.calKey}.ics`)).status === 404, 'another wedding’s planner calendar key opens nothing here');
     if (o.photos[0]) c((await call('GET /a/w/:wid/photos/:id', 'GET', `/a/w/${a.id}/photos/${o.photos[0].id}`, { cookie: a.cookie })).status === 404, 'a couple can’t open another wedding’s photo');
