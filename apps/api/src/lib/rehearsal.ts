@@ -55,7 +55,6 @@ export interface Check {
 }
 
 export type Persona = 'yes' | 'no' | 'waiting';
-export const PERSONA_LABELS: Record<Persona, string> = { yes: 'Said yes', no: 'Said no', waiting: 'Not replied' };
 type How = 'text' | 'email' | 'phone' | 'text+email' | 'post' | 'none';
 const HOW_WORDS: Record<How, string> = {
   text: 'by text',

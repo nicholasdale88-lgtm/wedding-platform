@@ -90,6 +90,3 @@ export function countGuests(guests: CountableGuest[], event: string): GuestCount
   c.guests = Math.max(c.guests, c.coming + c.cantCome + c.awaiting);
   return c;
 }
-
-/** "1 guest", "44 guests" */
-export const guestsLabel = (n: number) => `${n} ${n === 1 ? 'guest' : 'guests'}`;

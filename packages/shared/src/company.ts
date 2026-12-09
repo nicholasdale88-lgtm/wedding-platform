@@ -115,7 +115,6 @@ export const STAFF_INFO: Record<StaffRole, { name: string; does: string }> = {
   developer: { name: 'Developer', does: 'Works through feedback: takes problems and ideas, marks them in progress and done.' },
   marketing: { name: 'Marketing', does: 'Promo codes, the front-page banner, campaign links, the marketing list and vendors.' },
 };
-export const staffCan = (role: StaffRole | null | undefined, perm: StaffPerm) => !!role && STAFF_CAN[role].includes(perm);
 
 /**
  * The things within a part of the portal that a made role can be kept from: a Bookkeeper who sees Money but

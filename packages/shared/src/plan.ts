@@ -35,8 +35,6 @@ export function allows(plan: Plan, f: Feature): boolean {
 }
 /** The plan a feature needs. */
 export const planFor = (f: Feature): Plan => NEEDS[f];
-/** The old Basic guest limit (no longer applied: as many guests as you like). */
-export const FREE_GUEST_LIMIT = 50;
 
 /** The one plan's price, in cents (AUD), paid once: the only place it's set. */
 export const PLAN_PRICE_CENTS = 8700;

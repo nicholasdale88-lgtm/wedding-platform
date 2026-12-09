@@ -27,12 +27,6 @@ export const PLACE_LABEL: Record<VendorPlace, string> = {
   listing: 'Your listing',
   look: 'Your look',
 };
-const GROUPS: { name: string; keys: VendorPlace[] }[] = [
-  { name: 'Today', keys: ['home'] },
-  { name: 'Your work', keys: ['couples', 'quotes', 'enquiries', 'proposals', 'calendar'] },
-  { name: 'Grow', keys: ['recommend', 'listing'] },
-  { name: 'Your account', keys: ['look'] },
-];
 
 /**
  * The vendor's menu (launch simplification, Job 8): five places, the same on a phone and a computer. Enquiries
@@ -54,7 +48,6 @@ const LISTING = TOP[4]!;
 export const topOf = (k: VendorPlace) => TOP.find((t) => t.places.includes(k))!;
 /** Places whose own page starts with its title: the bar above it shows the group only (the title stays for screen readers). */
 const OWN_TITLE: VendorPlace[] = ['home', 'couples', 'quotes', 'enquiries', 'proposals', 'recommend'];
-export const groupOf = (k: VendorPlace) => GROUPS.find((g) => g.keys.includes(k))?.name ?? '';
 
 const ICON: Record<VendorPlace | 'more' | 'dots' | 'out' | 'page' | 'close', ReactNode> = {
   home: <path d="M4 11 12 4l8 7M6 9.5V20h4.5v-5h3v5H18V9.5" />,
