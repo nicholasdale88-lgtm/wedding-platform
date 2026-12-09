@@ -179,6 +179,8 @@ interface Wed {
   calKey?: string;
   /** Someone the couple shared the wedding with (step 12n): their sign-in, for the cross-wedding probe. */
   memberCookie?: string;
+  /** A message ready to send from the couple's own phone (step 12o), for the cross-wedding probe. */
+  phoneMsg?: string;
   done: boolean;
 }
 
@@ -2003,6 +2005,100 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     w.memberCookie = joined.find((p) => p.cookie)?.cookie;
   }
 
+  // 12o. Sending from the couple's own phone (Settings → Texting → My own phone, free; Texts → Ready to send from your
+  //      phone). Chosen, a Send now to everyone coming texts nobody from the server: each guest coming with a mobile
+  //      gets one message ready, to their own number, in the text's words with every blank filled, and the batch and
+  //      Overview's "Needs you" agree. The same Send now retried (same key) gives the first answer and adds nothing.
+  //      The couple steps through: Sent, next (some tapped twice at the same moment: marked once) or Skip; the counts
+  //      follow, and a message already done can't be marked again. A guest removed with a message waiting drops off
+  //      the list (and isn't counted), and stays off when put back. Another wedding can't mark them (crossProbes).
+  if (w.plan !== 'basic' && rng.chance(0.35)) {
+    type Own = {
+      via: string;
+      chosen: boolean;
+      ready: { id: string; invitationId: string | null; campaignId: string | null; name: string; phone: string; message: string; body: string }[];
+      batches: { message: string; count: number }[];
+      sent: number;
+    };
+    const own = async () => (await must(admin('/own-phone', 'GET', '/own-phone'), 200, 'ready to send from your phone')).json<Own>();
+    const needsYou = async () => (await must(admin('/overview', 'GET', '/overview'), 200, 'overview')).json<{ needsYou: { kind: string; title: string }[] }>().needsYou.find((n) => n.kind === 'own-phone')?.title ?? '';
+    const before = await own();
+    const via = await admin('/own-phone/send-via', 'PUT', '/own-phone/send-via', { sendVia: 'phone' });
+    check(via.status === 200 && via.json<{ via: string }>().via === 'phone', 'choosing “my own phone” saves', () => `${via.status} ${via.text.slice(0, 120)}`);
+    check((await admin('/own-phone/send-via', 'PUT', '/own-phone/send-via', { sendVia: 'pigeon' })).status === 400, 'a made-up way of sending is refused');
+    const now = await own();
+    check(now.via === 'phone' && now.chosen, 'the way of sending reads back as chosen', () => `${now.via} ${now.chosen}`);
+    const name = `From my phone ${w.i}`;
+    const words = rng.pick(['Hi {first}, see you soon!', 'Hi {first}, from {couple}: replies close {rsvp_by}.', 'Hi {first}! {partner1} & {partner2}', 'Hi {first}, your invitation: {link}']);
+    const id = (await must(admin('/texts', 'POST', '/texts', { name, audience: { attending: 'wedding' }, body: words }), 200, 'new text')).json<{ id: string }>().id;
+    const coming = w.houses.filter((h) => h.id && h.phone && comingN(w, h, 'wedding') > 0);
+    const key = { 'Idempotency-Key': crypto.randomUUID() };
+    const s1 = await admin('/texts/:cid/send', 'POST', `/texts/${id}/send`, {}, key);
+    check(s1.status === 200 && s1.json<{ phone: number }>().phone === coming.length, 'Send now readies one message for each guest coming with a mobile', () => `${s1.status} ${s1.text.slice(0, 160)}, want ${coming.length}`);
+    const s2 = await admin('/texts/:cid/send', 'POST', `/texts/${id}/send`, {}, key);
+    check(s2.status === 200 && s2.text === s1.text, 'Send now retried (same key) gives the first answer', () => `${s2.status} ${s2.text.slice(0, 160)} vs ${s1.text.slice(0, 160)}`);
+    const texted = (await b.t.db.prepare(`SELECT COUNT(*) AS n FROM sms_out WHERE campaign_id = ?`).bind(id).first<{ n: number }>())?.n ?? -1;
+    check(texted === 0, 'with my own phone chosen, the server texts nobody', () => `${texted} texts`);
+    const after = await own();
+    const mine = after.ready.filter((m) => m.campaignId === id);
+    const byInv = new Map(mine.map((m) => [m.invitationId, m]));
+    const digits = (x: string) => x.replace(/\D/g, '').slice(-9);
+    check(
+      mine.length === coming.length && byInv.size === coming.length && coming.every((h) => digits(byInv.get(h.id)?.phone ?? '') === digits(h.phone!)),
+      'one message ready for each guest coming, to their own mobile, once',
+      () => `${mine.length} ready (${byInv.size} guests), want ${coming.length}; ${coming.filter((h) => digits(byInv.get(h.id)?.phone ?? '') !== digits(h.phone!)).length} on the wrong number`,
+    );
+    check(mine.every((m) => m.message === name && m.name !== 'A guest' && !/\{[a-z_0-9]+\}/i.test(m.body)), 'each ready message names its guest and has every blank filled', () => String(JSON.stringify(mine.find((m) => m.message !== name || m.name === 'A guest' || /\{[a-z_0-9]+\}/i.test(m.body)))).slice(0, 200));
+    check((after.batches.find((x) => x.message === name)?.count ?? 0) === coming.length, 'the batch counts them', () => JSON.stringify(after.batches));
+    const nyTitle = await needsYou();
+    check(after.ready.length ? nyTitle.startsWith(`${after.ready.length} `) : nyTitle === '', 'Overview’s Needs you counts what’s ready', () => `“${nyTitle}” vs ${after.ready.length} ready`);
+
+    // Sent, next and Skip: a few at once, some tapped twice at the same moment.
+    const picked = mine.slice(0, rng.int(0, Math.min(mine.length, 12)));
+    let sent = 0;
+    await Promise.all(
+      picked.map(async (m) => {
+        const what = rng.chance(0.75) ? 'sent' : 'skip';
+        const twice = rng.chance(0.25);
+        if (what === 'sent') sent++;
+        const rs = await Promise.all(Array.from({ length: twice ? 2 : 1 }, () => admin('/own-phone/:id/:what', 'POST', `/own-phone/${m.id}/${what}`, {})));
+        check(rs.filter((r) => r.status === 200).length === 1 && rs.every((r) => r.status === 200 || r.status === 404), twice ? '“Sent, next” tapped twice at the same moment marks it once' : 'a ready message is marked', () =>
+          rs.map((r) => `${r.status} ${r.text.slice(0, 80)}`).join(' | '),
+        );
+      }),
+    );
+    const end = await own();
+    const gone = new Set(picked.map((m) => m.id));
+    check(end.sent === before.sent + sent && end.ready.length === after.ready.length - picked.length && !end.ready.some((m) => gone.has(m.id)), 'sent and skipped messages leave the list, and the sent count follows', () =>
+      `${end.sent} sent (want ${before.sent + sent}), ${end.ready.length} ready (want ${after.ready.length - picked.length})`,
+    );
+    if (picked[0]) check((await admin('/own-phone/:id/:what', 'POST', `/own-phone/${picked[0].id}/sent`, {})).status === 404, 'a message already done can’t be marked again');
+
+    // A guest removed with a message waiting: off the list and the count, and still off once put back.
+    const left = end.ready.filter((m) => m.campaignId === id);
+    const target = left.length && rng.chance(0.5) ? rng.pick(left) : null;
+    const h = target ? w.houses.find((x) => x.id === target.invitationId) : undefined;
+    if (target && h) {
+      check((await admin('/guests/:id', 'DELETE', `/guests/${h.id}`)).status === 200, 'a guest is removed');
+      for (const e of w.events) for (const pid of h.personIds) delete w.seats[e.key]?.[pid];
+      const x = await own();
+      check(!x.ready.some((m) => m.invitationId === h.id) && x.ready.length === end.ready.length - 1, 'a removed guest’s ready message leaves the list', () => `${x.ready.length} ready, want ${end.ready.length - 1}`);
+      const t2 = await needsYou();
+      check(x.ready.length ? t2.startsWith(`${x.ready.length} `) : t2 === '', 'Needs you doesn’t count a removed guest’s message', () => `“${t2}” vs ${x.ready.length}`);
+      check((await admin('/own-phone/:id/:what', 'POST', `/own-phone/${target.id}/sent`, {})).status === 404, 'a removed guest’s message can’t be marked sent');
+      const back = await admin('/guests/:id/restore', 'POST', `/guests/${h.id}/restore`, {});
+      check(back.status === 200, 'a removed guest is put back', () => `${back.status} ${back.text.slice(0, 120)}`);
+      if (back.status === 200) {
+        h.version = back.json<{ guest: { version: number } }>().guest.version;
+        check(!(await own()).ready.some((m) => m.invitationId === h.id), 'put back, their old message stays off the list');
+      } else {
+        w.houses.splice(w.houses.indexOf(h), 1);
+        for (const e of w.events) for (const pid of h.personIds) delete w.published[e.key]?.seats[pid];
+      }
+    }
+    w.phoneMsg = (await own()).ready[0]?.id;
+  }
+
   // 13. Everything agrees everywhere.
   await checkAll(b, w, check, guests);
   w.done = true;
@@ -2274,6 +2370,11 @@ async function crossProbes(b: Batch, ws: Wed[], check: (i: number) => Check) {
     if (o.liveCode) c((await call('GET /p/:slug/live', 'GET', `/p/${a.slug}/live?k=${encodeURIComponent(o.liveCode)}`)).status === 404, 'another wedding’s photo wall code opens nothing here');
     if (o.albumToken) c((await call('GET /p/:slug/album', 'GET', `/p/${a.slug}/album?g=${o.albumToken}`)).status === 404, 'another wedding’s link opens no album here');
     if (o.memberCookie) c((await call('GET /a/w/:wid/overview', 'GET', `/a/w/${a.id}/overview`, { cookie: o.memberCookie })).status === 404, 'someone another wedding shared with can’t open this wedding');
+    if (o.phoneMsg) {
+      c((await call('POST /a/w/:wid/own-phone/:id/:what', 'POST', `/a/w/${a.id}/own-phone/${o.phoneMsg}/sent`, { cookie: a.cookie, body: {} })).status === 404, 'a couple can’t mark another wedding’s ready message');
+      const still = await b.t.db.prepare(`SELECT status FROM email_out WHERE id = ?`).bind(o.phoneMsg).first<{ status: string }>();
+      c(still?.status === 'ready', 'another wedding’s ready message is left as it was', () => `${still?.status}`);
+    }
     if (o.calKey) c((await call('GET /cal/:wid/:key.ics', 'GET', `/cal/${a.id}/${o.calKey}.ics`)).status === 404, 'another wedding’s planner calendar key opens nothing here');
     if (o.photos[0]) c((await call('GET /a/w/:wid/photos/:id', 'GET', `/a/w/${a.id}/photos/${o.photos[0].id}`, { cookie: a.cookie })).status === 404, 'a couple can’t open another wedding’s photo');
     if (a.vendor && (!o.vendor || o.vendor.k !== a.vendor.k)) {

@@ -96,6 +96,35 @@ describe('own phone', () => {
     expect((await call('/own-phone/send-via', { method: 'PUT', body: JSON.stringify({ sendVia: 'service' }) })).status).toBe(403);
   });
 
+  it('a removed guest’s messages leave the list (ready for the phone, or emails waiting) and aren’t counted', async () => {
+    await call('/own-phone/send-via', { method: 'PUT', body: JSON.stringify({ sendVia: 'phone' }) });
+    await runEmailCampaigns(env, deps(env));
+    const before = await ready();
+    expect(before.ready).toHaveLength(18);
+    const gone = (await t.db.prepare(`SELECT invitation_id AS id FROM email_out WHERE id = ?`).bind(before.ready[0]!.id).first<{ id: string }>())!.id;
+    // An email waiting for tomorrow's allowance, for the same guest.
+    await t.db
+      .prepare(`INSERT INTO email_out (id, wedding_id, invitation_id, campaign_id, dedupe_key, kind, to_addr, subject, body, status, created_at) VALUES ('e-wait', 'w1', ?, NULL, 'k-wait', 'campaign', 'g@example.com', 'Hi', 'Hi', 'queued', ?)`)
+      .bind(gone, new Date().toISOString())
+      .run();
+    expect((await call(`/guests/${gone}`, { method: 'DELETE' })).status).toBe(200);
+    const after = await ready();
+    expect(after.ready).toHaveLength(17);
+    expect(after.ready.some((m) => m.id === before.ready[0]!.id)).toBe(false);
+    expect((await call(`/own-phone/${before.ready[0]!.id}/sent`, { method: 'POST', body: '{}' })).status).toBe(404);
+    const rows = await t.db.prepare(`SELECT status FROM email_out WHERE invitation_id = ? ORDER BY id`).bind(gone).all<{ status: string }>();
+    expect(rows.results.every((r) => r.status === 'cancelled')).toBe(true);
+    const ov = (await (await call('/overview')).json()) as { needsYou: { kind: string; title: string }[] };
+    expect(ov.needsYou.find((n) => n.kind === 'own-phone')?.title).toBe('17 messages ready to send from your phone');
+    // Put back: what was cancelled stays cancelled (as their texts do); the next message reaches them again.
+    expect((await call(`/guests/${gone}/restore`, { method: 'POST', body: '{}' })).status).toBe(200);
+    expect((await ready()).ready).toHaveLength(17);
+    // Removed some other way before this fix (still 'ready'): never listed or counted.
+    const other = after.ready[0]!;
+    await t.db.prepare(`UPDATE invitation SET deleted_at = ? WHERE id = (SELECT invitation_id FROM email_out WHERE id = ?)`).bind(new Date().toISOString(), other.id).run();
+    expect((await ready()).ready.some((m) => m.id === other.id)).toBe(false);
+  });
+
   it('with no texting number and nothing chosen, it’s your own phone', async () => {
     await t.db.prepare(`UPDATE wedding SET sms_sender = NULL`).run();
     expect(await ready()).toMatchObject({ via: 'phone', chosen: false });

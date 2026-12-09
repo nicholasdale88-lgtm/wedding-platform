@@ -16,6 +16,9 @@ type C = Context<AdminEnv>;
 const wid = (c: C) => c.req.param('wid')!;
 const err = (c: C, status: 400 | 404, code: string, message: string) => c.json({ error: { code, message } }, status);
 
+/** A message for a guest still on the list (a removed guest's ready messages are never shown or counted). */
+const LIVE_GUEST = `(o.invitation_id IS NULL OR EXISTS (SELECT 1 FROM invitation li WHERE li.id = o.invitation_id AND li.deleted_at IS NULL))`;
+
 export const SEND_VIA = ['phone', 'email', 'service'] as const;
 export type SendVia = (typeof SEND_VIA)[number];
 
@@ -36,7 +39,7 @@ export function ownPhoneRoutes() {
     const { results } = await c.env.DB.prepare(
       `SELECT o.id, o.invitation_id, o.campaign_id, o.to_addr, o.subject, o.body, o.created_at,
               (SELECT group_concat(p.name, ' & ') FROM person p WHERE p.invitation_id = o.invitation_id AND p.deleted_at IS NULL) AS name
-         FROM email_out o WHERE o.wedding_id = ? AND o.kind = 'phone' AND o.status = 'ready' ORDER BY o.created_at, o.id LIMIT 500`,
+         FROM email_out o WHERE o.wedding_id = ? AND o.kind = 'phone' AND o.status = 'ready' AND ${LIVE_GUEST} ORDER BY o.created_at, o.id LIMIT 500`,
     )
       .bind(wid(c))
       .all<{ id: string; invitation_id: string | null; campaign_id: string | null; to_addr: string; subject: string; body: string; created_at: string; name: string | null }>();
@@ -83,7 +86,7 @@ export function ownPhoneRoutes() {
   /** "Sent, next": the couple sent it from their phone (or skipped it: not sent, gone from the list). */
   app.post('/:id/:what{sent|skip}', writer, async (c) => {
     const status = c.req.param('what') === 'sent' ? 'sent' : 'skipped';
-    const r = await c.env.DB.prepare(`UPDATE email_out SET status = ?, sent_at = ? WHERE id = ? AND wedding_id = ? AND kind = 'phone' AND status = 'ready'`)
+    const r = await c.env.DB.prepare(`UPDATE email_out AS o SET status = ?, sent_at = ? WHERE o.id = ? AND o.wedding_id = ? AND o.kind = 'phone' AND o.status = 'ready' AND ${LIVE_GUEST}`)
       .bind(status, status === 'sent' ? new Date().toISOString() : null, c.req.param('id'), wid(c))
       .run();
     if (!r.meta.changes) return err(c, 404, 'not_found', 'That message has already been done.');

@@ -768,6 +768,11 @@ export function adminRoutes(deps: (env: Env) => EngineDeps) {
     // Removed: the rest goes through even if the database is briefly busy (each step is safe to repeat).
     // Texts waiting to go to them don't (ones already handed to the provider can't be recalled).
     await afterCommit(() => c.env.DB.prepare(`UPDATE sms_out SET status = 'cancelled', error = 'Guest removed' WHERE invitation_id = ? AND status = 'queued' AND batch_key IS NULL`).bind(invId).run());
+    // Emails waiting to go, and messages waiting for the couple's own phone (Texts → Ready to send from your phone):
+    // a removed guest is never emailed or texted from the list afterwards.
+    await afterCommit(() =>
+      c.env.DB.prepare(`UPDATE email_out SET status = 'cancelled', error = 'Guest removed' WHERE invitation_id = ? AND wedding_id = ? AND status IN ('queued', 'ready')`).bind(invId, wid(c)).run(),
+    );
     // Their seats are free again.
     await afterCommit(() => c.env.DB.prepare(`DELETE FROM seat WHERE person_id IN (SELECT id FROM person WHERE invitation_id = ?)`).bind(invId).run());
     // And their shuttle seats (put back, they book again: the run may have filled meanwhile).
