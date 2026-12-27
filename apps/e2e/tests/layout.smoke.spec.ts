@@ -1361,3 +1361,11 @@ test('Family friend (Forge, 14 Dec): a guest category on the guest sheet and in 
   expect(await sideways(page)).toBeLessThanOrEqual(1);
   expect(problems).toEqual([]);
 });
+
+test('Sentinel 9 Dec (a): /admin/join with no link, or a made-up one, says the link has expired, not "Not found"', async ({ page }) => {
+  for (const path of ['/admin/join', '/admin/join?t=not-a-real-token']) {
+    await page.goto(path);
+    await expect(page.getByRole('alert')).toHaveText('This invitation has expired or was already used. Ask for a new link.', { timeout: 20_000 });
+    await expect(page.getByText('Not found', { exact: true })).toHaveCount(0);
+  }
+});
