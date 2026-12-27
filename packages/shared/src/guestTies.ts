@@ -11,6 +11,8 @@ export type GuestSide = (typeof GUEST_SIDES)[number];
 export const RELATIONS = [
   { key: 'family_immediate', label: 'Immediate family', kind: 'Family' },
   { key: 'family_extended', label: 'Extended family', kind: 'Family' },
+  // A friend of the family (Forge, 14 Dec): a friend, not family, for the seating rules.
+  { key: 'family_friend', label: 'Family friend', kind: 'Friend' },
   { key: 'friend_school', label: 'School friend', kind: 'Friend' },
   { key: 'friend_uni', label: 'Uni friend', kind: 'Friend' },
   { key: 'friend_childhood', label: 'Childhood friend', kind: 'Friend' },
@@ -117,6 +119,7 @@ export function parseSide(raw: string | null | undefined, names: { name1: string
 const RELATION_WORDS: [RegExp, Relation][] = [
   [/\b(ex|former|old|previous) ?(work|colleague|job|coworker|co worker)/, 'ex_work'],
   [/\b(work|colleague|coworker|co worker|office|boss|team ?mate at work|job)\b/, 'work'],
+  [/\b(family friends?|friends? of the family|friend of (mum|mom|dad|the parents|my parents|our parents))\b/, 'family_friend'],
   [/\b(immediate|parent|parents|mum|mom|dad|mother|father|brother|sister|sibling|siblings|son|daughter|grandparent|grandparents|nan|nanna|grandma|grandpa|step)/, 'family_immediate'],
   [/\b(extended|cousin|cousins|aunt|aunty|auntie|uncle|niece|nephew|in law|in laws|relative|relatives|family)\b/, 'family_extended'],
   [/\b(uni|university|college)\b/, 'friend_uni'],
