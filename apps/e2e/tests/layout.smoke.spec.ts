@@ -1391,3 +1391,16 @@ test('Sentinel 9 Dec (a): /admin/join with no link, or a made-up one, says the l
     await expect(page.getByText('Not found', { exact: true })).toHaveCount(0);
   }
 });
+
+test('Sentinel 9 Dec (b): on a phone, the sample Settings page’s Try the seating plan clears the bars along the bottom', async ({ page }, info) => {
+  test.skip(!phone(info.project.name), 'phone only (375 and 390)');
+  await page.goto('/admin/demo/account/settings');
+  const btn = page.getByRole('link', { name: 'Try the seating plan' });
+  await expect(btn).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(400);
+  const b = (await btn.boundingBox())!;
+  const barTop = await page.evaluate(() => Math.min(window.innerHeight, ...[...document.querySelectorAll('[data-tab-bar], [data-phone-actions]')].filter((e) => getComputedStyle(e).position === 'fixed' && e.getBoundingClientRect().height > 0).map((e) => e.getBoundingClientRect().top)));
+  expect(b.y + b.height, 'the button ends above the tab bar').toBeLessThanOrEqual(barTop + 0.5);
+  expect(b.height).toBeGreaterThanOrEqual(43.5);
+});
