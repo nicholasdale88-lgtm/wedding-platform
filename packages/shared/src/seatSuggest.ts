@@ -39,6 +39,7 @@ function relationGroup(rel: string, colleagues: boolean): string {
 const REL_LABEL: Record<string, string> = {
   family_immediate: 'immediate family',
   family_extended: 'extended family',
+  family_friend: 'family friends',
   friend_school: 'school friends',
   friend_uni: 'uni friends',
   friend_childhood: 'childhood friends',

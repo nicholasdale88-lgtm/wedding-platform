@@ -1362,3 +1362,24 @@ test('send-21: every page ends clear of the bars along the bottom; the guest chi
   await expect(page.getByRole('combobox', { name: 'What you do' })).toHaveValue('venue', { timeout: 20_000 });
   expect(problems).toEqual([]);
 });
+
+test('Family friend (Forge, 14 Dec): a guest category on the guest sheet and in the guest list’s filter; the filter finds them', async ({ page }, info) => {
+  const problems = await watch(page);
+  await page.goto('/admin/demo/wedding/guests');
+  const row = page.getByText('Priya Nair').first();
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await row.click();
+  const how = page.getByRole('combobox', { name: 'How they know you' });
+  if (!(await how.isVisible())) await page.getByText('More details', { exact: true }).click();
+  await expect(how.locator('option', { hasText: 'Family friend' })).toHaveCount(1);
+  await how.selectOption('family_friend');
+  await expect(how).toHaveValue('family_friend');
+  await page.keyboard.press('Escape');
+  if (phone(info.project.name)) await page.getByRole('button', { name: /^Filters/ }).click();
+  const filter = page.getByLabel('Knows you as');
+  await expect(filter.locator('option', { hasText: 'Family friend' })).toHaveCount(1);
+  await filter.selectOption('family_friend');
+  await expect(page.getByText(/^1 of \d+ invitations/)).toBeVisible();
+  expect(await sideways(page)).toBeLessThanOrEqual(1);
+  expect(problems).toEqual([]);
+});
