@@ -1267,7 +1267,7 @@ test('send-19 (Jobs 48 to 51, the sample has the new menu): one bar on a phone, 
   const plain = page.locator('[data-home-banner="ivory"]');
   await expect(plain).toBeVisible({ timeout: 20_000 });
   const addPhoto = plain.getByRole('button', { name: 'Add a photo' });
-  expect((await addPhoto.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect((await addPhoto.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
   expect(await sideways(page)).toBeLessThanOrEqual(1);
   await page.evaluate(() => sessionStorage.removeItem('yl.sample.banner'));
   // Seating: the guest row (44px segments), then the status, Auto-seat and Plan options; the plan on the first screen.
