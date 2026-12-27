@@ -92,21 +92,30 @@ export function ownVenueRoutes() {
     } else {
       f = { name: b.data.name, address: b.data.address, suburb: '', state: '', region: '', lat: b.data.lat, lon: b.data.lon, approx: 0, source: 'couple' };
     }
+    const update = (id: string) =>
+      db
+        .prepare(`UPDATE venues SET name = ?, name_key = ?, address = ?, suburb = ?, suburb_key = ?, state = ?, region = ?, lat = ?, lon = ?, approx = ?, source = ?, updated_at = ? WHERE id = ? AND wedding_id = ? AND visibility = 'private'`)
+        .bind(f.name, keyOf(f.name), f.address, f.suburb, keyOf(f.suburb), f.state, f.region, f.lat, f.lon, f.approx, f.source, now, id, wid(c))
+        .run();
     const mine = await ownVenueOf(db, wid(c));
     if (mine) {
-      await db
-        .prepare(`UPDATE venues SET name = ?, name_key = ?, address = ?, suburb = ?, suburb_key = ?, state = ?, region = ?, lat = ?, lon = ?, approx = ?, source = ?, updated_at = ? WHERE id = ? AND wedding_id = ? AND visibility = 'private'`)
-        .bind(f.name, keyOf(f.name), f.address, f.suburb, keyOf(f.suburb), f.state, f.region, f.lat, f.lon, f.approx, f.source, now, mine.id, wid(c))
-        .run();
+      await update(mine.id);
     } else {
       if (!(await allow(db, `own-venue:${wid(c)}`, 30, 86_400_000))) return err(c, 429, 'slow_down', 'Please try again tomorrow.');
-      await db
+      // Only when the wedding still has none, in the same statement: two first saves at the same moment (a double
+      // tap, two tabs) leave one venue, not two; the later one updates it.
+      const made = await db
         .prepare(
           `INSERT INTO venues (id, name, name_key, address, suburb, suburb_key, state, region, lat, lon, approx, visibility, wedding_id, source, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'private', ?, ?, ?, ?)`,
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'private', ?, ?, ?, ?
+            WHERE NOT EXISTS (SELECT 1 FROM venues WHERE visibility = 'private' AND wedding_id = ?)`,
         )
-        .bind(`vp_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`, f.name, keyOf(f.name), f.address, f.suburb, keyOf(f.suburb), f.state, f.region, f.lat, f.lon, f.approx, wid(c), f.source, now, now)
+        .bind(`vp_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`, f.name, keyOf(f.name), f.address, f.suburb, keyOf(f.suburb), f.state, f.region, f.lat, f.lon, f.approx, wid(c), f.source, now, now, wid(c))
         .run();
+      if (!made.meta.changes) {
+        const there = await ownVenueOf(db, wid(c));
+        if (there) await update(there.id);
+      }
     }
     const r = await ownVenueOf(db, wid(c));
     return c.json({ venue: r ? view(r) : null });

@@ -109,4 +109,18 @@ describe('the new couple menu and the Home banner photo', () => {
     expect((await flagsOf(w, boss)).homeBanner).toBeNull();
     expect((await call(`/a/w/${w}/home-banner`, {}, boss)).status).toBe(404);
   });
+  it('two photos chosen at the same moment (two tabs), or a photo and Remove: one banner, and no photo is left in storage with nothing pointing at it', async () => {
+    const boss = await login('owner@example.com', 'valley-2027');
+    const w = await wid(boss);
+    for (let round = 0; round < 3; round++) {
+      const rs = await Promise.all([put(w, jpeg(400, 10 + round), boss), put(w, jpeg(400, 20 + round), boss), put(w, jpeg(500, 30 + round), boss)]);
+      expect(rs.every((r) => r.status === 200)).toBe(true);
+      const now = (await t.db.prepare(`SELECT home_banner_key AS k FROM wedding WHERE id = ?`).bind(w).first<{ k: string }>())!.k;
+      expect([...store.keys()]).toEqual([now]);
+    }
+    const [a, b] = await Promise.all([put(w, jpeg(400, 99), boss), call(`/a/w/${w}/home-banner`, { method: 'DELETE' }, boss)]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    const now = (await t.db.prepare(`SELECT home_banner_key AS k FROM wedding WHERE id = ?`).bind(w).first<{ k: string | null }>())!.k;
+    expect([...store.keys()]).toEqual(now ? [now] : []);
+  });
 });

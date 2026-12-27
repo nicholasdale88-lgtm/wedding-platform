@@ -181,6 +181,9 @@ interface Wed {
   memberCookie?: string;
   /** A message ready to send from the couple's own phone (step 12o), for the cross-wedding probe. */
   phoneMsg?: string;
+  /** The couple's own venue's name and whether they have a Home banner photo (step 12p), for the cross-wedding probe. */
+  ownVenue?: string;
+  banner?: boolean;
   done: boolean;
 }
 
@@ -2099,6 +2102,82 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     w.phoneMsg = (await own()).ready[0]?.id;
   }
 
+  // 12p. Their own venue and the Home banner photo (send-19, merged 27 Dec). Own venue: none at first; half a pin,
+  //      a one-letter name and a venue not on the list are refused; added by hand (some first saves sent two to
+  //      four at once, as a double tap or two tabs: one venue, never two), it reads back and never shows in the
+  //      shared list's search; chosen from the list when there is one; taken away (twice is fine). Banner: not a
+  //      photo is refused; one to three photos chosen at the same moment leave one banner and nothing else in
+  //      storage; the same photo twice is one; served to the couple only; removed (and Remove with a photo at the
+  //      same moment leaves storage tidy). Another wedding can't read, change or remove either (crossProbes).
+  if (rng.chance(0.4)) {
+    type V = { venue: { name: string; address: string; lat: number | null; lon: number | null; listedId: string } | null };
+    const venue = async () => (await must(admin('/own-venue', 'GET', '/own-venue'), 200, 'own venue')).json<V>().venue;
+    const privateRows = async () => (await b.t.db.prepare(`SELECT COUNT(*) AS n FROM venues WHERE visibility = 'private' AND wedding_id = ?`).bind(w.id).first<{ n: number }>())?.n ?? -1;
+    check((await venue()) === null, 'no venue of their own at first');
+    check((await admin('/own-venue', 'PUT', '/own-venue', { name: 'Our place', lat: -33.4 })).status === 400, 'half a pin is refused');
+    check((await admin('/own-venue', 'PUT', '/own-venue', { name: 'X' })).status === 400, 'a one-letter venue name is refused');
+    check((await admin('/own-venue', 'PUT', '/own-venue', { listedId: 'vs_not_a_venue' })).status === 404, 'a venue not on the list is refused');
+    const names = Array.from({ length: rng.chance(0.5) ? rng.int(2, 4) : 1 }, (_, k) => `${rng.pick(['Gran’s farm', 'The back paddock', 'Uncle’s shed', 'Te Aroha hall', 'Ngọc’s garden 🌸'])} ${w.i}-${k}`);
+    const pin = rng.chance(0.7) ? { lat: -(rng.int(1200, 4300) / 100), lon: rng.int(11300, 15300) / 100 } : { lat: null, lon: null };
+    const puts = await Promise.all(names.map((name) => admin('/own-venue', 'PUT', '/own-venue', { name, address: rng.chance(0.5) ? `${rng.int(1, 999)} Example Road` : '', ...pin })));
+    check(puts.every((r) => r.status === 200), 'their own venue saves', () => puts.map((r) => `${r.status} ${r.text.slice(0, 80)}`).join(' | '));
+    const rows = await privateRows();
+    check(rows === 1, names.length > 1 ? `${names.length} first saves at the same moment leave one venue` : 'one venue of their own', () => `${rows} rows`);
+    const mine = await venue();
+    check(!!mine && names.includes(mine.name) && mine.lat === pin.lat && mine.lon === pin.lon && mine.listedId === '', 'their own venue reads back', () => JSON.stringify(mine));
+    if (mine) {
+      const q = encodeURIComponent(mine.name.split(' ').slice(0, 2).join(' '));
+      const hits = await admin('/own-venue/search', 'GET', `/own-venue/search?q=${q}`);
+      check(hits.status === 200 && !hits.text.includes(mine.name), 'their own venue is never in the shared list’s search', () => `${hits.status} ${hits.text.slice(0, 160)}`);
+      w.ownVenue = mine.name;
+    }
+    const listed = (await must(admin('/own-venue/search', 'GET', `/own-venue/search?q=${rng.pick(['estate', 'hall', 'garden', 'house', 'park'])}`), 200, 'venue search')).json<{ venues: { id: string; name: string }[] }>().venues;
+    if (listed.length && rng.chance(0.5)) {
+      const pick = rng.pick(listed);
+      const ch = await admin('/own-venue', 'PUT', '/own-venue', { listedId: pick.id });
+      const got = ch.status === 200 ? ch.json<V>().venue : null;
+      check(got?.listedId === pick.id && got.name === pick.name, 'a venue chosen from the list reads back', () => `${ch.status} ${ch.text.slice(0, 120)}`);
+      check((await privateRows()) === 1, 'choosing from the list changes their one venue, no second');
+      w.ownVenue = got?.name ?? w.ownVenue;
+    }
+    if (rng.chance(0.3)) {
+      check((await admin('/own-venue', 'DELETE', '/own-venue')).status === 200, 'their own venue is taken away');
+      check((await admin('/own-venue', 'DELETE', '/own-venue')).status === 200, 'taking it away twice is fine');
+      check((await venue()) === null && (await privateRows()) === 0, 'taken away, it’s gone');
+      w.ownVenue = undefined;
+    }
+
+    // The Home banner photo.
+    const photo = (fill: number, n = 300 + fill) => {
+      const x = new Uint8Array(n).fill(fill);
+      x.set([0xff, 0xd8, 0xff, 0xe0]);
+      return x;
+    };
+    const putPhoto = (bytes: Uint8Array) => call('PUT /a/w/:wid/home-banner', 'PUT', `/a/w/${w.id}/home-banner`, { cookie: w.cookie, bytes, headers: { 'content-type': 'image/jpeg', 'X-Photo-Upload': '1' } });
+    const stored = () => [...b.bucket.keys()].filter((k) => k.startsWith(`w/${w.id}/home-banner/`));
+    const pointed = async () => (await b.t.db.prepare(`SELECT home_banner_key AS k FROM wedding WHERE id = ?`).bind(w.id).first<{ k: string | null }>())?.k ?? null;
+    check((await putPhoto(new TextEncoder().encode('<svg>not a photo</svg>'))).status === 400, 'a banner that isn’t a photo is refused');
+    const fills = Array.from({ length: rng.int(1, 3) }, () => rng.int(1, 250));
+    const bs = await Promise.all(fills.map((f) => putPhoto(photo(f))));
+    check(bs.every((r) => r.status === 200), 'the banner photo saves', () => bs.map((r) => `${r.status} ${r.text.slice(0, 80)}`).join(' | '));
+    const k1 = await pointed();
+    check(!!k1 && JSON.stringify(stored()) === JSON.stringify([k1]), fills.length > 1 ? `${fills.length} banner photos at the same moment leave one, nothing else stored` : 'one banner photo stored', () => `${k1} vs ${JSON.stringify(stored())}`);
+    const again = await putPhoto(photo(fills[0]!));
+    check(again.status === 200 && stored().length === 1, 'the same banner photo again is one', () => `${again.status} ${stored().length}`);
+    const seen = await call('GET /a/w/:wid/home-banner', 'GET', `/a/w/${w.id}/home-banner`, { cookie: w.cookie });
+    check(seen.status === 200, 'the couple sees their banner photo', () => `${seen.status}`);
+    check((await call('GET /a/w/:wid/home-banner', 'GET', `/a/w/${w.id}/home-banner`)).status === 401, 'signed out, there’s no banner photo');
+    w.banner = true;
+    if (rng.chance(0.4)) {
+      const race = rng.chance(0.5);
+      const rs = await Promise.all([admin('/home-banner', 'DELETE', '/home-banner'), ...(race ? [putPhoto(photo(251))] : [])]);
+      check(rs.every((r) => r.status === 200), 'the banner photo is removed', () => rs.map((r) => `${r.status} ${r.text.slice(0, 80)}`).join(' | '));
+      const k2 = await pointed();
+      check(JSON.stringify(stored()) === JSON.stringify(k2 ? [k2] : []), race ? 'Remove and a new banner photo at the same moment leave storage tidy' : 'removed, the banner photo is gone from storage', () => `${k2} vs ${JSON.stringify(stored())}`);
+      w.banner = !!k2;
+    }
+  }
+
   // 13. Everything agrees everywhere.
   await checkAll(b, w, check, guests);
   w.done = true;
@@ -2374,6 +2453,20 @@ async function crossProbes(b: Batch, ws: Wed[], check: (i: number) => Check) {
       c((await call('POST /a/w/:wid/own-phone/:id/:what', 'POST', `/a/w/${a.id}/own-phone/${o.phoneMsg}/sent`, { cookie: a.cookie, body: {} })).status === 404, 'a couple can’t mark another wedding’s ready message');
       const still = await call('GET /a/w/:wid/own-phone', 'GET', `/a/w/${o.id}/own-phone`, { cookie: o.cookie });
       c(still.status === 200 && still.json<{ ready: { id: string }[] }>().ready.some((m) => m.id === o.phoneMsg), 'another wedding’s ready message is left as it was', () => `${still.status}`);
+    }
+    if (o.ownVenue) {
+      c((await call('GET /a/w/:wid/own-venue', 'GET', `/a/w/${o.id}/own-venue`, { cookie: a.cookie })).status === 404, 'a couple can’t read another wedding’s own venue');
+      c((await call('PUT /a/w/:wid/own-venue', 'PUT', `/a/w/${o.id}/own-venue`, { cookie: a.cookie, body: { name: 'Not yours' } })).status === 404, 'a couple can’t change another wedding’s own venue');
+      c((await call('DELETE /a/w/:wid/own-venue', 'DELETE', `/a/w/${o.id}/own-venue`, { cookie: a.cookie })).status === 404, 'a couple can’t remove another wedding’s own venue');
+      const mine = await call('GET /a/w/:wid/own-venue', 'GET', `/a/w/${a.id}/own-venue`, { cookie: a.cookie });
+      c(mine.status === 200 && !mine.text.includes(o.ownVenue), 'another wedding’s own venue never shows as ours', () => `${mine.status}`);
+      const still = await call('GET /a/w/:wid/own-venue', 'GET', `/a/w/${o.id}/own-venue`, { cookie: o.cookie });
+      c(still.status === 200 && still.json<{ venue: { name: string } | null }>().venue?.name === o.ownVenue, 'another wedding’s own venue is left as it was', () => `${still.status} ${still.text.slice(0, 120)}`);
+    }
+    if (o.banner) {
+      c((await call('GET /a/w/:wid/home-banner', 'GET', `/a/w/${o.id}/home-banner`, { cookie: a.cookie })).status === 404, 'a couple can’t see another wedding’s banner photo');
+      c((await call('DELETE /a/w/:wid/home-banner', 'DELETE', `/a/w/${o.id}/home-banner`, { cookie: a.cookie })).status === 404, 'a couple can’t remove another wedding’s banner photo');
+      c((await call('GET /a/w/:wid/home-banner', 'GET', `/a/w/${o.id}/home-banner`, { cookie: o.cookie })).status === 200, 'another wedding’s banner photo is left as it was');
     }
     if (o.calKey) c((await call('GET /cal/:wid/:key.ics', 'GET', `/cal/${a.id}/${o.calKey}.ics`)).status === 404, 'another wedding’s planner calendar key opens nothing here');
     if (o.photos[0]) c((await call('GET /a/w/:wid/photos/:id', 'GET', `/a/w/${a.id}/photos/${o.photos[0].id}`, { cookie: a.cookie })).status === 404, 'a couple can’t open another wedding’s photo');

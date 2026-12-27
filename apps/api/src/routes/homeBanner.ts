@@ -16,6 +16,25 @@ import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './aut
 type C = Context<AdminEnv>;
 const err = (c: C, status: 400 | 404 | 413 | 503, code: string, message: string) => c.json({ error: { code, message } }, status);
 
+const keyOf = async (db: D1Database, wid: string) => (await db.prepare(`SELECT home_banner_key AS k FROM wedding WHERE id = ?`).bind(wid).first<{ k: string | null }>())?.k ?? null;
+
+/**
+ * Point the wedding at this photo (or none), then delete the one it replaced. The swap only lands if the photo is
+ * still the one just read, so two saves at the same moment (two photos chosen in two tabs, or a photo and Remove)
+ * each delete what they replaced: no photo is left in storage with nothing pointing at it. False when it kept
+ * changing underneath (busy).
+ */
+async function swap(db: D1Database, media: R2Bucket | undefined, wid: string, key: string | null, at: string | null): Promise<boolean> {
+  for (let tries = 0; tries < 6; tries++) {
+    const was = await keyOf(db, wid);
+    const r = await db.prepare(`UPDATE wedding SET home_banner_key = ?, home_banner_at = ? WHERE id = ? AND home_banner_key IS ?`).bind(key, at, wid, was).run();
+    if (!r.meta.changes) continue;
+    if (was && was !== key) await media?.delete(was);
+    return true;
+  }
+  return false;
+}
+
 export async function homeBannerOf(db: D1Database, weddingId: string): Promise<{ at: string } | null> {
   const r = await db.prepare(`SELECT home_banner_key AS k, home_banner_at AS at FROM wedding WHERE id = ?`).bind(weddingId).first<{ k: string | null; at: string | null }>();
   return r?.k ? { at: r.at ?? '' } : null;
@@ -55,19 +74,14 @@ export function homeBannerRoutes() {
     // The same photo twice (a double tap) is one: its name is its own fingerprint.
     const id = hex(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 24);
     const key = `w/${wid(c)}/home-banner/${id}.${kind.ext}`;
-    const was = await db.prepare(`SELECT home_banner_key AS k FROM wedding WHERE id = ?`).bind(wid(c)).first<{ k: string | null }>();
-    if (was?.k !== key) await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: kind.type } });
+    if ((await keyOf(db, wid(c))) !== key) await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: kind.type } });
     const at = new Date().toISOString();
-    await db.prepare(`UPDATE wedding SET home_banner_key = ?, home_banner_at = ? WHERE id = ?`).bind(key, at, wid(c)).run();
-    if (was?.k && was.k !== key) await c.env.MEDIA.delete(was.k);
+    if (!(await swap(db, c.env.MEDIA, wid(c), key, at))) return err(c, 503, 'busy', 'Busy, try again.');
     return c.json({ ok: true, homeBanner: { at } });
   });
 
   app.delete('/', writer, async (c) => {
-    const db = c.env.DB;
-    const was = await db.prepare(`SELECT home_banner_key AS k FROM wedding WHERE id = ?`).bind(wid(c)).first<{ k: string | null }>();
-    await db.prepare(`UPDATE wedding SET home_banner_key = NULL, home_banner_at = NULL WHERE id = ?`).bind(wid(c)).run();
-    if (was?.k) await c.env.MEDIA?.delete(was.k);
+    if (!(await swap(c.env.DB, c.env.MEDIA, wid(c), null, null))) return err(c, 503, 'busy', 'Busy, try again.');
     return c.json({ ok: true, homeBanner: null });
   });
 

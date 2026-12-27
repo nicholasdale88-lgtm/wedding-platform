@@ -435,6 +435,21 @@ describe('venues', () => {
     expect((await search()).status).toBe(400);
   });
 
+  it('Job 12: two first saves of their own venue at the same moment (a double tap, two tabs) leave one venue, the later one kept', async () => {
+    const boss = await owner();
+    const wid = ((await json<{ weddings: { id: string }[] }>(await call('/a/me', {}, boss))).weddings[0]!).id;
+    const put = (name: string) => call(`/a/w/${wid}/own-venue`, { method: 'PUT', body: JSON.stringify({ name, address: '', lat: null, lon: null }) }, boss);
+    const rs = await Promise.all(['Gran’s farm', 'The back paddock', 'Uncle’s shed', 'The old hall'].map(put));
+    expect(rs.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    expect(await count(`visibility = 'private' AND wedding_id = '${wid}'`)).toBe(1);
+    const got = await json<{ venue: { name: string } }>(await call(`/a/w/${wid}/own-venue`, {}, boss));
+    expect(['Gran’s farm', 'The back paddock', 'Uncle’s shed', 'The old hall']).toContain(got.venue.name);
+    // A later save changes that same row.
+    expect((await put('The old hall')).status).toBe(200);
+    expect(await count(`visibility = 'private' AND wedding_id = '${wid}'`)).toBe(1);
+    expect((await json<{ venue: { name: string } }>(await call(`/a/w/${wid}/own-venue`, {}, boss))).venue.name).toBe('The old hall');
+  });
+
   it('venue photos (send-19): a vendor adds up to six photos to a venue they have worked at (R2); the venue page shows them with their name; off the list, they go', async () => {
     const store = new Map<string, { bytes: Uint8Array; type: string }>();
     const MEDIA = {
