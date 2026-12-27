@@ -257,6 +257,7 @@ async function enqueueCampaign(
 export async function flush(d: EngineDeps, w: WeddingCtx): Promise<FlushResult> {
   const result: FlushResult = { sent: 0, failed: 0 };
   if (w.paused) return { ...result, stopped: { reason: 'paused', error: 'Texts are paused' } };
+  if (w.qaTest) return { ...result, stopped: { reason: 'paused', error: 'A test account: texts are never sent' } };
   if (!w.sender) return { ...result, stopped: { reason: 'no-sender', error: 'No SMS sender number is set up' } };
   const provider = d.providerFor ? await d.providerFor(w.id) : d.provider;
   if (!provider) return { ...result, stopped: { reason: 'auth', error: NO_ACCOUNT } };
