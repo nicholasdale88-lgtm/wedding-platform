@@ -63,7 +63,7 @@ export const DEMO_HANDS_ON = new Set(['overview', 'guests', 'dietary', 'seating'
 export function DemoFeature({ tab }: { tab: string }) {
   const f = FEATURES[tab] ?? FEATURES.planner!;
   return (
-    <section aria-label={`${f.title} in the sample`} className="flex flex-col gap-4 max-w-[620px]">
+    <section aria-label={`${f.title} in the sample`} data-demo-feature className="flex flex-col gap-4 max-w-[620px] max-[759px]:pb-[calc(24px+env(safe-area-inset-bottom))]">
       <h1 className="m-0 font-display font-medium text-[clamp(30px,8vw,40px)] leading-[1.08]">{f.title}</h1>
       <span className="self-start py-1 px-3 rounded-full text-[12px] font-semibold tracking-[.06em] bg-[#f3ecd9] text-[#6b5320]">
         Included in {PLAN_INFO.complete.name}
@@ -77,10 +77,10 @@ export function DemoFeature({ tab }: { tab: string }) {
         The sample lets you try your guest list, dietary needs and seating hands-on. This part works with your own wedding: start one free, set everything up, and only pay when you’re ready to send.
       </div>
       <div className="flex flex-wrap gap-2">
-        <a href="/#start" className="py-3 px-6 rounded-full no-underline text-[15px] font-semibold" style={{ background: '#3a2532', color: '#fbf8f2' }}>
+        <a href="/#start" className="inline-flex items-center min-h-[44px] py-3 px-6 rounded-full no-underline text-[15px] font-semibold" style={{ background: '#3a2532', color: '#fbf8f2' }}>
           Start your wedding
         </a>
-        <Link to="/admin/demo/wedding/seating" className="py-3 px-6 rounded-full no-underline text-[15px] border border-[#e3cfc6] text-[#3a2532]">
+        <Link to="/admin/demo/wedding/seating" className="inline-flex items-center min-h-[44px] py-3 px-6 rounded-full no-underline text-[15px] border border-[#e3cfc6] text-[#3a2532]">
           Try the seating plan
         </Link>
       </div>
