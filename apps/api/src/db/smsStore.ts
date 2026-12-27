@@ -1,4 +1,5 @@
 import { defaultInvitesFrom, guidesOf } from '@wp/shared';
+import { TEST_WEDDING_SQL } from '../lib/qaTest';
 import type { EventFacts } from '../sms/smart';
 import { clearDietIfDeclinedAll, clearMealsIfDeclined, releaseShuttlesIfDeclined, unseatIfNotComing } from '../lib/seatingRules';
 import type { SmsStore } from '../sms/store';
@@ -27,7 +28,7 @@ export class D1SmsStore implements SmsStore {
   // ---------------------------------------------------------------- reads
 
   async weddings() {
-    return (await this.all<WeddingRow>(`SELECT *, (SELECT MIN(e.starts_at) FROM event e WHERE e.wedding_id = wedding.id AND e.deleted_at IS NULL) AS first_event FROM wedding WHERE deleted_at IS NULL`)).map((w) => this.toWedding(w));
+    return (await this.all<WeddingRow>(`SELECT *, (SELECT MIN(e.starts_at) FROM event e WHERE e.wedding_id = wedding.id AND e.deleted_at IS NULL) AS first_event, ${TEST_WEDDING_SQL('wedding')} AS qa_test FROM wedding WHERE deleted_at IS NULL`)).map((w) => this.toWedding(w));
   }
 
   async activeWeddings(nowIso: string, limit: number) {
@@ -39,7 +40,7 @@ export class D1SmsStore implements SmsStore {
     // until they're built, then it waits its turn behind weddings still waiting (40 a run).
     const lastDay = new Date(now - 24 * 3_600_000).toISOString();
     const rows = await this.all<WeddingRow & { urgent: number }>(
-      `SELECT w.*, (SELECT MIN(e.starts_at) FROM event e WHERE e.wedding_id = w.id AND e.deleted_at IS NULL) AS first_event,
+      `SELECT w.*, (SELECT MIN(e.starts_at) FROM event e WHERE e.wedding_id = w.id AND e.deleted_at IS NULL) AS first_event, ${TEST_WEDDING_SQL('w')} AS qa_test,
               (EXISTS (SELECT 1 FROM sms_out o WHERE o.wedding_id = w.id AND o.status IN ('queued', 'sending'))
                 OR EXISTS (SELECT 1 FROM email_out m WHERE m.wedding_id = w.id AND m.status = 'queued')
                 OR EXISTS (SELECT 1 FROM campaign_slot s JOIN campaign c ON c.id = s.campaign_id
@@ -64,7 +65,7 @@ export class D1SmsStore implements SmsStore {
   }
 
   async wedding(id: string) {
-    const [w] = await this.all<WeddingRow>(`SELECT *, (SELECT MIN(e.starts_at) FROM event e WHERE e.wedding_id = wedding.id AND e.deleted_at IS NULL) AS first_event FROM wedding WHERE id = ? AND deleted_at IS NULL`, id);
+    const [w] = await this.all<WeddingRow>(`SELECT *, (SELECT MIN(e.starts_at) FROM event e WHERE e.wedding_id = wedding.id AND e.deleted_at IS NULL) AS first_event, ${TEST_WEDDING_SQL('wedding')} AS qa_test FROM wedding WHERE id = ? AND deleted_at IS NULL`, id);
     return w ? this.toWedding(w) : null;
   }
 
@@ -409,7 +410,7 @@ export class D1SmsStore implements SmsStore {
   private toWedding(w: WeddingRow): WeddingCtx {
     return {
       id: w.id, slug: w.slug, name1: w.name1, name2: w.name2, timezone: w.timezone, quietStart: w.quiet_start, quietEnd: w.quiet_end,
-      paused: !!w.sms_paused, sender: w.sms_sender, adminMobile: w.admin_mobile, dailyCap: w.sms_daily_cap, rateX100: w.sms_rate_cents_x100,
+      paused: !!w.sms_paused, qaTest: !!(w as WeddingRow & { qa_test?: number }).qa_test, sender: w.sms_sender, adminMobile: w.admin_mobile, dailyCap: w.sms_daily_cap, rateX100: w.sms_rate_cents_x100,
       walletCredits: w.wallet_credits, optOutFooter: w.sms_optout_footer, baseUrl: this.baseUrl,
       replies: parseJson(w.sms_replies, {}),
       plan: w.plan === 'basic' ? 'free' : w.plan, // Basic, paid or not: no texts

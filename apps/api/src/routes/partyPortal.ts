@@ -248,7 +248,7 @@ export function partyPortalRoutes() {
       // By email (to the address they sign in with), and by text to the mobile on their invitation.
       if (byEmail) {
         const m = buttonEmail({ heading: 'Reset your password', lines: [`Here’s a link to choose a new password for ${couple(w)}’s wedding party page. It works for 48 hours.`], button: 'Choose a new password', link, footer: 'Didn’t ask for this? Ignore it: your password stays the same.' });
-        await sendEmail(c.env, { to: acc.email!, subject: `${couple(w)}’s wedding party: reset your password`, ...m });
+        await sendEmail(c.env, { weddingId: w.id, to: acc.email!, subject: `${couple(w)}’s wedding party: reset your password`, ...m });
       }
       const d = engineDeps(c.env);
       const ctx = phone ? await d.store.wedding(w.id) : null;
@@ -404,7 +404,7 @@ export function partyAccountRoutes() {
         link,
         footer: 'The link works for 14 days. If it runs out, ask them for a new one.',
       });
-      emailed = await sendEmail(c.env, { to, subject: `${cp}: welcome to the wedding party`, ...m });
+      emailed = await sendEmail(c.env, { weddingId: wid(c), to, subject: `${cp}: welcome to the wedding party`, ...m });
     }
     return c.json({ link, expires, phone: p.phone ?? '', emailed, email: to ?? '' });
   });
@@ -439,7 +439,7 @@ export function partyAccountRoutes() {
     let emailed = false;
     if (acc.email && emailReady(c.env)) {
       const m = buttonEmail({ heading: 'A new password', lines: [`Here’s a link to choose a new password for your wedding party page. It works for 48 hours.`], button: 'Choose a new password', link });
-      emailed = await sendEmail(c.env, { to: acc.email, subject: 'Your wedding party page: choose a new password', ...m });
+      emailed = await sendEmail(c.env, { weddingId: wid(c), to: acc.email, subject: 'Your wedding party page: choose a new password', ...m });
     }
     return c.json({ link, phone: p.phone ?? '', emailed, email: acc.email ?? '' });
   });

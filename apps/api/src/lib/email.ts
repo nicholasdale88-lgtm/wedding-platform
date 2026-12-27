@@ -1,4 +1,5 @@
 import type { Env } from '../env';
+import { isTestAddress, isTestWedding } from './qaTest';
 import { sendSes } from './ses';
 import { isSuppressed } from './suppression';
 
@@ -58,9 +59,11 @@ export const plainHtml = (text: string) =>
  */
 export async function sendEmail(
   env: Env,
-  m: { to: string; subject: string; text: string; html: string; replyTo?: string[]; from?: string; headers?: Record<string, string> },
+  m: { to: string; subject: string; text: string; html: string; replyTo?: string[]; from?: string; headers?: Record<string, string>; weddingId?: string },
 ): Promise<boolean> {
   if (!emailReady(env)) return false;
+  // QA test accounts (YL-09): never to an .invalid address, and nothing at all for a test wedding.
+  if (isTestAddress(m.to) || (await isTestWedding(env.DB, m.weddingId))) return false;
   // Never to an address on the remove-me list (send-12). A database without the list yet: send as before.
   if (env.DB && (await isSuppressed(env.DB, m.to).catch(() => false))) return false;
   try {

@@ -105,7 +105,7 @@ async function sendOut(env: Env, weddingId: string, address: string, o: Outgoing
       failed.push(to);
       continue;
     }
-    const ok = await sendEmail(env, { to, from: me.from, replyTo: me.replyTo, subject: o.subject, text: o.text, html: o.html ?? plainHtml(o.text), headers });
+    const ok = await sendEmail(env, { weddingId, to, from: me.from, replyTo: me.replyTo, subject: o.subject, text: o.text, html: o.html ?? plainHtml(o.text), headers });
     (ok ? sent : failed).push(to);
   }
   if (sent.length) {

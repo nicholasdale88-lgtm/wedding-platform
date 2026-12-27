@@ -125,7 +125,7 @@ export function testSendRoutes(deps: (env: Env) => EngineDeps) {
       if (!emailReady(c.env)) return out('preview', 'Email isn’t switched on yet, so here’s exactly what they’d get.');
       const address = await ensureAddress(c.env, w.id).catch(() => '');
       const from = await senderOf(c.env, w.id, address);
-      const ok = await sendEmail(c.env, { to: me, from: from.from, replyTo: from.replyTo, subject: preview.subject ?? 'TEST', text: preview.text, html: preview.html ?? plainHtml(preview.text) });
+      const ok = await sendEmail(c.env, { weddingId: w.id, to: me, from: from.from, replyTo: from.replyTo, subject: preview.subject ?? 'TEST', text: preview.text, html: preview.html ?? plainHtml(preview.text) });
       return ok ? out('sent', `Test email sent to ${me}.`, { to: me }) : out('preview', 'The email service didn’t take it just now. Here’s what it looks like; try again in a minute.');
     }
     const mobile = w.adminMobile;

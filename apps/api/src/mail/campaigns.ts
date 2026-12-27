@@ -167,7 +167,7 @@ export async function flushEmail(env: Env, d: EngineDeps, w: WeddingCtx, address
       out.waiting++;
       continue;
     }
-    const ok = await sendEmail(env, { to: row.to_addr, from: me.from, replyTo: me.replyTo, subject: row.subject, text: row.body, html: plainHtml(row.body) });
+    const ok = await sendEmail(env, { weddingId: w.id, to: row.to_addr, from: me.from, replyTo: me.replyTo, subject: row.subject, text: row.body, html: plainHtml(row.body) });
     await db
       .prepare(`UPDATE email_out SET status = ?, sent_at = ?, error = ? WHERE id = ?`)
       .bind(ok ? 'sent' : 'failed', ok ? new Date().toISOString() : null, ok ? null : 'The email service didn’t take it', row.id)
