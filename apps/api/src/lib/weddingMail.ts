@@ -173,7 +173,7 @@ export async function sendCopies(env: Env, weddingId: string, email: { id: strin
   let sent = 0;
   for (const p of people) {
     if (!(await takeMail(env, weddingId))) break;
-    if (await sendEmail(env, { to: p.email, from: me.from, replyTo: [replyTo], subject: email.subject || '(no subject)', text, html: plainHtml(text) })) sent++;
+    if (await sendEmail(env, { weddingId, to: p.email, from: me.from, replyTo: [replyTo], subject: email.subject || '(no subject)', text, html: plainHtml(text) })) sent++;
   }
   return sent;
 }
