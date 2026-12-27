@@ -398,8 +398,19 @@ export function seatingRoutes() {
     if (!body.success) return err(c, 400, 'invalid', 'Choose an event.');
     const loaded = await load(c, body.data.event);
     if (!loaded || loaded.view.event.key !== body.data.event) return err(c, 404, 'not_found', 'That event no longer exists.');
-    if (loaded.view.version !== v) return err(c, 409, 'conflict', 'Save your changes (or reload) before publishing.');
     const db = c.env.DB;
+    if (loaded.view.version !== v) {
+      // The same publish sent again by the page, after a "busy" answer that came once it had all landed: the wedding's
+      // last change is this very publish (same moment, in the last two minutes), so it's done (stress seed 20261208).
+      const mine =
+        loaded.view.version === v + 1 &&
+        (await db
+          .prepare(`SELECT 1 AS ok FROM wedding w JOIN seat_publish p ON p.event_id = ?1 WHERE w.id = ?2 AND p.published_at = w.updated_at AND p.published_by = ?3 AND p.published_at > ?4`)
+          .bind(loaded.eventId, wid(c), c.get('user').id, new Date(Date.now() - 120_000).toISOString())
+          .first<{ ok: number }>());
+      if (mine) return c.json(loaded.view);
+      return err(c, 409, 'conflict', 'Save your changes (or reload) before publishing.');
+    }
     const now = new Date().toISOString();
     // A "busy" answer after the claim landed still publishes, first time (as a save does).
     if (!(await claimVersion(db, wid(c), v, now))) return err(c, 409, 'conflict', 'Updated elsewhere, reloaded.');

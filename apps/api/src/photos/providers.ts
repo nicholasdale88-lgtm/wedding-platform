@@ -12,7 +12,6 @@ import type { Env } from '../env';
  */
 
 export type ProviderKey = 'gdrive' | 'gphotos' | 'dropbox' | 'onedrive';
-export const PROVIDERS: ProviderKey[] = ['gdrive', 'gphotos', 'dropbox', 'onedrive'];
 export const PROVIDER_NAME: Record<ProviderKey, string> = { gdrive: 'Google Drive', gphotos: 'Google Photos', dropbox: 'Dropbox', onedrive: 'OneDrive' };
 
 export interface Tokens {

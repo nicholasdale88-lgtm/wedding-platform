@@ -19,6 +19,8 @@ type C = Context<AdminEnv>;
 const err = (c: C, status: 400 | 401 | 403 | 404 | 409 | 410 | 429, code: string, message: string) => c.json({ error: { code, message } }, status);
 const now = () => new Date().toISOString();
 const INVITE_DAYS = 14;
+/** SQL for a membership row (its wedding bound as ?n): it isn't an owner, or another owner stays. */
+const keepsAnOwner = (n: number) => `(role != 'owner' OR (SELECT COUNT(*) FROM membership WHERE wedding_id = ?${n} AND role = 'owner') > 1)`;
 const STATES = ['ACT', 'NSW', 'NT', 'QLD', 'SA', 'TAS', 'VIC', 'WA', 'Overseas'] as const;
 const HEARD = ['Instagram', 'TikTok', 'Facebook', 'Google', 'A friend', 'Our venue', 'A wedding expo', 'Other'] as const;
 
@@ -207,7 +209,13 @@ export function accountRoutes() {
         `INSERT INTO membership (wedding_id, user_id, role, relation) VALUES (?, ?, ?, ?) ON CONFLICT (wedding_id, user_id) DO UPDATE SET role = CASE WHEN membership.role = 'owner' THEN 'owner' ELSE excluded.role END, relation = CASE WHEN excluded.relation = '' THEN membership.relation ELSE excluded.relation END`,
       ).bind(inv.wedding_id, user.id, inv.role, inv.relation),
     );
-    await c.env.DB.batch(stmts);
+    try {
+      await c.env.DB.batch(stmts);
+    } catch (e) {
+      // Not joined after all (the database was busy, say): the link works again for the retry.
+      await c.env.DB.prepare(`UPDATE member_invite SET accepted_at = NULL WHERE id = ? AND accepted_at = ?`).bind(inv.id, stamp).run().catch(() => undefined);
+      throw e;
+    }
     return c.json(await signIn(c, user));
   });
 
@@ -335,8 +343,15 @@ export function memberRoutes() {
     }
     if (uid === (await mainAccountOf(c.env.DB, wid(c))) && uid !== c.get('user').id) return err(c, 403, 'main_account', 'The main account (payments) stays an owner.');
     if (body.data.role !== 'owner' && (await lastOwner(c, uid))) return err(c, 409, 'last_owner', 'Someone else must be an owner first.');
-    const r = await c.env.DB.prepare(`UPDATE membership SET role = ?, relation = COALESCE(?, relation) WHERE wedding_id = ? AND user_id = ?`).bind(body.data.role, body.data.relation ?? null, wid(c), uid).run();
-    return r.meta.changes ? c.json({ ok: true }) : err(c, 404, 'not_found', 'They aren’t part of this wedding.');
+    // The owner count is checked again in the same statement: two owners stepping down at the same moment
+    // can't leave the wedding with none.
+    const r = await c.env.DB.prepare(
+      `UPDATE membership SET role = ?1, relation = COALESCE(?2, relation) WHERE wedding_id = ?3 AND user_id = ?4 AND (?1 = 'owner' OR ${keepsAnOwner(3)})`,
+    )
+      .bind(body.data.role, body.data.relation ?? null, wid(c), uid)
+      .run();
+    if (r.meta.changes) return c.json({ ok: true });
+    return (await lastOwner(c, uid)) ? err(c, 409, 'last_owner', 'Someone else must be an owner first.') : err(c, 404, 'not_found', 'They aren’t part of this wedding.');
   });
 
   /** Remove someone (owners), or leave yourself. Never the last owner. */
@@ -345,8 +360,9 @@ export function memberRoutes() {
     if (uid !== c.get('user').id && c.get('role') !== 'owner') return err(c, 403, 'forbidden', "Your role can't do that.");
     if (uid !== c.get('user').id && uid === (await mainAccountOf(c.env.DB, wid(c)))) return err(c, 403, 'main_account', 'The main account (payments) can’t be removed.');
     if (await lastOwner(c, uid)) return err(c, 409, 'last_owner', 'Someone else must be an owner first.');
-    const r = await c.env.DB.prepare(`DELETE FROM membership WHERE wedding_id = ? AND user_id = ?`).bind(wid(c), uid).run();
-    return r.meta.changes ? c.json({ ok: true }) : err(c, 404, 'not_found', 'They aren’t part of this wedding.');
+    const r = await c.env.DB.prepare(`DELETE FROM membership WHERE wedding_id = ?1 AND user_id = ?2 AND ${keepsAnOwner(1)}`).bind(wid(c), uid).run();
+    if (r.meta.changes) return c.json({ ok: true });
+    return (await lastOwner(c, uid)) ? err(c, 409, 'last_owner', 'Someone else must be an owner first.') : err(c, 404, 'not_found', 'They aren’t part of this wedding.');
   });
 
   async function lastOwner(c: C, uid: string) {

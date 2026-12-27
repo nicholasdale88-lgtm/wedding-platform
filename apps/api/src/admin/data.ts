@@ -196,7 +196,8 @@ export async function loadWedding(db: D1Database, weddingId: string): Promise<We
       campaignId: s.campaign_id, sendAt: s.send_at, status: s.status, lastError: s.last_error,
     })),
     inboxNeedsYou: Number((inbox!.results[0] as { n: number } | undefined)?.n ?? 0),
-    phoneReady: Number((await db.prepare(`SELECT COUNT(*) AS n FROM email_out WHERE wedding_id = ? AND kind = 'phone' AND status = 'ready'`).bind(weddingId).first<{ n: number }>())?.n ?? 0),
+    phoneReady: Number((await db.prepare(`SELECT COUNT(*) AS n FROM email_out o WHERE o.wedding_id = ? AND o.kind = 'phone' AND o.status = 'ready'
+                   AND (o.invitation_id IS NULL OR EXISTS (SELECT 1 FROM invitation li WHERE li.id = o.invitation_id AND li.deleted_at IS NULL))`).bind(weddingId).first<{ n: number }>())?.n ?? 0),
     tables: (tb!.results as { id: string; event_id: string; name: string }[]).map((t) => ({ id: t.id, eventId: t.event_id, name: t.name })),
   };
 }

@@ -96,20 +96,6 @@ export function guidesOf(raw: unknown, eventKeys: string[]): Record<string, Guid
 /** The guide page's design for a style: catalogue prefix. */
 export const GUIDE_PAGE = { reception: 'gd', dayout: 'g30' } as const;
 
-/** WMO weather code -> a word or two (Open-Meteo). */
-export function weatherWords(code: number): string {
-  if (code === 0) return 'Sunny';
-  if (code <= 2) return 'Mostly sunny';
-  if (code === 3) return 'Cloudy';
-  if (code === 45 || code === 48) return 'Foggy';
-  if (code >= 51 && code <= 57) return 'Drizzle';
-  if (code >= 61 && code <= 67) return 'Rain';
-  if (code >= 71 && code <= 77) return 'Snow';
-  if (code >= 80 && code <= 82) return 'Showers';
-  if (code >= 95) return 'Storms';
-  return 'Mixed';
-}
-
 export interface Forecast {
   summary: string;
   /** e.g. "Top of 27°" */

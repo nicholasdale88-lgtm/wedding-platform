@@ -96,6 +96,22 @@ describe('a save the database reports busy after it landed', () => {
     expect(row!.n).toBeGreaterThan(0);
   });
 
+  // 8 December (stress run, seed 20261208, wedding 506): the publish landed but "busy" came back at the very end, so the
+  // page's retry (same If-Match) found the version moved and was told "Save your changes (or reload) before publishing".
+  it('seating: a publish sent again after it landed is fine; a stale one after a later save still isn’t', async () => {
+    const before = (await (await call('/seating?event=wedding')).json()) as { version: number };
+    const publish = (v: number) => call('/seating/publish', { method: 'POST', headers: { 'If-Match': String(v) }, body: JSON.stringify({ event: 'wedding' }) });
+    expect((await publish(before.version)).status).toBe(200);
+    const again = await publish(before.version);
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as { version: number }).version).toBe(before.version + 1);
+    const cur = (await (await call('/seating?event=wedding')).json()) as { version: number; tables: unknown[] };
+    const saved = await call('/seating', { method: 'PUT', headers: { 'If-Match': String(cur.version) }, body: JSON.stringify({ event: 'wedding', aspect: '4 / 3', tables: [{ id: crypto.randomUUID(), name: 'Table 9', shape: 'round', dir: 'h', len: 30, x: 20, y: 20, seats: 10 }], areas: [], seats: {} }) });
+    expect(saved.status).toBe(200);
+    const stale = await publish(before.version + 1);
+    expect(stale.status).toBe(409);
+  });
+
   /** The first batch with a statement matching `pattern` saves, then its answer is lost. */
   const loseBatchAnswer = (pattern: RegExp) => {
     const state = { failed: false };

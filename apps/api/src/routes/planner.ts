@@ -99,8 +99,10 @@ export async function bookedSuppliers(db: D1Database, weddingId: string): Promis
     readDoc(db, weddingId, 'budget', ''),
     readDoc(db, weddingId, 'ceremony', ''),
     members(db, weddingId),
-    db.prepare(`SELECT COALESCE(NULLIF(u.name, ''), u.first_name, 'Celebrant') AS name FROM membership m JOIN user u ON u.id = m.user_id WHERE m.wedding_id = ? AND m.relation = 'celebrant'`).bind(weddingId).all<{ name: string }>(),
-    db.prepare(`SELECT venue FROM event WHERE wedding_id = ? AND deleted_at IS NULL ORDER BY sort LIMIT 1`).bind(weddingId).first<{ venue: string | null }>(),
+    // Each read in its own async step: one that fails as it's made rejects here, never leaving the others unheard.
+    (async () =>
+      db.prepare(`SELECT COALESCE(NULLIF(u.name, ''), u.first_name, 'Celebrant') AS name FROM membership m JOIN user u ON u.id = m.user_id WHERE m.wedding_id = ? AND m.relation = 'celebrant'`).bind(weddingId).all<{ name: string }>())(),
+    (async () => db.prepare(`SELECT venue FROM event WHERE wedding_id = ? AND deleted_at IS NULL ORDER BY sort LIMIT 1`).bind(weddingId).first<{ venue: string | null }>())(),
   ]);
   const celebrants = [
     ...party.filter((m) => /celebrant|officiant/i.test(m.role)).map((m) => m.name),
