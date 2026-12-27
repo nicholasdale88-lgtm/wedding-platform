@@ -165,3 +165,11 @@ Nick approved both (30 Nov). Off by default: nothing below shows until the compa
 | # | Screen | What differs | Why | Status |
 |---|---|---|---|---|
 | FF1 | Guest sheet (How they know you), guest list filter (Knows you as), bulk change, spreadsheet import and export, seating groups | A new category, **Family friend**, with the friends (not family, so the family seating rules don't treat them as relatives). A spreadsheet's "family friend", "friend of the family" or "friend of mum" is read as it. | Forge job 1. | Awaiting sign-off |
+
+## 27 Dec 2026: QA test couple (YL-09) and Sentinel's 9 Dec retest
+
+| # | Screen | What differs | Why | Status |
+|---|---|---|---|---|
+| QA1 | Couple admin, every page (a QA test account only) | A small "TEST account · no email or text is ever sent" label above the page. A test account is one whose owner signs in with an address under the reserved .invalid domain; real couples never see it. | YL-09. | Awaiting sign-off |
+| QA2 | /admin/join with no link or a wrong one | "This invitation has expired or was already used. Ask for a new link." (was a bare Not found). | Sentinel 9 Dec (a). | Awaiting sign-off |
+| QA3 | Sample Settings on a phone | Try the seating plan and Start your wedding sit clear of the bars along the bottom (with the safe area); both 44px. | Sentinel 9 Dec (b). | Awaiting sign-off |

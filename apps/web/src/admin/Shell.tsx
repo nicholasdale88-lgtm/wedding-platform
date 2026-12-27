@@ -508,6 +508,12 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
   const { items, tab } = useMenu();
   const go = useNavigate();
   const demo = wid === DEMO_WID;
+  // YL-09: a QA test account says so on every page (nothing is ever sent for it).
+  const qaTag = o?.wedding.qaTest ? (
+    <p role="note" data-qa-test className="m-0 mb-4 self-start inline-flex items-center gap-2 py-1 px-3 rounded-full text-[12px] font-semibold tracking-[.08em] bg-[#fbe9e4] text-[#7a2e20]">
+      TEST account · no email or text is ever sent
+    </p>
+  ) : null;
   const oneBar = useOneBarFlag(wid, o);
   const me = useMe();
   const staff = !demo && !!(me?.user.superAdmin || me?.user.staff);
@@ -597,6 +603,7 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
               </header>
               <main className="min-w-0 px-4" style={{ paddingTop: `calc(${TITLE_H + 16}px + env(safe-area-inset-top))`, paddingBottom: bottomBarsPad(below + 40) }}>
                 {demo && <DemoBar inline />}
+                {qaTag}
                 {children}
               </main>
               {actionSlot}
@@ -621,7 +628,8 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
           <main className="min-w-0 pt-5 px-4" style={{ paddingBottom: bottomBarsPad(below + 40) }}>
             {demo && <DemoBar inline />}
             <BackBar />
-            {children}
+            {qaTag}
+                {children}
           </main>
           {/* The page's main actions (PhoneActions), just above the tab bar (and the sample's bar). */}
           {actionSlot}
@@ -658,7 +666,8 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
                 </div>
                 {askButton('light')}
               </div>
-              {children}
+              {qaTag}
+                {children}
             </div>
           </main>
           {more && <MorePanel name={name} staff={staff} onAsk={() => setAsk(true)} onClose={() => setMore(false)} onSignOut={signOut} onFeedback={demo ? undefined : () => setFeedback(true)} />}
@@ -702,7 +711,8 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
       <main className={`min-w-0 pt-9 px-[clamp(20px,4vw,48px)] ${wid === DEMO_WID ? 'pb-[110px]' : 'pb-[60px]'}`}>
         <div className="max-w-[1180px] mx-auto">
           <BackBar />
-          {children}
+          {qaTag}
+                {children}
         </div>
       </main>
       {wid === DEMO_WID ? <DemoBar beside /> : <FeedbackButton wid={wid} />}
