@@ -1380,7 +1380,9 @@ test('Family friend (Forge, 14 Dec): a guest category on the guest sheet and in 
   await first.fill('Fran');
   await first.press('Tab');
   const how = sheet.getByRole('combobox', { name: 'How they know you' });
-  if (!(await how.isVisible())) await sheet.getByText('More details', { exact: true }).click();
+  // Phones: the field is folded under More details (closed for a new guest).
+  const more = sheet.locator('details', { hasText: 'More details' }).first();
+  if ((await more.count()) && !(await more.evaluate((el) => (el as HTMLDetailsElement).open))) await more.locator('summary').first().click();
   await expect(how.locator('option', { hasText: 'Family friend' })).toHaveCount(1);
   await how.selectOption('family_friend');
   await expect(how).toHaveValue('family_friend');
