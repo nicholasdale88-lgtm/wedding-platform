@@ -391,4 +391,97 @@ describe('venues', () => {
     await stage('lost');
     expect(await count()).toBe(0);
   });
+
+  it('Job 12 (minimum): a couple adds their own venue (name, address, pin) or chooses one from the list; only they see it; the finder measures from it when the event has no pin', async () => {
+    await seedOne({ id: 'vs_lookout', name: 'The Lookout', suburb: 'Glenworth Valley', state: 'NSW', region: 'central-coast' });
+    const jess = cookieOf(await join({ name: 'Wildflower Studio', category: 'florist', region: 'central-coast', email: 'jess@wildflower.example' }));
+    await join({ name: 'Near Blooms', category: 'florist', region: 'central-coast', email: 'near@blooms.example' });
+    expect((await call('/a/vendor/venues', { method: 'POST', body: JSON.stringify({ venueId: 'vs_lookout', list: 'worked' }) }, jess)).status).toBe(200);
+    const boss = await owner();
+    const wid = ((await json<{ weddings: { id: string }[] }>(await call('/a/me', {}, boss))).weddings[0]!).id;
+    // No pin on any event, and no venue name to match by.
+    await t.db.prepare(`UPDATE wedding SET guide = '{}' WHERE id = ?`).bind(wid).run();
+    await t.db.prepare(`UPDATE event SET venue = '' WHERE wedding_id = ?`).bind(wid).run();
+    const search = () => call(`/a/w/${wid}/planner/vendors/search?category=florist&km=50&map=0`, {}, boss);
+    const none = await search();
+    expect(none.status).toBe(400);
+    expect((await json<{ error: { code: string } }>(none)).error.code).toBe('no_venue');
+    expect((await json<{ venue: null }>(await call(`/a/w/${wid}/own-venue`, {}, boss))).venue).toBeNull();
+    // Added by hand: a backyard (its address stays with them), pinned near Gosford.
+    const put = (b: Record<string, unknown>) => call(`/a/w/${wid}/own-venue`, { method: 'PUT', body: JSON.stringify(b) }, boss);
+    expect((await put({ name: 'Mum’s place', address: '1 Example Road', lat: -33.42 })).status).toBe(400); // half a pin
+    const own = await json<{ venue: { name: string; lat: number; approx: boolean; listedId: string } }>(await put({ name: 'Mum’s place', address: '1 Example Road', lat: -33.42, lon: 151.34 }));
+    expect(own.venue).toMatchObject({ name: 'Mum’s place', lat: -33.42, approx: false, listedId: '' });
+    expect(await count(`visibility = 'private' AND wedding_id = '${wid}' AND slug IS NULL`)).toBe(1);
+    const near = await json<{ worked: { name: string }[]; listed: { name: string }[] }>(await search());
+    expect(near.worked).toEqual([]);
+    expect(near.listed.map((h) => h.name).sort()).toEqual(['Near Blooms', 'Wildflower Studio']);
+    // Never in the shared list or anyone's search.
+    expect(JSON.stringify(await json(await call('/directory/venues?q=mum')))).not.toContain('Mum');
+    expect(JSON.stringify(await json(await call(`/a/w/${wid}/own-venue/search?q=mum`, {}, boss)))).not.toContain('Mum');
+    // Chosen from the list instead: one row still (updated), the area's centre as an approximate pin, and the
+    // vendors who've worked at that venue come first.
+    const hits = await json<{ venues: { id: string; name: string }[] }>(await call(`/a/w/${wid}/own-venue/search?q=lookout`, {}, boss));
+    expect(hits.venues.map((v) => v.id)).toEqual(['vs_lookout']);
+    const listed = await json<{ venue: { name: string; approx: boolean; listedId: string } }>(await put({ listedId: 'vs_lookout' }));
+    expect(listed.venue).toMatchObject({ name: 'The Lookout', approx: true, listedId: 'vs_lookout' });
+    expect(await count(`visibility = 'private'`)).toBe(1);
+    const at = await json<{ worked: { name: string }[]; venue: { approx: boolean } }>(await search());
+    expect(at.worked.map((h) => h.name)).toEqual(['Wildflower Studio']);
+    expect(at.venue.approx).toBe(true);
+    // They can take it away again.
+    expect((await call(`/a/w/${wid}/own-venue`, { method: 'DELETE' }, boss)).status).toBe(200);
+    expect(await count(`visibility = 'private'`)).toBe(0);
+    expect((await search()).status).toBe(400);
+  });
+
+  it('venue photos (send-19): a vendor adds up to six photos to a venue they have worked at (R2); the venue page shows them with their name; off the list, they go', async () => {
+    const store = new Map<string, { bytes: Uint8Array; type: string }>();
+    const MEDIA = {
+      put: async (key: string, bytes: Uint8Array, o: { httpMetadata: { contentType: string } }) => void store.set(key, { bytes, type: o.httpMetadata.contentType }),
+      get: async (key: string) => (store.has(key) ? { body: store.get(key)!.bytes, httpMetadata: { contentType: store.get(key)!.type } } : null),
+      delete: async (key: string) => void store.delete(key),
+    } as unknown as R2Bucket;
+    // The venue has joined (its own page), and a florist has worked there.
+    const venue = cookieOf(await join({ name: 'Larkwood Estate', category: 'venue', region: 'hunter-valley', email: 'hello@larkwood.example', suburb: 'Lovedale', address: '1 Example Rd' }));
+    expect(venue).toBeTruthy();
+    const vid = (await t.db.prepare(`SELECT id FROM venues WHERE name_key = ?`).bind(keyOf('Larkwood Estate')).first<{ id: string }>())!.id;
+    const jess = cookieOf(await join({ name: 'Wildflower Studio', category: 'florist', region: 'hunter-valley', email: 'jess@wildflower.example' }));
+    // A tiny real WebP header (RIFF....WEBP) is enough for the check; the browser sends the shrunk photo.
+    const webp = btoa(String.fromCharCode(...new TextEncoder().encode('RIFF\x00\x00\x00\x00WEBPVP8 ' + 'x'.repeat(200))));
+    const add = () => call(`/a/vendor/venues/${vid}/photos`, { method: 'POST', body: JSON.stringify({ type: 'image/webp', data: webp, width: 1600, height: 1200 }) }, jess);
+    // Storage off: closed, plainly.
+    expect((await add()).status).toBe(503);
+    env = { ...env, MEDIA };
+    // Not on their worked-at list yet.
+    expect((await add()).status).toBe(404);
+    expect((await call('/a/vendor/venues', { method: 'POST', body: JSON.stringify({ venueId: vid, list: 'worked' }) }, jess)).status).toBe(200);
+    // Not the image it says it is.
+    const fake = await call(`/a/vendor/venues/${vid}/photos`, { method: 'POST', body: JSON.stringify({ type: 'image/png', data: webp, width: 1600, height: 1200 }) }, jess);
+    expect(fake.status).toBe(400);
+    for (let i = 0; i < 6; i++) expect((await add()).status).toBe(200);
+    const seventh = await add();
+    expect(seventh.status).toBe(400);
+    expect(store.size).toBe(6);
+    const mine = await json<{ worked: { id: string; photos: { id: string; url: string }[] }[]; photosOpen: boolean }>(await call('/a/vendor/venues', {}, jess));
+    expect(mine.photosOpen).toBe(true);
+    const photos = mine.worked.find((w) => w.id === vid)!.photos;
+    expect(photos).toHaveLength(6);
+    // The venue's page: Photos from this venue, by Wildflower Studio; each one serves with a safe type.
+    const slug = (await t.db.prepare(`SELECT l.slug FROM vendor_listing l JOIN venues v ON v.listing_id = l.id WHERE v.id = ?`).bind(vid).first<{ slug: string }>())!.slug;
+    const page = await json<{ venuePhotos: { url: string; by: string }[] }>(await call(`/directory/v/${slug}`));
+    expect(page.venuePhotos).toHaveLength(6);
+    expect(page.venuePhotos[0]!.by).toBe('Wildflower Studio');
+    const img = await app.request(page.venuePhotos[0]!.url, {}, env, ctx);
+    expect(img.status).toBe(200);
+    expect(img.headers.get('content-type')).toBe('image/webp');
+    expect(img.headers.get('x-content-type-options')).toBe('nosniff');
+    // One removed; then the venue comes off their list and the rest go too.
+    const less = await json<{ photos: unknown[] }>(await call(`/a/vendor/venues/${vid}/photos/${photos[0]!.id}`, { method: 'DELETE' }, jess));
+    expect(less.photos).toHaveLength(5);
+    expect(store.size).toBe(5);
+    expect((await call(`/a/vendor/venues/${vid}?list=worked`, { method: 'DELETE' }, jess)).status).toBe(200);
+    expect(store.size).toBe(0);
+    expect((await json<{ venuePhotos: unknown[] }>(await call(`/directory/v/${slug}`))).venuePhotos).toEqual([]);
+  });
 });
