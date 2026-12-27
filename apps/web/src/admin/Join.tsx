@@ -8,6 +8,9 @@ const pill = 'w-full py-3 px-4 border border-[var(--adm-line,#d3c6a4)] rounded-f
  * /admin/join?t=…: someone was invited to help run a wedding. New to us: their name and a passcode make
  * their account. Already have one: their passcode adds this wedding to it. Either way they're signed in.
  */
+/** What an expired, used, missing or wrong invite link says (the server's own words for an expired one). */
+export const EXPIRED = 'This invitation has expired or was already used. Ask for a new link.';
+
 export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
   const [params] = useSearchParams();
   const token = params.get('t') ?? '';
@@ -21,7 +24,9 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    accountApi.inviteInfo(token).then(setInfo, (e: Error) => setGone(e.message));
+    // No link at all (Sentinel, 9 Dec: a bare "Not found"): the same words as an expired one.
+    if (!token.trim()) return setGone(EXPIRED);
+    accountApi.inviteInfo(token).then(setInfo, (e: Error) => setGone(e instanceof ApiError && (e.status === 404 || e.status === 410) ? EXPIRED : e.message));
   }, [token]);
 
   async function submit(e: FormEvent) {
