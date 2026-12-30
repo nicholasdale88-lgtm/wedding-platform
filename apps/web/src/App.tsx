@@ -43,6 +43,7 @@ const AlbumPage = lazy(() => fresh(import('./guest/album/AlbumPage')).then((m) =
 const QuotePage = lazy(() => fresh(import('./guest/quote/QuotePage')).then((m) => ({ default: m.QuotePage })));
 const ProposalPage = lazy(() => fresh(import('./guest/proposal/ProposalPage')).then((m) => ({ default: m.ProposalPage })));
 const TrialPage = lazy(() => fresh(import('./try/TrialPage')).then((m) => ({ default: m.TrialPage })));
+const StartPage = lazy(() => fresh(import('./sales/StartPage')).then((m) => ({ default: m.StartPage })));
 const PartnersRoute = lazy(() => fresh(import('./sales/PartnersPage')).then((m) => ({ default: m.PartnersRoute })));
 const SalesPage = lazy(() => fresh(import('./sales/SalesPage')).then((m) => ({ default: m.SalesPage })));
 // The front page's sample invitation and its footer pages (privacy, terms, contact).
@@ -166,6 +167,8 @@ function Pages() {
         <Route path="/designs" element={<DesignsPage />} />
         {/* Try the app: the admin for a made-up wedding, answered in the browser (try/demo.ts). */}
         <Route path="/try" element={<TrialPage />} />
+        {/* Signing up (send-22): the front page's one filled button comes here. */}
+        <Route path="/start" element={<StartPage />} />
         <Route path="/templates" element={<DesignsPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />

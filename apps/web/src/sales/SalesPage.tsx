@@ -1,250 +1,220 @@
+import '@fontsource/cormorant-garamond/300.css';
+import '@fontsource/cormorant-garamond/300-italic.css';
 import '@fontsource/cormorant-garamond/400.css';
 import '@fontsource/cormorant-garamond/400-italic.css';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import {
-  PLAN_NAME,
-  PLAN_PRICE_AUD,
-  gstWords,
-  textCostNote,
-  TEXT_CREDIT_ALL_IN,
-  TEXT_RATE,
-  textCreditsCents,
-  textCreditsForGuests,
-} from '@wp/shared';
-import { rememberRef, savedCode, savedRef, useSite } from '../lib/site';
-import { LogoMark, Wordmark } from './Art';
-import { RealEnvelope } from './RealEnvelope';
-import { HeroInvite } from './HeroInvite';
-import { ClosedStill, PHONE_SHADOW, PhoneFrame } from './PhoneFrame';
-import { THEME_NAMES } from '../guest/themeKit';
-import { PhoneFan, ShowcaseStyles } from './Showcase';
-import { PaperVsPhone } from './PaperVsPhone';
-import { PHONE_BAR_PAD, PhoneStartBar } from './PhoneStartBar';
+import { useEffect, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { gstWords, PLAN_PRICE_AUD } from '@wp/shared';
+import { rememberRef, useSite } from '../lib/site';
+import { Wordmark } from './Art';
+import { sealBadge } from './Stills';
+import { CLOSED_STILL } from './PhoneFrame';
+import { SAMPLE } from './sample';
+import { VendorWaitlist } from './VendorWaitlist';
 import { TOKENS } from './tokens';
 import { BRAND } from './brand';
 
 /**
- * The front page (/). Calm on purpose: one idea a section, few words, lots of room. The hero is the real
- * invitation (a sample wedding, see ./sample), then what happens after the yes, the plans, signing up and a
- * few questions. The name is in one place (BRAND) so it can change with the domain; the prices come from the
- * shared plans (PLAN_INFO) and the text price from the shared rate (TEXT_RATE), the same ones the app charges.
+ * The front page (/), send-22: the sales page as sales-concept-v4 (docs/specs/sales), with v5's vendor band.
+ * Short on purpose (about 3.5 phone screens): the couple at full bleed with one line, the real invitation and
+ * three steps, one price card with the one filled button, the vendors' plum band (a waitlist: vendor accounts
+ * are coming soon) and the footer. Nothing floats, nothing moves by itself, no countdowns or urgency.
+ * Only what's live is claimed. The price comes from the shared config, the same one checkout charges.
+ * Photos: our own originals (gfx/sales-v3, AI-generated, labelled so), as AVIF and WebP; the hero is
+ * preloaded (functions/_middleware.ts), everything below it loads lazily. The phones are real captures of
+ * the live sample (tools/sales/capture_stills.py).
  */
 export { BRAND } from './brand';
 
-
-// Warm ivory and blush, champagne gold, and a deep plum ink: the colours of the day itself, not of an office.
-// From the shared tokens (./tokens, VS-01): display gold is for large script only; small gold type is GOLD_INK.
 const INK = TOKENS.ink;
+const PLUM = '#3d2634';
+const PLUM_DEEP = '#2e1d28';
+const WINE = '#7a3b4f';
 const SOFT = TOKENS.muted;
 const GOLD = TOKENS.gold;
 const GOLD_INK = TOKENS.goldInk;
-const CREAM = TOKENS.paper;
-const PAPER = TOKENS.paperBright;
-const BLUSH = TOKENS.blush;
-const THEME_COUNT = THEME_NAMES.length;
-const serif = "'Cormorant Garamond', Georgia, serif"; // our headings: light and airy (the invitations keep their own lettering)
-const script = "'Great Vibes', 'Pinyon Script', cursive"; // one word at a time, in gold
+const GOLD_ON_PLUM = '#e2c48e';
+const PAPER = TOKENS.paper;
+const IVORY = TOKENS.paperBright;
+const CREAM_TEXT = '#fbf1e8';
+const serif = "'Cormorant Garamond', Georgia, serif";
 const sans = "'DM Sans Variable', 'DM Sans', system-ui, sans-serif";
 
-/** The one plan's price, from the shared config (so it can't drift). */
-/** The one plan's price, from the price config (A$87): the only price on the marketing pages. */
-const fromPrice = PLAN_PRICE_AUD;
+/** "Illustrative image, AI-generated": on every photo (nobody shown is a customer). */
+function AiCaption({ className = '' }: { className?: string }) {
+  return (
+    <span className={`absolute z-[2] px-[10px] py-[3px] rounded-full text-[12px] leading-[1.4] bg-[rgba(255,252,248,.9)] ${className}`} style={{ color: INK }}>
+      Illustrative image, AI-generated
+    </span>
+  );
+}
 
-/** The text price, all-in first (the service fee included), as it must be shown. */
-const TEXT_ALL_IN = `${TEXT_CREDIT_ALL_IN}c a credit, all-in`;
-/** What texting a typical wedding costs, worked out from the shared rate. */
-const TYPICAL_GUESTS = 120;
-const typicalTexts = `$${(textCreditsCents(textCreditsForGuests(TYPICAL_GUESTS)) / 100).toFixed(2)}`;
+/** A tracked-caps label with a short gold rule before it (and after it, when centred). */
+function Eyebrow({ children, on = 'paper', both = false }: { children: ReactNode; on?: 'paper' | 'plum'; both?: boolean }) {
+  const rule = <span aria-hidden className="inline-block w-[28px] h-px flex-none" style={{ background: on === 'plum' ? GOLD_ON_PLUM : GOLD }} />;
+  return (
+    <span className="inline-flex items-center gap-3 text-[12px] font-semibold tracking-[.32em] uppercase" style={{ color: on === 'plum' ? GOLD_ON_PLUM : GOLD_INK }}>
+      {rule}
+      <span>{children}</span>
+      {both && rule}
+    </span>
+  );
+}
 
-/** Texts are never part of a plan: what to budget per guest's mobile, all-in (17 credits at 8c: every text sent, plus replies). */
-const TEXT_PER_GUEST = Math.round(TEXT_RATE.creditsPerGuest * TEXT_CREDIT_ALL_IN);
-/** How sending invitations works, start to finish, with the one cost that isn't in a plan (text credits). */
-/** The opening scenes are big (their artwork is drawn in code): they load after the page has shown. */
-
-/**
- * Everything after the yes, as tiles: two of our still lifes with the words over them, then softly tinted
- * cards for what the app does. Each is a sentence, not a paragraph.
- */
-function Tiles() {
-  const picture = (art: ReactNode, title: string, sub: string, span = '') => (
-    <article className={`relative min-h-[300px] rounded-[26px] overflow-hidden ${span}`} style={{ boxShadow: PHONE_SHADOW }}>
-      {art}
-      {/* A scrim deep enough under the words that cream type reads at AA on the palest paper (VS-01). */}
-      <span aria-hidden className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(40,26,32,.9) 0%, rgba(40,26,32,.8) 50%, rgba(40,26,32,0) 85%)' }} />
-      <span className="absolute left-6 right-6 bottom-6 flex flex-col gap-1" style={{ color: '#fffaf3' }}>
-        <h3 className="m-0 text-[30px] leading-[1.1] font-medium" style={{ fontFamily: serif }}>
-          {title}
-        </h3>
-        <span className="text-[19px] italic" style={{ fontFamily: serif }}>
-          {sub}
-        </span>
+/** A phone frame at a fixed size around a real capture (never cropped, squashed or stretched). */
+function Phone({ src, still, alt, w, sizes = w }: { src?: string; still?: string; alt: string; w: string; sizes?: string }) {
+  return (
+    <span className="relative block flex-none rounded-[14%/6.5%] p-[3.2%] bg-[#2a2028] shadow-[0_18px_40px_rgba(46,36,48,.16)]" style={{ width: w }} data-phone-frame>
+      <span className="relative block overflow-hidden rounded-[11%/5.2%] bg-[#f6f0e2]" style={{ aspectRatio: '390 / 844' }}>
+        {src ? (
+          <picture>
+            <source type="image/avif" srcSet={`/marketing/${src}-390.avif 390w, /marketing/${src}-780.avif 780w`} sizes={sizes} />
+            <img
+              src={`/marketing/${src}-390.webp`}
+              srcSet={`/marketing/${src}-390.webp 390w, /marketing/${src}-780.webp 780w`}
+              sizes={sizes}
+              alt={alt}
+              width={390}
+              height={844}
+              loading="lazy"
+              decoding="async"
+              className="absolute inset-0 w-full h-full"
+            />
+          </picture>
+        ) : (
+          <img src={still} alt={alt} width={390} height={844} loading="lazy" decoding="async" className="absolute inset-0 w-full h-full" />
+        )}
       </span>
-    </article>
-  );
-  const card = (bg: string, title: string, text: string, extra?: ReactNode) => (
-    <article className="flex flex-col gap-3 p-7 rounded-[26px] min-h-[220px] shadow-[0_18px_40px_rgba(70,40,40,.08)]" style={{ background: bg }}>
-      <h3 className="m-0 text-[28px] leading-[1.15] font-medium" style={{ fontFamily: serif, color: INK }}>
-        {title}
-      </h3>
-      <p className="m-0 text-[16px] leading-[1.6]" style={{ color: SOFT }}>
-        {text}
-      </p>
-      {extra}
-    </article>
-  );
-  return (
-    <div className="grid gap-5 md:grid-cols-3 max-w-[1100px] mx-auto w-full">
-      {picture(<RealEnvelope compact bare paper="blush" wax="Burgundy" className="absolute inset-0" />, 'Your envelope, your seal', 'your initials, pressed in wax')}
-      {picture(
-        <div aria-label="Envelopes in four of the papers and wax colours you can choose" role="img" className="absolute inset-0 grid grid-cols-2 sm:grid-cols-4">
-          <RealEnvelope compact bare paper="sage" wax="Gold" className="h-full" />
-          <RealEnvelope compact bare paper="navy" wax="Champagne" className="h-full" />
-          <RealEnvelope compact bare paper="dustyblue" wax="Silver" className="h-full hidden sm:block" />
-          <RealEnvelope compact bare paper="terracotta" wax="Pearl white" className="h-full hidden sm:block" />
-        </div>,
-        'Every colour you love',
-        `${THEME_COUNT} designs, 12 envelope papers, 15 wax colours`,
-        'md:col-span-2',
-      )}
-      {card(
-        'linear-gradient(160deg,#eef4ec,#e2ecdf)',
-        'Replies chase themselves',
-        'Guests tap yes or no, say who’s coming and what they can’t eat. Anyone who hasn’t answered gets a gentle reminder.',
-        <span className="self-start mt-auto py-2 px-4 rounded-[16px_16px_16px_4px] bg-white text-[14px] shadow-sm" style={{ color: INK }}>
-          Yes! Both of us 🥂
-        </span>,
-      )}
-      {card('linear-gradient(160deg,#fbf1e2,#f5e4c8)', 'Seating in a second', 'Set your rules: couples together, the two who mustn’t be. Auto-seat fills every table, and you drag to change anything.')}
-      {card('linear-gradient(160deg,#f9e9e6,#f2d9d4)', 'Every meal on the right plate', 'Special menus go to everyone who needs one, and the caterer gets one clear list.')}
-    </div>
+    </span>
   );
 }
 
-/** The envelope section's picture: the envelope every guest opens first, in the one phone every preview uses. */
-function EnvelopeStill() {
+const STEPS: { n: string; line: string; src?: string; still?: string; alt: string }[] = [
+  { n: '1', line: 'Each guest gets their own invite.', still: CLOSED_STILL, alt: `The sample invitation, closed: a sealed envelope for ${SAMPLE.couple}` },
+  { n: '2', line: 'They RSVP on their phone.', src: 'sales-step-rsvp', alt: 'The reply on the sample invitation: yes or sorry, a note, and Send RSVP' },
+  { n: '3', line: 'Replies land on your list.', src: 'sales-step-list', alt: 'The sample couple’s guest list: 50 guests on 30 invitations, who’s coming and who’s still to reply' },
+];
+
+function Steps({ w, numeral, line, className }: { w: string; numeral: string; line: string; className: string }) {
   return (
-    <div className="flex justify-center">
-      <PhoneFrame>
-        <ClosedStill />
-      </PhoneFrame>
-    </div>
+    <ol className={`m-0 p-0 list-none grid grid-cols-3 w-full ${className}`}>
+      {STEPS.map((s) => (
+        <li key={s.n} className="flex flex-col items-center gap-2 sm:gap-3 text-center">
+          <Phone src={s.src} still={s.still} alt={s.alt} w={w} />
+          <span className={`italic leading-none ${numeral}`} style={{ fontFamily: serif, color: WINE }}>
+            {s.n}
+          </span>
+          <span className={`leading-[1.3] ${line}`} style={{ fontFamily: serif, color: INK }}>
+            {s.line}
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
-
-/** Under the sending steps: what texting from us costs, replies and back-and-forth included. */
-const SEND_CREDITS_NOTE = `texting from us is bought separately and not included in the plan: at cost, ${TEXT_CREDIT_ALL_IN}c a credit, all-in. Budget about ${typicalTexts} for ${TYPICAL_GUESTS} guests: every text from the invitation to the thank-you, plus the back-and-forth when guests text you back. You see the total before you pay.`;
-
-const SEND_STEPS: { title: string; text: string }[] = [
-  { title: 'Add your guests', text: 'Bring them in from your phone’s contacts or a spreadsheet, or type them in. Each household gets its own private invitation link.' },
-  { title: 'Make the invitation yours', text: 'Choose a design and the opening, then your words, photos and music. Preview it exactly as a guest will see it.' },
-  { title: 'Pay for your plan, once', text: `${fromPrice}, when you’re ready to send. No subscription.` },
-  {
-    title: 'Choose how it goes out',
-    text: 'Free from your own phone (we open a ready-written message for each guest) or by email. Or let us text everyone for you, with reminders sent automatically.',
-  },
-  { title: 'Send, and watch the yeses arrive', text: 'Guests tap their link, open the invitation and reply in seconds. Anyone who hasn’t answered gets a gentle reminder.' },
-  { title: 'Replies sort themselves', text: 'Every reply fills your guest list, dietary list and seating plan as it comes in.' },
-];
-
-
-/** What the one plan includes (no tiers: everything is in it). */
-const PLAN_TICKS = [
-  'Your invitation and RSVP page',
-  'As many guests as you like',
-  'Seating, meals, budget and checklist',
-  'Guests’ photos to your own Google Drive or Dropbox',
-  'A second event, if you want one',
-  'Send from your own phone or email, free',
-];
-
-/**
- * How we compare with the usual made-for-you digital invitation: no one named, only what is common in the
- * market, and only what is true of us (check against plan.ts before changing a line).
- */
-const VS_USUAL: { what: string; usual: string; ours: string }[] = [
-  { what: 'Ready', usual: 'A day or more, while someone builds it for you', ours: 'The minute you are. Make it yourself and see every change as you go.' },
-  { what: 'Changes after sending', usual: 'Often one free change, then a fee', ours: 'Free, as often as you like. Every guest sees the change straight away.' },
-  { what: 'The link', usual: 'One link for everyone, and guests type their names', ours: 'Each guest gets their own, with their names on the envelope. Nobody uninvited can reply.' },
-  { what: 'More than one event', usual: 'Often a second invitation, paid again', ours: 'Welcome drinks or a recovery brunch on the same invitation: two events included.' },
-  { what: 'After the replies', usual: 'A list of who’s coming', ours: 'Reminders, a dietary list for your caterer, the seating plan and the whole wedding plan.' },
-];
-
-/** Our questions; `gst` is whether the business is GST registered (only then may prices say GST is included). */
-const faq = (gst: boolean): [string, string][] => [
-  ['Is it a subscription?', `No. Set everything up first, then pay ${PLAN_PRICE_AUD} once for your wedding when you’re ready to send your invitations. Nothing renews, and everything is included.`],
-  [
-    'Are text messages included?',
-    `No, texts aren’t included in the plan. Sending from your own phone or by email is always free. If you’d like us to text your guests, you buy text credits separately at ${TEXT_ALL_IN} (${gstWords(gst)}, no other fees), and you see the total before you pay.`,
-  ],
-  [
-    'Where are our photos kept?',
-    'In your own Google Drive or Dropbox. You connect it once, and guests’ photos, videos and your daily backups go straight into a folder there: yours to keep for good, with no storage limit from us. A wedding usually needs 1 to 3 GB free in that account.',
-  ],
-  ['Do guests need to download anything?', 'No. They open their own link: no app, no account, no password.'],
-  ['Who can see our guest list?', 'Only the two of you and anyone you invite to help. Each wedding is kept separate, and we never share or sell your data.'],
-  ['Who are you?', `An Australian business, owned and operated here. Prices are in Australian dollars, ${gstWords(gst)}, and we answer your emails in Australian hours.`],
-];
-
-/** The questions every couple asks about invitations, whoever they use. */
-const INVITE_FAQ: [string, string][] = [
-  ['When should we send our wedding invitations?', 'Six to eight weeks before the day is usual. Allow ten to twelve weeks if many guests travel, or for a destination wedding. Save the dates go out six to twelve months ahead.'],
-  ['When should the RSVP date be?', 'Three to four weeks before the wedding. That leaves time to chase late replies and give your caterer and venue final numbers, usually due one to two weeks out.'],
-  ['Is it OK to send invitations digitally?', 'Yes, it’s now common in Australia. Guests can’t lose a link, replies come back in seconds, and changes reach everyone. For a guest who’d rather have paper, print theirs from your invitation.'],
-  ['What should a wedding invitation include?', 'Who is getting married, the date and time, the venue and its address, the RSVP date and how to reply. Dress code, accommodation, the registry and the day’s timeline can sit on the invitation’s own pages.'],
-  ['How do we word “no plus-ones” or “no children”?', 'Name exactly who is invited, and the invitation does the work. Each guest’s own invitation lists only their names, so there is no extra seat to claim. A gentle line such as “We love your little ones, but our day is adults only” helps too.'],
-  ['Should we put registry or gift details on the invitation?', 'On a digital invitation, yes: a gift registry or wishing-well page is fine, as guests look for it there. On paper, it’s usually left to the website or a separate card.'],
-];
-
-/** Arrived from a vendor's link (?ref=their page, ?code=their code): who sent them, and the saving waiting for them. */
-function RecommendedBy() {
-  const [who, setWho] = useState<{ name: string; code: string } | null>(null);
-  useEffect(() => {
-    const code = savedCode();
-    const ref = savedRef();
-    if (!code) return;
-    setWho({ name: '', code });
-    if (!ref) return;
-    let live = true;
-    fetch(`/api/directory/v/${encodeURIComponent(ref)}`)
-      .then((r) => (r.ok ? (r.json() as Promise<{ name?: string }>) : null))
-      .then((l) => live && l?.name && setWho({ name: l.name, code }))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-  if (!who) return null;
+function SoonTag() {
   return (
-    <div role="note" className="px-4 py-2 text-center text-[14px]" style={{ background: '#e9dfc4', color: INK }}>
-      {who.name ? `Recommended by ${who.name}: ` : ''}your code <strong className="tracking-[.06em]">{who.code}</strong> takes 10% off when you upgrade. It’s filled in for you.
+    <span className="inline-block px-2 py-[1px] rounded-full text-[11px] font-semibold tracking-[.08em] uppercase whitespace-nowrap" style={{ background: GOLD_ON_PLUM, color: PLUM_DEEP }}>
+      Coming soon
+    </span>
+  );
+}
+
+/** One of the vendor band's three benefits, with its gold line icon. */
+function Benefit({ icon, title, children, soon = false }: { icon: ReactNode; title: string; children: ReactNode; soon?: boolean }) {
+  return (
+    <li className="flex items-start gap-3 py-3 border-t border-[rgba(226,196,142,.22)] first:border-t-0">
+      <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={GOLD_ON_PLUM} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="flex-none mt-[2px]">
+        {icon}
+      </svg>
+      <span className="text-[15px] leading-[1.5]" style={{ color: CREAM_TEXT }}>
+        <strong className="font-semibold">{title}</strong> {soon && <SoonTag />} <span className="opacity-[.88]">{children}</span>
+      </span>
+    </li>
+  );
+}
+
+/** The vendor side, illustrated (v5): an example listing and a quote request. A picture, not controls. */
+function VendorMock() {
+  return (
+    <div className="flex flex-col gap-3 w-full max-w-[400px]">
+      <div role="img" aria-label="Illustrative example: a florist’s free listing, and a new quote request from Harriet and Theo for 20 March 2027, 120 guests, Hunter Valley" className="flex flex-col gap-3">
+        <div aria-hidden className="rounded-[16px] p-4 bg-[#fffcf8] shadow-[0_10px_24px_rgba(0,0,0,.18)]">
+          <div className="flex items-center gap-3">
+            <span className="w-11 h-11 flex-none rounded-full flex items-center justify-center text-[15px] border" style={{ fontFamily: serif, borderColor: GOLD, color: PLUM, background: '#f6ede4' }}>
+              WS
+            </span>
+            <span className="flex flex-col min-w-0 flex-1">
+              <span className="text-[20px] leading-[1.15]" style={{ fontFamily: serif, color: INK }}>
+                Wildflower Studio
+              </span>
+              <span className="text-[13px]" style={{ color: WINE }}>
+                Florist · Hunter Valley
+              </span>
+            </span>
+            <span className="flex-none self-start px-2 py-[2px] rounded-[4px] border border-dashed text-[11px] font-semibold tracking-[.12em]" style={{ borderColor: GOLD, color: GOLD_INK }}>
+              EXAMPLE
+            </span>
+          </div>
+          <div className="mt-3 pt-3 border-t border-[#efe3d6] flex justify-between gap-3 text-[13px]" style={{ color: SOFT }}>
+            <span>Weddings and events</span>
+            <span className="inline-flex items-center gap-[6px]">
+              <span className="w-[7px] h-[7px] rounded-full bg-[#5d7a4a]" />
+              Listed free
+            </span>
+          </div>
+        </div>
+        <div aria-hidden className="rounded-[16px] p-4 bg-[#fffcf8] shadow-[0_10px_24px_rgba(0,0,0,.18)]">
+          <span className="inline-flex items-center gap-2 text-[11px] font-semibold tracking-[.2em] uppercase" style={{ color: GOLD_INK }}>
+            <span className="w-[6px] h-[6px] rounded-full" style={{ background: WINE }} />
+            New quote request
+          </span>
+          <div className="mt-1 text-[24px] italic leading-[1.15]" style={{ fontFamily: serif, color: INK }}>
+            Harriet &amp; Theo
+          </div>
+          <div className="text-[13px]" style={{ color: SOFT }}>
+            20 March 2027 · 120 guests · Hunter Valley
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <span className="h-[40px] rounded-full flex items-center justify-center text-[14px] font-semibold" style={{ background: WINE, color: CREAM_TEXT }}>
+              Reply
+            </span>
+            <span className="h-[40px] rounded-full flex items-center justify-center text-[14px] font-semibold border" style={{ borderColor: INK, color: INK }}>
+              Save
+            </span>
+          </div>
+        </div>
+      </div>
+      {/* In the flow under the cards: in v5 it floated over the band's label, and the two overlapped. */}
+      <span className="self-start px-[10px] py-[3px] rounded-full text-[12px] bg-[rgba(255,252,248,.9)]" style={{ color: INK }}>
+        Illustrative, vendor side coming soon
+      </span>
     </div>
   );
 }
 
 export function SalesPage() {
-  // The hero's envelope never opens by itself (send-10): it waits for a tap, motion or not.
   const site = useSite();
+  const navigate = useNavigate();
   // Prices name GST only once the business is registered for it (company portal → Money).
   const gst = !!site?.gst;
   useEffect(() => {
-    // Came from a wedding's "Made with" link or a post (?ref= / ?utm_source=): kept for sign-up.
+    // From a wedding's "Made with" link, a vendor's link or a post (?ref=, ?code=, ?utm_source=): kept for sign-up.
     rememberRef();
-    document.title = `${BRAND} · The wedding invitation they’ll actually open, and the whole plan, paid once`;
-    // Arriving from another page with #start or #pricing (e.g. the sample invitation's "Make your own").
+    document.title = `${BRAND} · Wedding invitations, RSVPs and seating, in one beautiful link`;
     const id = window.location.hash.slice(1);
-    if (id) document.getElementById(id)?.scrollIntoView({ block: 'start' });
-  }, []);
+    // Older links to the sign-up form (#start) open its own page now.
+    if (id === 'start') navigate('/start', { replace: true });
+    else if (id) document.getElementById(id)?.scrollIntoView({ block: 'start' });
+  }, [navigate]);
+
   return (
-    // On a phone the page ends clear of the sticky Start bar (its height and the safe area).
-    <div className={`min-h-screen ${PHONE_BAR_PAD}`} style={{ background: CREAM, color: INK, fontFamily: sans }}>
-      <ShowcaseStyles />
-      <RecommendedBy />
+    <div className="min-h-screen" style={{ background: PAPER, color: INK, fontFamily: sans }}>
       {site?.banner && (
-        <div className="px-4 py-2 text-center text-[14px]" style={{ background: INK, color: PAPER }}>
+        <div className="px-4 py-2 text-center text-[14px]" style={{ background: INK, color: IVORY }}>
           {site.banner.link ? (
-            <a href={site.banner.link} className="!text-[#fbf8f2] underline underline-offset-2">
+            <a href={site.banner.link} className="!text-[#fffcf8] underline underline-offset-2">
               {site.banner.text}
             </a>
           ) : (
@@ -253,334 +223,188 @@ export function SalesPage() {
         </div>
       )}
 
-      <header className="max-w-[1100px] mx-auto px-4 py-5 flex justify-between items-center gap-3">
-        <Link to="/" aria-label={BRAND} className="no-underline inline-flex items-center min-h-[44px]">
-          <Wordmark size={22} />
-        </Link>
-        <nav aria-label="Main" className="flex items-center gap-3 sm:gap-5 text-[15px]">
-          <a href="#pricing" className="no-underline hidden min-[760px]:inline-flex items-center min-h-[44px]" style={{ color: INK }}>
-            Pricing
-          </a>
-          {/* For venues & vendors (send-17, Job 23): a small text link, only while the partners page is on. */}
-          {site?.partnersPage && (
-            <Link to="/for-vendors" className="no-underline hidden min-[760px]:inline-flex items-center min-h-[44px]" style={{ color: INK }}>
-              For venues &amp; vendors
-            </Link>
-          )}
-          <Link to="/admin" className="no-underline hidden min-[760px]:inline-flex items-center min-h-[44px]" style={{ color: INK }}>
-            Sign in
+      {/* 1. The header, over the photo: the wordmark, "For vendors" and Sign in (each 44px tall). */}
+      <header className="absolute z-[3] inset-x-0" style={{ top: site?.banner ? undefined : 0 }}>
+        <div className="max-w-[1280px] mx-auto h-[56px] sm:h-[72px] px-4 sm:px-[64px] flex items-center justify-between gap-3">
+          <Link to="/" aria-label={BRAND} className="no-underline inline-flex items-center min-h-[44px]">
+            <Wordmark size={20} tone="light" />
           </Link>
-          {/* A phone (send-15): the header is the logo; Menu and Start your wedding are in the bar along the bottom. */}
-          <a href="#start" className="hidden min-[760px]:inline-flex items-center min-h-[44px] px-5 rounded-full no-underline text-[14px] font-semibold whitespace-nowrap" style={{ background: INK, color: '#fbf1e8' }}>
-            Get started
-          </a>
-        </nav>
+          <nav aria-label="Main" className="flex items-center gap-2 sm:gap-5 text-[14px]">
+            <a href="#vendors" className="inline-flex items-center min-h-[44px] px-1 underline underline-offset-[5px] decoration-[rgba(251,241,232,.5)]" style={{ color: CREAM_TEXT }}>
+              For vendors
+            </a>
+            <Link to="/admin" className="inline-flex items-center min-h-[44px] px-4 rounded-full no-underline border border-[rgba(251,241,232,.45)]" style={{ color: CREAM_TEXT }}>
+              Sign in
+            </Link>
+          </nav>
+        </div>
       </header>
 
       <main>
-        {/* The hero: what we do that a pretty invitation alone doesn't. Guests answer by text, and the list,
-            dietary needs and seating fill themselves in. */}
-        {/* On a phone the blush wash sits behind the invitation, never under the gold script word (VS-01). */}
-        <section
-          className="relative overflow-hidden px-4 pt-6 pb-20 md:pt-16 md:pb-24 [--wash:85%_78%] md:[--wash:85%_15%]"
-          style={{ background: `radial-gradient(70% 60% at var(--wash), #f6dcd6 0%, rgba(246,220,214,0) 70%), radial-gradient(60% 55% at 5% 95%, #f1e3cc 0%, rgba(241,227,204,0) 70%), ${CREAM}` }}
-        >
-          {/* Fine gold botanical line work in the corners, our own: on a computer only (on a phone it crossed the words; send-10b). */}
-          <svg aria-hidden className="hidden md:block absolute -top-6 -left-10 w-[340px] opacity-[.35] pointer-events-none" viewBox="0 0 200 200" fill="none" stroke={GOLD} strokeWidth="1">
-            <path d="M10 190 C40 140 60 100 120 60 S180 20 196 6" />
-            {[30, 55, 80, 105, 130, 155].map((t, i) => (
-              <ellipse key={t} cx={20 + t * 0.9} cy={180 - t * 0.85} rx="10" ry="4" transform={`rotate(${i % 2 ? -50 : 40} ${20 + t * 0.9} ${180 - t * 0.85})`} />
-            ))}
-          </svg>
-          <svg aria-hidden className="hidden md:block absolute -bottom-10 -right-6 w-[300px] opacity-[.3] pointer-events-none rotate-180" viewBox="0 0 200 200" fill="none" stroke={GOLD} strokeWidth="1">
-            <path d="M10 190 C40 140 60 100 120 60 S180 20 196 6" />
-            {[30, 55, 80, 105, 130, 155].map((t, i) => (
-              <ellipse key={t} cx={20 + t * 0.9} cy={180 - t * 0.85} rx="10" ry="4" transform={`rotate(${i % 2 ? -50 : 40} ${20 + t * 0.9} ${180 - t * 0.85})`} />
-            ))}
-          </svg>
-          {/* On a phone the invitation comes straight after the headline and the buttons, so it's in the first
-              screen (VS-03); the rest of the words follow it. On a computer, words left and the phone right. */}
-          <div className="relative max-w-[1140px] mx-auto flex flex-col items-center gap-5 text-center md:grid md:gap-14 md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] md:text-left">
-            <div className="contents md:flex md:flex-col md:gap-6 md:items-start">
-              <div className="order-1 md:order-none flex flex-col items-center md:items-start gap-2 md:gap-6">
-              <span
-                data-testid="aussie-badge"
-                className="inline-flex items-center gap-2 py-[6px] px-[14px] rounded-full text-[13px] font-semibold"
-                style={{ background: 'rgba(255,255,255,.7)', border: `1px solid ${'#e8d2c4'}`, color: INK }}
-              >
-                <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill={GOLD}>
-                  <path d="M12 2l2.4 5.6 6 .6-4.5 4 1.3 5.9L12 15l-5.2 3.1 1.3-5.9-4.5-4 6-.6z" />
-                </svg>
-                Australian owned and operated
-              </span>
-              <span className="text-[12px] font-semibold tracking-[.28em] uppercase" style={{ color: GOLD_INK }}>
-                Wedding invitations · RSVPs · The whole plan
-              </span>
-              </div>
-              <h1 className="order-2 md:order-none m-0 text-[clamp(48px,7.6vw,92px)] leading-[1] font-medium tracking-[-.01em]" style={{ fontFamily: serif, color: INK }}>
-                The invitation they’ll{' '}
-                <span className="font-normal" style={{ fontFamily: script, color: GOLD, fontSize: '1.08em' }}>
-                  never
-                </span>{' '}
-                forget.
+        {/* 2. The hero: the couple at full bleed (720 tall), the plum veil a gradient, one line. */}
+        <section aria-labelledby="hero-line" className="relative overflow-hidden h-[720px]" style={{ background: PLUM_DEEP }}>
+          <div className="absolute inset-0 max-w-[1280px] mx-auto">
+            <picture>
+              <source media="(max-width: 639px)" type="image/avif" srcSet="/marketing/sales-hero-phone-390.avif 390w" sizes="100vw" />
+              <source media="(max-width: 639px)" type="image/webp" srcSet="/marketing/sales-hero-phone-390.webp 390w" sizes="100vw" />
+              <source type="image/avif" srcSet="/marketing/sales-hero-640.avif 640w, /marketing/sales-hero-960.avif 960w, /marketing/sales-hero-1280.avif 1280w" sizes="(max-width: 1280px) 100vw, 1280px" />
+              <img
+                src="/marketing/sales-hero-1280.webp"
+                srcSet="/marketing/sales-hero-640.webp 640w, /marketing/sales-hero-960.webp 960w, /marketing/sales-hero-1280.webp 1280w"
+                sizes="(max-width: 1280px) 100vw, 1280px"
+                alt="A couple at a valley lookout at golden hour, foreheads together, the bride holding a native bouquet"
+                width={1280}
+                height={720}
+                decoding="async"
+                {...({ fetchpriority: 'high' } as Record<string, string>)}
+                className="absolute inset-0 w-full h-full object-cover object-center sm:object-right"
+              />
+            </picture>
+            {/* The plum veil: from the left on a computer (the words' side), up from the bottom on a phone. */}
+            <span aria-hidden className="absolute inset-0 hidden sm:block" style={{ background: `linear-gradient(90deg, ${PLUM_DEEP} 0%, rgba(46,29,40,.9) 30%, rgba(46,29,40,.55) 48%, rgba(46,29,40,0) 66%), linear-gradient(180deg, rgba(46,29,40,.55) 0%, rgba(46,29,40,0) 16%)` }} />
+            <span aria-hidden className="absolute inset-0 sm:hidden" style={{ background: `linear-gradient(0deg, ${PLUM_DEEP} 0%, rgba(46,29,40,.94) 30%, rgba(46,29,40,.6) 46%, rgba(46,29,40,0) 64%), linear-gradient(180deg, rgba(46,29,40,.6) 0%, rgba(46,29,40,0) 14%)` }} />
+            {/* Wider than 1,280 the photo isn't enlarged: its edges fade into the plum. */}
+            <span aria-hidden className="absolute inset-y-0 right-0 w-[80px] hidden min-[1281px]:block" style={{ background: `linear-gradient(90deg, rgba(46,29,40,0), ${PLUM_DEEP})` }} />
+          </div>
+          <div className="absolute z-[2] inset-x-0 bottom-[72px] sm:bottom-auto sm:top-[218px]">
+            <div className="max-w-[1280px] mx-auto px-6 sm:px-[64px] flex flex-col gap-4 sm:gap-6">
+              <Eyebrow on="plum">Invitations · RSVPs · Seating</Eyebrow>
+              <h1 id="hero-line" className="m-0 max-w-[640px] text-[44px] leading-[1.08] sm:text-[clamp(56px,6.25vw,80px)] sm:leading-[1.04] font-light" style={{ fontFamily: serif, color: IVORY }}>
+                Your wedding, your people, all in one <em className="italic font-light">beautiful</em> link.
               </h1>
-              <p className="order-6 md:order-none m-0 text-[clamp(17px,2.1vw,20px)] leading-[1.6] max-w-[520px]" style={{ color: SOFT }}>
-                Opened like a gift on every guest’s phone. They reply in seconds, by text or a tap, and your guest list, dietary list and seating plan fill themselves in.
-              </p>
-              <div className="order-3 md:order-none flex flex-wrap justify-center md:justify-start gap-3 md:pt-1">
-                <a id="hero-start" href="#start" className="inline-flex items-center min-h-[48px] py-[12px] px-4 md:py-[15px] md:px-8 rounded-full no-underline text-[15px] md:text-[17px] font-semibold shadow-[0_14px_30px_rgba(46,36,48,.25)]" style={{ background: INK, color: '#fbf1e8' }}>
-                  Start your wedding
-                </a>
-                <a href="/try" className="inline-flex items-center min-h-[48px] py-[12px] px-4 md:py-[15px] md:px-7 rounded-full no-underline text-[15px] md:text-[17px] font-semibold border bg-white/60" style={{ color: INK, borderColor: '#dcc2b4' }}>
-                  Book a free trial
-                </a>
-              </div>
-              <ul className="order-4 md:order-none m-0 p-0 list-none flex flex-wrap justify-center md:justify-start gap-x-4 gap-y-1 text-[14px]" style={{ color: SOFT }}>
-                <li>✓ {fromPrice}, paid once</li>
-                <li>✓ No subscription</li>
-                <li>✓ Set up in an evening</li>
-              </ul>
-              <span className="order-4 md:order-none -mt-1 md:mt-0 text-[13px] text-center md:text-left" style={{ color: SOFT }}>
-                Texts to guests are extra ({TEXT_CREDIT_ALL_IN}c a credit) or free from your own phone. Australian dollars, {gstWords(gst)}.
-              </span>
-            </div>
-            <div className="order-5 md:order-none relative flex justify-center py-1 md:py-6">
-              {/* The real invitation: the envelope and its wax seal, which breaks and opens by itself (not for a
-                  guest who asks for less motion: it waits for a tap). The cover paints first; the live
-                  invitation loads after the page has. */}
-              <span className="relative z-10">
-                <HeroInvite src="/demo?embed=1&sales=1" caption={false} defer cover={<ClosedStill priority />} />
-              </span>
             </div>
           </div>
+          <AiCaption className="right-3 bottom-3 sm:right-[max(16px,calc(50%-624px))] sm:bottom-4" />
         </section>
 
-        {/* The same invitation on paper and on a phone, side by side, and what each is like to live with. */}
-        <PaperVsPhone ink={INK} soft={SOFT} gold={GOLD} goldInk={GOLD_INK} serif={serif} script={script} fromPrice={fromPrice} />
-
-        {/* The envelope and its seal, close up: what every guest opens first. */}
-        <section aria-labelledby="scenes" className="py-16 md:py-20 px-4 overflow-hidden" style={{ background: `linear-gradient(180deg, ${BLUSH} 0%, ${PAPER} 100%)` }}>
-          <div className="max-w-[1100px] mx-auto grid gap-10 md:grid-cols-2 items-center">
-            <EnvelopeStill />
-            <div className="flex flex-col gap-4 items-center md:items-start text-center md:text-left">
-              <span className="text-[12px] font-semibold tracking-[.26em] uppercase" style={{ color: GOLD_INK }}>
-                The envelope and the seal
-              </span>
-              <h2 id="scenes" className="m-0 text-[clamp(38px,5.6vw,60px)] leading-[1.02] font-medium" style={{ fontFamily: serif }}>
-                Opened like a gift.
-              </h2>
-              <p className="m-0 text-[18px] leading-[1.6] max-w-[480px]" style={{ color: SOFT }}>
-                Every guest’s invitation arrives sealed, with your initials pressed into the wax. One tap breaks the seal, the flap lifts and the card rises out to meet them. Choose the envelope paper, the wax colour and the seal; {THEME_COUNT} designs to start from.
-              </p>
-              <Link to="/designs" className="mt-2 py-3 px-6 rounded-full no-underline text-[15px] font-semibold" style={{ background: INK, color: '#fbf1e8' }}>
-                See every design
-              </Link>
+        {/* 3–4. The invitation, whole, beside its heading; then three steps in one row (no swiping). */}
+        <section aria-labelledby="your-invitation" className="px-4 sm:px-[64px] pt-12 pb-14 sm:pt-[72px] sm:pb-[72px]">
+          <div className="max-w-[1152px] mx-auto flex flex-col items-center gap-8 sm:grid sm:grid-cols-[minmax(0,340px)_minmax(0,1fr)] sm:items-center sm:gap-x-[56px] lg:gap-x-[72px]">
+            <div className="order-2 sm:order-none [--inv-w:min(300px,78vw)] sm:[--inv-w:min(340px,38vw)]">
+              <Phone
+                src="sales-invite-open"
+                alt="The sample invitation, opened: Dear Harriet & Theo, you are invited to celebrate the wedding of Harriet Lane and Theo Marsh, Saturday 20 March 2027, Hunter Valley"
+                w="var(--inv-w)"
+                sizes="(max-width: 639px) 300px, 340px"
+              />
             </div>
-          </div>
-        </section>
-
-        {/* The invitation itself: the real one, tap the seal. */}
-        <section aria-labelledby="after" className="py-16 md:py-20 px-4" style={{ background: PAPER }}>
-          <div className="max-w-[1100px] mx-auto flex flex-col gap-9">
-            <div className="text-center flex flex-col gap-4">
-              <h2 id="after" className="m-0 text-[clamp(38px,6vw,64px)] leading-[1.05] font-normal" style={{ fontFamily: serif }}>
-                And everything after the yes.
-              </h2>
-              <p className="m-0 text-[18px] leading-[1.55] max-w-[620px] mx-auto" style={{ color: SOFT }}>
-                Every reply lands in your guest list as it happens. The seating and the budget are right there with it.
-              </p>
-            </div>
-            <PhoneFan />
-            <div className="flex flex-col items-center gap-2">
-              <a href="/try" className="py-[14px] px-8 rounded-full no-underline text-[16px] font-semibold shadow-[0_10px_24px_rgba(70,40,48,.18)]" style={{ background: INK, color: PAPER }}>
-                Book your free trial
-              </a>
-              <span className="text-[14px]" style={{ color: SOFT }}>
-                Step inside a sample wedding with everything in it. Free, and nothing to pay.
-              </span>
-            </div>
-            <Tiles />
-          </div>
-        </section>
-
-        <section aria-labelledby="how-send" className="py-16 md:py-20 px-4">
-          <div className="max-w-[1000px] mx-auto flex flex-col gap-8">
-            <div className="text-center flex flex-col gap-4">
-              <p className="m-0 text-[13px] tracking-[.2em] uppercase font-semibold" style={{ color: GOLD_INK }}>
-                How sending works
-              </p>
-              <h2 id="how-send" className="m-0 text-[clamp(34px,5.4vw,56px)] leading-[1.06] font-normal" style={{ fontFamily: serif }}>
-                From your guest list to their yes.
-              </h2>
-            </div>
-            <ol className="m-0 p-0 list-none grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-              {SEND_STEPS.map((step, i) => (
-                <li key={step.title} className="flex gap-4 min-w-0">
-                  <span aria-hidden className="flex-none w-9 h-9 rounded-full flex items-center justify-center text-[16px]" style={{ background: INK, color: PAPER, fontFamily: serif }}>
-                    {i + 1}
-                  </span>
-                  <span className="flex flex-col gap-1 min-w-0">
-                    <h3 className="m-0 text-[20px] leading-[1.2] font-normal" style={{ fontFamily: serif }}>
-                      {step.title}
-                    </h3>
-                    <p className="m-0 text-[15px] leading-[1.55]" style={{ color: SOFT }}>
-                      {step.text}
-                    </p>
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <p className="m-0 p-4 rounded-[14px] text-[15px] leading-[1.55] max-w-[820px] mx-auto" style={{ background: CREAM, border: '1px solid #ecdcd3' }}>
-              <strong className="font-semibold">Text credits: </strong>
-              {SEND_CREDITS_NOTE}
-            </p>
-          </div>
-        </section>
-
-        <section aria-labelledby="compare" className="py-16 md:py-20 px-4">
-          <div className="max-w-[960px] mx-auto flex flex-col gap-10">
-            <div className="text-center flex flex-col gap-4">
-              <h2 id="compare" className="m-0 text-[clamp(34px,5.4vw,56px)] leading-[1.06] font-normal" style={{ fontFamily: serif }}>
-                More than a pretty link.
-              </h2>
-              <p className="m-0 text-[18px] leading-[1.55] max-w-[620px] mx-auto" style={{ color: SOFT }}>
-                How we compare with the usual made-for-you digital invitation.
-              </p>
-            </div>
-            <div role="list" aria-label="How we compare" className="flex flex-col rounded-[22px] overflow-hidden border border-[#ecdcd3]">
-              <div aria-hidden className="hidden md:grid grid-cols-[180px_1fr_1.3fr] text-[13px] font-semibold tracking-[.14em] uppercase" style={{ background: PAPER, color: SOFT }}>
-                <span className="p-4" />
-                <span className="p-4">Usually</span>
-                <span className="p-4" style={{ color: INK }}>
-                  With {BRAND}
-                </span>
-              </div>
-              {VS_USUAL.map((r) => (
-                <div key={r.what} role="listitem" className="grid md:grid-cols-[180px_1fr_1.3fr] border-t border-[#ecdcd3] first-of-type:border-t-0">
-                  <span className="px-4 pt-4 md:pb-4 text-[17px] font-semibold" style={{ fontFamily: serif }}>
-                    {r.what}
-                  </span>
-                  <span className="px-4 pt-1 md:pt-4 md:pb-4 text-[15px] leading-[1.5]" style={{ color: SOFT }}>
-                    <span className="md:hidden font-semibold">Usually: </span>
-                    {r.usual}
-                  </span>
-                  <span className="flex gap-2 px-4 pt-2 pb-4 md:pt-4 text-[16px] leading-[1.5]" style={{ color: INK, background: 'rgba(167,184,143,.12)' }}>
-                    <span aria-hidden className="font-bold" style={{ color: GOLD_INK }}>
-                      ✓
-                    </span>
-                    <span>{r.ours}</span>
-                  </span>
+            <div className="order-1 sm:order-none flex flex-col items-center sm:items-start gap-8 w-full min-w-0">
+              <div className="flex flex-col items-center sm:flex-row sm:items-center gap-3 sm:gap-5 text-center sm:text-left">
+                <img src={sealBadge('H & T', '#6e2a45')} alt="" aria-hidden width={64} height={64} className="w-[56px] h-[56px] sm:w-[64px] sm:h-[64px]" />
+                <div className="flex flex-col items-center sm:items-start gap-2">
+                  <Eyebrow>Your invitation</Eyebrow>
+                  <h2 id="your-invitation" className="m-0 text-[34px] sm:text-[44px] leading-[1.1] font-light" style={{ fontFamily: serif, color: INK }}>
+                    Sealed for every <em className="italic" style={{ color: WINE }}>guest.</em>
+                  </h2>
                 </div>
-              ))}
+              </div>
+              <Steps w="min(176px, 15vw)" numeral="text-[26px]" line="text-[17px] max-w-[170px]" className="hidden sm:grid gap-6 max-w-[600px]" />
             </div>
-            <figure className="m-0 max-w-[720px] mx-auto flex flex-col items-center gap-3 text-center">
-              <blockquote className="m-0 text-[clamp(20px,2.8vw,26px)] leading-[1.4] italic" style={{ fontFamily: serif }}>
-                “Our replies came in by text, email and word of mouth, and every evening went on chasing them. So we made the thing we wanted: one link each, and a list that keeps itself.”
-              </blockquote>
-              <figcaption className="text-[14px]" style={{ color: SOFT }}>
-                The founders, who built it for their own wedding
-              </figcaption>
-            </figure>
+            <Steps w="min(108px, 28vw)" numeral="text-[22px]" line="text-[15px]" className="order-3 sm:hidden gap-3 max-w-[360px]" />
           </div>
         </section>
 
-        <section id="pricing" aria-labelledby="pricing-title" className="py-16 md:py-20 px-4" style={{ background: PAPER }}>
-          <div className="max-w-[1100px] mx-auto flex flex-col gap-9">
-            <div className="text-center flex flex-col gap-4">
-              <h2 id="pricing-title" className="m-0 text-[clamp(38px,6vw,64px)] leading-[1.05] font-normal" style={{ fontFamily: serif }}>
-                One payment. No subscription.
-              </h2>
-              <p className="m-0 text-[18px] leading-[1.55] max-w-[620px] mx-auto" style={{ color: SOFT }}>
-                Set everything up first. Pay once, when you’re ready to send your invitations. Australian dollars, {gstWords(gst)}.
-              </p>
-            </div>
-            <article aria-label={`${PLAN_NAME}, ${PLAN_PRICE_AUD} once`} className="w-full max-w-[460px] mx-auto flex flex-col gap-5 p-7 rounded-[24px] bg-white" style={{ border: `2px solid ${INK}` }}>
-              <div className="flex items-baseline justify-center gap-2">
-                <span className="text-[56px] leading-none" style={{ fontFamily: serif }}>
-                  {PLAN_PRICE_AUD}
-                </span>
-                <span className="text-[15px]" style={{ color: SOFT }}>
-                  once
-                </span>
-              </div>
-              <ul className="m-0 p-0 list-none flex flex-col gap-2 text-[15px] leading-[1.45]">
-                {PLAN_TICKS.map((i) => (
-                  <li key={i} className="flex gap-2">
-                    <span aria-hidden style={{ color: GOLD_INK }}>
-                      ✓
-                    </span>
-                    {i}
-                  </li>
-                ))}
-              </ul>
-              <span className="text-[14px] text-center" style={{ color: SOFT }}>
-                Text messages, if you want them, at cost.
-              </span>
-              <a href="#start" className="inline-flex items-center justify-center min-h-[48px] rounded-full no-underline text-[16px] font-semibold" style={{ background: INK, color: PAPER }}>
-                Get started
-              </a>
-            </article>
-            <p role="note" className="m-0 max-w-[760px] mx-auto text-[13px] leading-[1.6] text-center" style={{ color: SOFT }}>
-              {textCostNote(gst)}
+        {/* 5–6. One price, on the stationery photo, and the one filled button. */}
+        <section id="pricing" aria-labelledby="one-price" className="relative px-4 py-12 sm:py-[64px] overflow-hidden" style={{ background: '#efe6da' }}>
+          <picture>
+            <source type="image/avif" srcSet="/marketing/sales-stationery-640.avif 640w, /marketing/sales-stationery-960.avif 960w, /marketing/sales-stationery-1280.avif 1280w" sizes="(max-width: 1280px) 100vw, 1280px" />
+            <img
+              src="/marketing/sales-stationery-1280.webp"
+              srcSet="/marketing/sales-stationery-640.webp 640w, /marketing/sales-stationery-960.webp 960w, /marketing/sales-stationery-1280.webp 1280w"
+              sizes="(max-width: 1280px) 100vw, 1280px"
+              alt=""
+              width={1280}
+              height={720}
+              loading="lazy"
+              decoding="async"
+              className="absolute inset-0 mx-auto w-full max-w-[1280px] h-full object-cover"
+            />
+          </picture>
+          <AiCaption className="left-3 top-3 sm:left-[max(16px,calc(50%-624px))]" />
+          <div className="relative mt-6 sm:mt-0 max-w-[560px] mx-auto rounded-[18px] px-5 py-8 sm:px-10 sm:py-10 text-center flex flex-col items-center gap-3 border shadow-[0_24px_60px_rgba(46,36,48,.14)]" style={{ background: 'rgba(255,252,248,.96)', borderColor: '#e3cfa6' }}>
+            <Eyebrow both>One price</Eyebrow>
+            <h2 id="one-price" className="m-0 text-[64px] sm:text-[88px] leading-[1] font-light" style={{ fontFamily: serif, color: INK }}>
+              {PLAN_PRICE_AUD} <em className="italic" style={{ color: WINE }}>once</em>
+            </h2>
+            <p className="m-0 text-[15px] leading-[1.55]" style={{ color: INK }}>
+              Invitations, guest list and seating, in one payment.
+            </p>
+            <p className="m-0 text-[14px] leading-[1.55]" style={{ color: WINE }}>
+              Texts to guests are charged at cost; you see the rate before you buy.
+            </p>
+            <p className="m-0 text-[14px] leading-[1.55]" style={{ color: INK }}>
+              Access for 12 months after your wedding.
+            </p>
+            <p className="m-0 text-[13px]" style={{ color: SOFT }}>
+              Australian dollars, {gstWords(gst)}.
+            </p>
+            <Link to="/start" className="mt-2 inline-flex items-center justify-center w-full sm:w-[260px] h-[52px] rounded-full no-underline text-[16px] font-semibold" style={{ background: PLUM, color: CREAM_TEXT }}>
+              Start your wedding
+            </Link>
+            {/* The privacy clause (send-22). */}
+            <p className="m-0 mt-1 text-[13px] leading-[1.5] max-w-[420px]" style={{ color: SOFT }}>
+              Your details and your guests’ stay private: never sold, never used for advertising. See our{' '}
+              <Link to="/privacy" className="inline-block py-[13px] -my-[13px]" style={{ color: INK }}>
+                Privacy Policy
+              </Link>
+              .
             </p>
           </div>
         </section>
 
-        <section id="start" className="py-16 md:py-20 px-4">
-          <SignUp />
-        </section>
-
-        <section aria-labelledby="questions" className="py-16 md:py-20 px-4" style={{ background: PAPER }}>
-          <div className="max-w-[760px] mx-auto flex flex-col gap-4">
-            <h2 id="questions" className="m-0 pb-2 text-[clamp(34px,5vw,48px)] font-normal text-center" style={{ fontFamily: serif }}>
-              Questions
-            </h2>
-            <h3 className="m-0 pt-2 text-[13px] font-semibold tracking-[.18em] uppercase" style={{ color: SOFT }}>
-              About {BRAND}
-            </h3>
-            <div role="group" aria-label={`About ${BRAND}`}>
-              {faq(gst).map(([q, a]) => (
-                <details key={q} className="border-b border-[#ecdcd3]">
-                  {/* The row's padding is on the question, so the whole row is the tap (it was 26px tall on a phone). */}
-                  <summary className="cursor-pointer py-4 text-[17px] font-medium">{q}</summary>
-                  <p className="m-0 -mt-2 pb-4 text-[15px] leading-[1.65]" style={{ color: SOFT }}>
-                    {a}
-                  </p>
-                </details>
-              ))}
-            </div>
-            <h3 className="m-0 pt-6 text-[13px] font-semibold tracking-[.18em] uppercase" style={{ color: SOFT }}>
-              Wedding invitations, answered
-            </h3>
-            <div role="group" aria-label="Wedding invitations, answered">
-              {INVITE_FAQ.map(([q, a]) => (
-                <details key={q} className="border-b border-[#ecdcd3]">
-                  {/* The row's padding is on the question, so the whole row is the tap (it was 26px tall on a phone). */}
-                  <summary className="cursor-pointer py-4 text-[17px] font-medium">{q}</summary>
-                  <p className="m-0 -mt-2 pb-4 text-[15px] leading-[1.65]" style={{ color: SOFT }}>
-                    {a}
-                  </p>
-                </details>
-              ))}
+        {/* 7. The vendors' band (v5): a plum card on ivory paper, the vendor side illustrated, three benefits and a
+            gold-outline button that opens the waitlist (vendor accounts are coming soon). */}
+        <section id="vendors" aria-labelledby="for-vendors" className="px-3 py-10 sm:px-[64px] sm:py-[64px]" style={{ background: PAPER }}>
+          <div className="max-w-[1152px] mx-auto rounded-[24px] p-[6px]" style={{ background: PLUM }}>
+            <div
+              className="rounded-[19px] border border-[rgba(226,196,142,.35)] px-5 py-7 sm:px-[56px] sm:py-[56px] flex flex-col gap-8 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,400px)] md:gap-12 md:items-center"
+              style={{ background: `radial-gradient(90% 120% at 100% 0%, #4a2e3f 0%, ${PLUM} 60%)` }}
+            >
+              <div className="order-2 md:order-none flex flex-col gap-4 min-w-0">
+                <div className="flex flex-wrap items-center gap-3">
+                  <Eyebrow on="plum">For wedding vendors</Eyebrow>
+                  <SoonTag />
+                </div>
+                <h2 id="for-vendors" className="m-0 text-[28px] sm:text-[46px] leading-[1.12] font-light" style={{ fontFamily: serif, color: IVORY }}>
+                  Get found by couples <em className="italic block" style={{ color: GOLD_ON_PLUM }}>planning right now.</em>
+                </h2>
+                <p className="m-0 text-[15px] leading-[1.55]" style={{ color: CREAM_TEXT }}>
+                  No lead fees, no commission, no lock-in. Free, forever.
+                </p>
+                <ul className="m-0 p-0 list-none">
+                  <Benefit title="Free, forever." icon={<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01" />}>
+                    No fees, caps or lock-in.
+                  </Benefit>
+                  <Benefit title="Real quote requests." icon={<path d="M4 5h16v12H4zM4 6l8 6 8-6" />}>
+                    Dates, guest count and location, straight from local couples.
+                  </Benefit>
+                  <Benefit title="Win more bookings." soon icon={<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />}>
+                    Show couples a sample wedding with your name on it.
+                  </Benefit>
+                </ul>
+                <p className="m-0 text-[14px] leading-[1.5] opacity-[.88]" style={{ color: CREAM_TEXT }}>
+                  Give your couples 10% off with your partner code.
+                </p>
+                <VendorWaitlist gold={GOLD_ON_PLUM} plum={PLUM} cream={CREAM_TEXT} />
+              </div>
+              <div className="order-1 md:order-none flex justify-center min-w-0">
+                <VendorMock />
+              </div>
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="py-8 px-4 flex flex-wrap justify-center gap-x-6 gap-y-0 items-center text-[13px]" style={{ color: SOFT }}>
+      {/* 8. The footer: the sample wedding and the Privacy Policy (send-22), Terms and Contact. */}
+      <footer className="px-4 pt-6 pb-8 flex flex-wrap justify-center items-center gap-x-6 gap-y-0 text-[13px] border-t border-[#ecdcd3]" style={{ color: SOFT }}>
         <span>
-          © {new Date().getFullYear()} {BRAND}. All rights reserved: our designs, templates and software are protected by copyright. Australian owned and operated.
+          © {new Date().getFullYear()} {BRAND} · Australian owned.
         </span>
-        <Link to="/admin" className="inline-flex items-center justify-center min-h-[44px] min-w-[44px]" style={{ color: SOFT }}>
-          Sign in
+        <Link to="/demo" className="inline-flex items-center justify-center min-h-[44px] min-w-[44px]" style={{ color: SOFT }}>
+          See the sample wedding
         </Link>
-        {site?.partnersPage && (
-          <Link to="/for-vendors" className="inline-flex items-center justify-center min-h-[44px] min-w-[44px]" style={{ color: SOFT }}>
-            For venues &amp; vendors
-          </Link>
-        )}
         <Link to="/privacy" className="inline-flex items-center justify-center min-h-[44px] min-w-[44px]" style={{ color: SOFT }}>
-          Privacy
+          Privacy Policy
         </Link>
         <Link to="/terms" className="inline-flex items-center justify-center min-h-[44px] min-w-[44px]" style={{ color: SOFT }}>
           Terms
@@ -588,175 +412,7 @@ export function SalesPage() {
         <Link to="/contact" className="inline-flex items-center justify-center min-h-[44px] min-w-[44px]" style={{ color: SOFT }}>
           Contact
         </Link>
-        {site &&
-          (Object.entries(site.social) as [string, string][])
-            .filter(([, u]) => /^https:\/\//.test(u))
-            .map(([k, u]) => (
-              <a key={k} href={u} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center min-h-[44px] min-w-[44px]" style={{ color: SOFT }}>
-                {k === 'tiktok' ? 'TikTok' : k === 'youtube' ? 'YouTube' : k.charAt(0).toUpperCase() + k.slice(1)}
-              </a>
-            ))}
       </footer>
-      <PhoneStartBar
-        cta={{ label: 'Start your wedding', href: '#start' }}
-        formId="start"
-        price={fromPrice}
-        ink={INK}
-        paper={PAPER}
-        title={<Wordmark size={18} />}
-        menu={[
-          { label: 'Pricing', to: '#pricing' },
-          { label: 'Book a free trial', to: '/try' },
-          ...(site?.partnersPage ? [{ label: 'For venues & vendors', to: '/for-vendors' }] : []),
-          { label: 'Sign in', to: '/admin' },
-          { label: 'Get started', to: '#start', primary: true },
-        ]}
-      />
     </div>
-  );
-}
-
-
-/** Sign up: the two names, an email and passcode, the date if they have it (the one plan, paid later). */
-function SignUp() {
-  const [f, setF] = useState({ firstName: '', partnerName: '', email: '', passcode: '', date: '', guests: '', marketing: false, website: '' });
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
-  const set = (k: keyof typeof f) => (e: { target: { value: string; checked?: boolean; type?: string } }) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? !!e.target.checked : e.target.value }));
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setProblem('');
-    if (f.passcode.length < 8) return setProblem('Use at least 8 characters for your passcode.');
-    setBusy(true);
-    try {
-      // The full app's client (60 KB+) loads only when someone signs up, not with the front page.
-      const { api } = await import('../lib/api');
-      const r = await api.signup({ ...f, guests: Math.max(0, Math.min(3000, Math.round(Number(f.guests) || 0))), plan: 'complete', ref: savedRef() });
-      // Their own invitation first (with their names), then "Make it yours" takes them into the admin.
-      const slug = r.weddings.find((x) => x.id === r.weddingId)?.slug;
-      window.location.assign(slug ? `/w/${encodeURIComponent(slug)}/?preview=1&welcome=1` : `/admin/${encodeURIComponent(r.weddingId)}`);
-    } catch (err) {
-      setProblem((err as Error).message);
-      setBusy(false);
-    }
-  };
-  // A field: its label above, a soft box that never runs off the screen (iPhone draws date boxes wide).
-  const box = 'block w-full min-w-0 max-w-full appearance-none py-[13px] px-4 rounded-[14px] border border-[#e6d3c8] bg-[#fffdf8] text-[16px] text-[#2e2430] shadow-[inset_0_1px_2px_rgba(70,40,48,.05)] focus:outline-none focus:border-[#a8834a] focus:shadow-[0_0_0_3px_rgba(169,132,63,.18)]';
-  const lab = 'flex flex-col gap-[6px] text-[13px] font-medium tracking-[.02em] min-w-0';
-  const step = (n: string, title: string) => (
-    <div className="flex items-center gap-3 pt-2">
-      <span className="w-7 h-7 flex-none rounded-full flex items-center justify-center text-[13px] font-semibold" style={{ background: INK, color: PAPER }}>
-        {n}
-      </span>
-      <span className="text-[13px] font-semibold tracking-[.16em] uppercase" style={{ color: SOFT }}>
-        {title}
-      </span>
-      <span className="flex-1 h-px" style={{ background: '#ecdcd3' }} />
-    </div>
-  );
-  return (
-    <form onSubmit={(e) => void submit(e)} className="max-w-[620px] mx-auto">
-      <div className="text-center pb-8 flex flex-col items-center gap-3">
-        <LogoMark size={56} />
-        <h2 className="m-0 text-[clamp(40px,6.5vw,60px)] leading-[1.02] font-normal" style={{ fontFamily: serif }}>
-          Start your wedding
-        </h2>
-        <p className="m-0 text-[16px] max-w-[440px]" style={{ color: SOFT }}>
-          It takes a minute. Set everything up and see your own invitation before you pay a cent.
-        </p>
-      </div>
-      <div className="flex flex-col gap-5 p-6 sm:p-9 rounded-[28px] border border-[#ecdcd3] shadow-[0_30px_70px_rgba(70,40,48,.12)]" style={{ background: 'linear-gradient(180deg,#fffdf8 0%,#fffaf5 100%)' }}>
-        {step('1', 'The two of you')}
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-3 items-end">
-          <label className={lab}>
-            Your first name
-            <input required value={f.firstName} onChange={set('firstName')} autoComplete="given-name" placeholder="Harriet" className={box} />
-          </label>
-          <span aria-hidden className="pb-[10px] text-[30px] leading-none" style={{ fontFamily: serif, color: GOLD }}>
-            &amp;
-          </span>
-          <label className={lab}>
-            Your partner’s first name
-            <input required value={f.partnerName} onChange={set('partnerName')} placeholder="Theo" className={box} />
-          </label>
-        </div>
-        {step('2', 'Your account')}
-        <label className={lab}>
-          Email
-          <input required type="email" value={f.email} onChange={set('email')} autoComplete="email" placeholder="you@example.com" className={box} />
-        </label>
-        <label className={lab}>
-          Choose a passcode (8 characters or more)
-          <input required type="password" minLength={8} value={f.passcode} onChange={set('passcode')} autoComplete="new-password" className={box} />
-        </label>
-        {step('3', 'Your day')}
-        <div className="grid gap-3 grid-cols-1 sm:grid-cols-2">
-          <label className={lab}>
-            Wedding date (if you have one)
-            <input type="date" value={f.date} onChange={set('date')} className={`${box} min-h-[50px]`} />
-          </label>
-          <label className={lab}>
-            About how many guests? (a guess is fine)
-            <input type="number" inputMode="numeric" min={0} max={3000} value={f.guests} onChange={set('guests')} placeholder="e.g. 120" className={box} />
-          </label>
-        </div>
-        {step('4', 'Your plan')}
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3 p-4 rounded-[18px] border-2" style={{ borderColor: INK, background: '#fffdf8' }}>
-            <span className="flex flex-col min-w-0">
-              <span className="text-[17px]" style={{ fontFamily: serif, fontWeight: 600 }}>
-                {PLAN_NAME}
-              </span>
-              <span className="text-[12px]" style={{ color: SOFT }}>
-                Everything included. Paid once, when you’re ready to send.
-              </span>
-            </span>
-            <span className="text-[26px] leading-none" style={{ fontFamily: serif, color: INK }}>
-              {PLAN_PRICE_AUD}
-            </span>
-          </div>
-          <span className="text-[13px] text-center p-3 rounded-[12px] bg-[#f8ece6]" style={{ color: INK }}>
-            Texting your guests is optional, at cost: <strong>{TEXT_CREDIT_ALL_IN}c a text credit</strong>, about <strong>{TEXT_PER_GUEST >= 100 ? `$${(TEXT_PER_GUEST / 100).toFixed(2)}` : `${TEXT_PER_GUEST}c`} a guest</strong> for every text (invitation, reminders, thank-yous) and the back-and-forth when guests reply. From your own phone or by email it’s free.
-          </span>
-        </div>
-        {/* Left empty by people (hidden); bots fill it in. */}
-        <input tabIndex={-1} aria-hidden="true" autoComplete="off" value={f.website} onChange={set('website')} name="website" className="absolute left-[-9999px] w-px h-px opacity-0" />
-        <label className="flex items-start gap-3 text-[14px] cursor-pointer pt-1" style={{ color: SOFT }}>
-          <input type="checkbox" checked={f.marketing} onChange={set('marketing')} className="mt-[2px] w-[18px] h-[18px] flex-none accent-[#2e2430]" />
-          <span>Send me the odd planning tip by email. No spam, and you can stop any time.</span>
-        </label>
-        {problem && (
-          <p role="alert" className="m-0 p-3 rounded-[12px] text-[15px] text-[#7a4a37] bg-[#f8e3dd]">
-            {problem}{' '}
-            {/already an account/i.test(problem) && (
-              <Link to="/admin" className="!text-[#7a4a37]">
-                Sign in
-              </Link>
-            )}
-          </p>
-        )}
-        <button
-          type="submit"
-          disabled={busy}
-          className="py-[18px] rounded-full border-0 text-[18px] font-semibold cursor-pointer disabled:opacity-60 shadow-[0_14px_30px_rgba(70,40,48,.25)] transition-transform active:scale-[.99]"
-          style={{ background: `linear-gradient(180deg, #4a3a4c, ${INK})`, color: PAPER }}
-        >
-          {busy ? 'Setting up your wedding…' : 'Create our wedding'}
-        </button>
-        <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-[13px]" style={{ color: SOFT }}>
-          <span>✓ Nothing to pay today</span>
-          <span>✓ No subscription (texts extra, {TEXT_CREDIT_ALL_IN}c a credit)</span>
-          <span>✓ Your guests download nothing</span>
-          <span>✓ Australian owned and operated</span>
-        </div>
-      </div>
-      <p className="m-0 mt-5 text-[14px] text-center" style={{ color: SOFT }}>
-        Already have one?{' '}
-        {/* A 44px tap, the line's height unchanged (it was 18px tall on a phone). */}
-        <Link to="/admin" className="inline-block py-[13px] -my-[13px] px-[3px] -mx-[3px]" style={{ color: INK }}>
-          Sign in
-        </Link>
-      </p>
-    </form>
   );
 }

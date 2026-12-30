@@ -1066,6 +1066,16 @@ export const trialBooking = sqliteTable('trial_booking', {
   news: integer('news').notNull().default(0),
 });
 
+/** The sales page's vendor waitlist (send-22, migrations/0069): one row per email; nothing is sent automatically. */
+export const vendorWaitlist = sqliteTable('vendor_waitlist', {
+  id: text('id').primaryKey(),
+  business: text('business').notNull(),
+  email: text('email').notNull(),
+  category: text('category').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
 /** The company portal's inbox: bot drafts and reports waiting for a person (migrations/0048). */
 export const companyTask = sqliteTable('company_task', {
   id: text('id').primaryKey(),

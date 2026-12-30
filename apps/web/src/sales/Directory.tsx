@@ -5,6 +5,7 @@ import { ProfileSwitch } from '../lib/ProfileSwitch';
 import { api, ApiError, directoryApi, expoApi, proposalsApi, specialsApi, vendorCouplesApi, venuesApi, type MyListing, type VendorCouple } from '../lib/api';
 import { EnquiryPipeline, VendorCalendar, VendorOverview } from './VendorDesk';
 import { BRAND } from './brand';
+import { useSite } from '../lib/site';
 import { VendorCouples } from './VendorCouples';
 import { VendorQuotes } from './VendorQuotes';
 import { isVendorDemo } from '../try/vendorDemo';
@@ -1348,6 +1349,8 @@ function TagPhotos({ venue, max, onChange }: { venue: VenueHit; max: number; onC
 
 export function VendorJoinPage() {
   const nav = useNavigate();
+  // Partner codes only while they're on (send-22): never promise a code checkout would refuse.
+  const partnerCodes = !!useSite()?.partnerCodes;
   // Invited by a couple (their email to us): the address they used is filled in, so the couple are linked on joining.
   const [joinParams] = useSearchParams();
   // Claim your venue (send-17, from /for-vendors): Venues chosen, and a line about matching their existing page.
@@ -1395,7 +1398,7 @@ export function VendorJoinPage() {
             <li>Enquiries come to your account, with the couple’s date and numbers.</li>
             <li>When couples add or book you in their planner, it shows on your listing.</li>
             <li>Change anything, any time. Your email stays private.</li>
-            <li>Your own code: your couples get 10% off, and you see how many used it.</li>
+            {partnerCodes && <li>Your own code: your couples get 10% off, and you see how many used it.</li>}
             <li>A link and QR to the live sample invitation, so couples see it on their phone before they spend anything.</li>
             <li>Cards to print for your counter or client packs.</li>
           </ul>

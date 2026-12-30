@@ -1,0 +1,170 @@
+"""Capture the sales page's phone stills from the live sample (send-22).
+
+Real captures of the live sample pages, never mock-ups: headless Chrome at a phone's size (390 x 844, 2x),
+driven over the DevTools socket with the standard library only (no packages to install).
+
+    python tools/sales/capture_stills.py [--base https://wedding-platform-nd.pages.dev] [--chrome PATH]
+
+Writes apps/web/public/marketing/sales-*.webp (and .avif): the opened invitation, the reply (RSVP) and the
+guest list the replies land on.
+"""
+
+import argparse
+import base64
+import io
+import json
+import os
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.normpath(os.path.join(HERE, '..', '..', 'apps', 'web', 'public', 'marketing'))
+W, H, SCALE = 390, 844, 2
+
+
+class Ws:
+    """A minimal WebSocket client (text frames only), enough for the DevTools protocol on localhost."""
+
+    def __init__(self, url):
+        assert url.startswith('ws://')
+        hostport, path = url[5:].split('/', 1)
+        host, port = hostport.split(':')
+        self.s = socket.create_connection((host, int(port)))
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.s.sendall(
+            f'GET /{path} HTTP/1.1\r\nHost: {hostport}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
+            f'Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n'.encode()
+        )
+        buf = b''
+        while b'\r\n\r\n' not in buf:
+            buf += self.s.recv(4096)
+        self.rest = buf.split(b'\r\n\r\n', 1)[1]
+        self.n = 0
+
+    def _read(self, n):
+        while len(self.rest) < n:
+            chunk = self.s.recv(1 << 20)
+            if not chunk:
+                raise ConnectionError('closed')
+            self.rest += chunk
+        out, self.rest = self.rest[:n], self.rest[n:]
+        return out
+
+    def send(self, obj):
+        data = json.dumps(obj).encode()
+        head = bytearray([0x81])
+        n = len(data)
+        if n < 126:
+            head.append(0x80 | n)
+        elif n < 65536:
+            head += bytes([0x80 | 126]) + struct.pack('>H', n)
+        else:
+            head += bytes([0x80 | 127]) + struct.pack('>Q', n)
+        mask = os.urandom(4)
+        head += mask
+        self.s.sendall(bytes(head) + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def recv(self):
+        msg = b''
+        while True:
+            b1, b2 = self._read(2)
+            n = b2 & 0x7F
+            if n == 126:
+                n = struct.unpack('>H', self._read(2))[0]
+            elif n == 127:
+                n = struct.unpack('>Q', self._read(8))[0]
+            msg += self._read(n)
+            if b1 & 0x80:
+                return json.loads(msg)
+
+    def call(self, method, **params):
+        self.n += 1
+        self.send({'id': self.n, 'method': method, 'params': params})
+        while True:
+            m = self.recv()
+            if m.get('id') == self.n:
+                if 'error' in m:
+                    raise RuntimeError(f'{method}: {m["error"]}')
+                return m.get('result', {})
+
+
+def chrome_path(given):
+    for p in [given, r'C:\Program Files\Google\Chrome\Application\chrome.exe', r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium']:
+        if p and os.path.exists(p):
+            return p
+    sys.exit('No Chrome found: pass --chrome')
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--base', default='https://wedding-platform-nd.pages.dev')
+    ap.add_argument('--chrome', default='')
+    a = ap.parse_args()
+    port = 9333
+    profile = tempfile.mkdtemp(prefix='yl-capture-')
+    proc = subprocess.Popen([chrome_path(a.chrome), '--headless=new', f'--remote-debugging-port={port}', f'--user-data-dir={profile}', '--hide-scrollbars', '--mute-audio', 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            try:
+                tabs = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json'))
+                page = next(t for t in tabs if t['type'] == 'page')
+                break
+            except Exception:
+                time.sleep(0.2)
+        ws = Ws(page['webSocketDebuggerUrl'])
+        ws.call('Page.enable')
+        ws.call('Emulation.setDeviceMetricsOverride', width=W, height=H, deviceScaleFactor=SCALE, mobile=True)
+        ws.call('Emulation.setTouchEmulationEnabled', enabled=True)
+        ws.call('Emulation.setEmulatedMedia', features=[{'name': 'prefers-reduced-motion', 'value': 'no-preference'}])
+
+        def go(url, wait=4.0):
+            ws.call('Page.navigate', url=url)
+            time.sleep(wait)
+
+        def js(expr):
+            r = ws.call('Runtime.evaluate', expression=expr, awaitPromise=True, returnByValue=True)
+            return r.get('result', {}).get('value')
+
+        def tap(x, y):
+            for t in ('mousePressed', 'mouseReleased'):
+                ws.call('Input.dispatchMouseEvent', type=t, x=x, y=y, button='left', clickCount=1)
+
+        def shot(name):
+            png = base64.b64decode(ws.call('Page.captureScreenshot', format='png')['data'])
+            img = Image.open(io.BytesIO(png)).convert('RGB')
+            os.makedirs(OUT, exist_ok=True)
+            for w in (W, W * SCALE):
+                im = img if img.width == w else img.resize((w, round(img.height * w / img.width)), Image.LANCZOS)
+                im.save(os.path.join(OUT, f'{name}-{w}.webp'), 'WEBP', quality=82, method=6)
+                im.save(os.path.join(OUT, f'{name}-{w}.avif'), 'AVIF', quality=60)
+            print('wrote', name, img.size)
+
+        # 1. The invitation, opened by a tap on the seal (the card in full view).
+        go(f'{a.base}/demo?embed=1&sales=1', 5)
+        tap(W / 2, H / 2)
+        time.sleep(7)
+        js('document.querySelectorAll("[data-music],button[aria-label^=Music]").forEach(e => e.style.visibility = "hidden")')
+        shot('sales-invite-open')
+        # 2. The reply, further down the same invitation.
+        js("""(() => { const b = [...document.querySelectorAll('button')].find(x => /Yes, I'll be there/.test(x.textContent) && x.getBoundingClientRect().height); if (!b) return false;
+              const s = document.getElementById('inv-scroll') || document.scrollingElement; const r = b.getBoundingClientRect(); s.scrollBy(0, r.top - 330); return true; })()""")
+        time.sleep(1.5)
+        shot('sales-step-rsvp')
+        # 3. The guest list in the sample couple's app (the trial gate skipped, as the sample does).
+        go(f'{a.base}/admin/demo/wedding/guests', 2)
+        js("localStorage.setItem('yl.trial','1')")
+        go(f'{a.base}/admin/demo/wedding/guests', 6)
+        shot('sales-step-list')
+    finally:
+        proc.terminate()
+
+
+if __name__ == '__main__':
+    main()

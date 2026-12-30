@@ -6,7 +6,7 @@ import { allow } from '../lib/rateLimit';
 import { PLACES, REAL_INVITATION } from '../lib/realGuests';
 import { readJson } from '../lib/security';
 import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './auth';
-import { ensureVendorCode } from './company';
+import { ensureVendorCode, partnerCodesOn } from './company';
 import { readDoc } from './planner';
 import { requestLink, weddingFacts } from '../lib/quoteRequests';
 import { vendorDetailsFor, vendorHubKey } from './vendorHub';
@@ -209,7 +209,8 @@ export function vendorCoupleRoutes() {
     if (!b.success) return err(c, 400, 'invalid', b.error.issues[0]?.message ?? 'Check the email.');
     if (!emailReady(c.env)) return c.json({ sent: false });
     if (!(await allow(c.env.DB, `vendor-invite:${l.id}`, 30, 86_400_000))) return err(c, 429, 'slow_down', 'That is a lot of invitations today. Try again tomorrow.');
-    const code = await ensureVendorCode(c.env.DB, l.id, l.name).catch(() => '');
+    // Their partner code only while partner codes are on (send-22).
+    const code = (await partnerCodesOn(c.env.DB).catch(() => false)) ? await ensureVendorCode(c.env.DB, l.id, l.name).catch(() => '') : '';
     const link = `${base(c.env)}/demo?play=1&ref=${encodeURIComponent(l.slug)}${code ? `&code=${encodeURIComponent(code)}` : ''}`;
     const hello = b.data.name ? `Hi ${b.data.name.split(' ')[0]},` : 'Hi,';
     const m = buttonEmail({

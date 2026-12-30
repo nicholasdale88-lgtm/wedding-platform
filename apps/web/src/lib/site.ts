@@ -14,6 +14,8 @@ export interface Site {
   gst?: boolean;
   /** The "For venues & vendors" page and its links (send-17). */
   partnersPage?: boolean;
+  /** Vendors' partner codes are checked at checkout (send-22; off by default, on in the samples). */
+  partnerCodes?: boolean;
 }
 let cache: Promise<Site | null> | null = null;
 /** The public settings, fetched once per visit (null when they can't be read). */

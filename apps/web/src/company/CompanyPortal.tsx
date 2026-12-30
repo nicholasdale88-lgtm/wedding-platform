@@ -6,7 +6,7 @@ import { Inbox } from './Inbox';
 import { Login } from '../admin/Login';
 import { ProfileSwitch } from '../lib/ProfileSwitch';
 import { LogoMark } from '../sales/Art';
-import { chargeCents, COST_GUIDE, type CostKind, PERM_INFO, staffPermsOf, planOf, STAFF_INFO, STAFF_PERMS, STAFF_ROLES, type StaffAccess, type StaffPerm, STAFF_ABILITIES, STAFF_ABILITY_KEYS, type StaffAbility } from '@wp/shared';
+import { chargeCents, COST_GUIDE, type CostKind, PERM_INFO, staffPermsOf, planOf, STAFF_INFO, STAFF_PERMS, STAFF_ROLES, type StaffAccess, type StaffPerm, STAFF_ABILITIES, STAFF_ABILITY_KEYS, type StaffAbility, WAITLIST_CATEGORIES } from '@wp/shared';
 import { api, companyApi, staffJoinApi, type VendorProspect, type CompanyActivity, type CompanyRole, type CompanyTodo, type CompanyAccountRow, type CompanyMoney, type CompanyFeedback, type CompanyListing, type CompanyPromo, type CompanySuggestion, type CompanySuppression, type CompanyVenue, type CompanyVenues, type CompanySettings, type CompanyStaff, type CompanyWedding, type CompanyTraffic } from '../lib/api';
 import { PreviewTab } from './PreviewTab';
 
@@ -1102,6 +1102,7 @@ function Vendors({ onNote }: { onNote: (s: string) => void }) {
         </ul>
       )}
       <Suggestions />
+      <Waitlist />
       <VenueList onNote={onNote} />
       <RemoveMe onNote={onNote} />
     </section>
@@ -1138,6 +1139,41 @@ function Suggestions() {
                   {[x.website, x.email].filter(Boolean).join(' · ') || 'No contact given'} · first {day(x.created_at)}, last {day(x.seen_at)}
                 </span>
                 {x.notes && <span className="text-[14px]">“{x.notes}”</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </details>
+  );
+}
+
+/** The sales page's vendor waitlist (send-22): read only; nothing is sent to anyone on it automatically. */
+function Waitlist() {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<{ id: string; business: string; email: string; category: string; joinedAt: string }[] | null>(null);
+  useEffect(() => {
+    if (open && !list) void companyApi.vendorWaitlist().then((r) => setList(r.list), () => setList([]));
+  }, [open, list]);
+  return (
+    <details className="rounded-[14px] border border-[#ecdcd2] bg-white" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer min-h-[44px] flex items-center px-4 text-[15px] font-semibold">Vendor waitlist{list ? `: ${list.length}` : ''}</summary>
+      <div className="flex flex-col gap-3 px-4 pb-4">
+        <p className="m-0 text-[13px] font-semibold text-[#7a5a14]">From the front page’s vendor band. Nothing has been sent to them; they asked to hear when vendor accounts open.</p>
+        {!list ? (
+          <p className="m-0 text-[#6e6068]">Loading…</p>
+        ) : !list.length ? (
+          <p className="m-0 text-[#6e6068]">None yet.</p>
+        ) : (
+          <ul className="m-0 p-0 list-none flex flex-col gap-2">
+            {list.map((x) => (
+              <li key={x.id} className="flex flex-col gap-1 p-3 rounded-[12px] border border-[#ecdcd2]">
+                <strong className="text-[15px]">
+                  {x.business} <span className="font-normal text-[#6e6068]">· {WAITLIST_CATEGORIES.find((c) => c.key === x.category)?.label ?? x.category}</span>
+                </strong>
+                <span className="text-[13px] text-[#6e6068]">
+                  {x.email} · joined {day(x.joinedAt)}
+                </span>
               </li>
             ))}
           </ul>
@@ -1378,6 +1414,10 @@ function Settings({ onNote }: { onNote: (s: string) => void }) {
         <label className="flex items-center gap-2 text-[15px] cursor-pointer min-h-[44px]">
           <input type="checkbox" checked={s.homeBannerPhoto ?? false} onChange={(e) => setS({ ...s, homeBannerPhoto: e.target.checked })} className="w-[20px] h-[20px] accent-[#7a3b4f]" />
           The Home banner photo, for every wedding
+        </label>
+        <label className="flex items-center gap-2 text-[15px] cursor-pointer min-h-[44px]">
+          <input type="checkbox" checked={s.partnerCodes ?? false} onChange={(e) => setS({ ...s, partnerCodes: e.target.checked })} className="w-[20px] h-[20px] accent-[#7a3b4f]" />
+          Vendors’ partner codes (10% off the plan for their couples; off: vendors see no code and checkout refuses them)
         </label>
       </section>
       <section className={card} aria-label="Tender board">

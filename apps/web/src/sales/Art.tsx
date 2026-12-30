@@ -57,12 +57,13 @@ export function LogoMark({ size = 34 }: { size?: number }) {
 }
 
 /** The wordmark: the mark and "The Yes List", with "Yes" in gold. */
-export function Wordmark({ size = 22 }: { size?: number }) {
+export function Wordmark({ size = 22, tone = 'ink' }: { size?: number; tone?: 'ink' | 'light' }) {
+  // light: over a dark photo (the sales page's hero, send-22), in cream with a light gold "Yes".
   return (
-    <span className="inline-flex items-center gap-2" style={{ fontSize: size, color: INK }}>
+    <span className="inline-flex items-center gap-2" style={{ fontSize: size, color: tone === 'light' ? '#fbf1e8' : INK }}>
       <LogoMark size={Math.round(size * 1.55)} />
       <span style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", letterSpacing: '.01em' }}>
-        The <span style={{ color: TOKENS.goldInk, fontStyle: 'italic' }}>Yes</span> List
+        The <span style={{ color: tone === 'light' ? '#e2c48e' : TOKENS.goldInk, fontStyle: 'italic' }}>Yes</span> List
       </span>
     </span>
   );

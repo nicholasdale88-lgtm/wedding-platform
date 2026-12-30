@@ -6,7 +6,7 @@ import { allow } from '../lib/rateLimit';
 import { readJson, readText } from '../lib/security';
 import { safeEqual } from '../sms/webhook';
 import { mainAccountOf } from './accounts';
-import { findPromo, gstNow } from './company';
+import { findPromo, gstNow, partnerCodesOn } from './company';
 import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './auth';
 
 /**
@@ -36,6 +36,16 @@ async function priceFor(db: D1Database, plan: string, what: Purchase, code: stri
   if (cents === null) return { ok: false, error: 'Your wedding is already paid for.', promo: false };
   if (!code) return { ok: true, cents, off: 0, code: '', current };
   const { promo, used } = await findPromo(db, code);
+  // A vendor's partner code (send-22): 10% off the plan for their couples. Only while partner codes are on (off, it's
+  // refused like any unknown code), only for the plan, and only while the vendor's listing is live (approved, not
+  // hidden). Vendors never pay anything.
+  const listingId = promo?.note.startsWith('vendor:') ? promo.note.slice(7) : '';
+  if (listingId) {
+    if (!(await partnerCodesOn(db))) return { ok: false, error: 'That code isn’t right. Check it and try again.', promo: true };
+    if (what !== 'complete') return { ok: false, error: 'That code is for the plan only.', promo: true };
+    const live = await db.prepare(`SELECT 1 FROM vendor_listing WHERE id = ? AND hidden = 0 AND approved_at IS NOT NULL`).bind(listingId).first();
+    if (!live) return { ok: false, error: 'That code has finished.', promo: true };
+  }
   const p = promoPrice(cents, promo, what, dateIn('Australia/Sydney'), used);
   if (!p.ok) return { ok: false, error: p.reason, promo: true };
   return { ok: true, cents: p.cents, off: p.off, code: promo!.code, current };

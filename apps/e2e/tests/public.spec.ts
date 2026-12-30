@@ -7,15 +7,28 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('front page: one headline, the call to action, and the invitations opening', async ({ page }) => {
+test('front page (send-22): one headline, the one call to action, and it signs a couple up on /start', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('never forget');
-  await expect(page.getByRole('link', { name: 'Start your wedding' }).first()).toBeVisible();
-  // The hero's phone is the real invitation: the envelope and its wax seal.
-  await expect(page.getByTitle(/^Sample invitation for/)).toBeAttached();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('all in one beautiful link');
+  const start = page.getByRole('link', { name: 'Start your wedding' });
+  await expect(start).toHaveCount(1);
   // The page never scrolls sideways on a phone.
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(wide).toBeLessThanOrEqual(1);
+  // The one button: the sign-up form, on its own page, with the privacy clause; old #start links land there too.
+  await start.click();
+  await expect(page).toHaveURL(/\/start$/);
+  await expect(page.getByRole('heading', { name: 'Start your wedding' })).toBeVisible();
+  await expect(page.locator('form').getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+  await page.goto('/#start');
+  await expect(page).toHaveURL(/\/start$/);
+  // The footer's sample wedding and Privacy Policy.
+  await page.goto('/');
+  await page.locator('footer').getByRole('link', { name: 'Privacy Policy' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy Policy');
+  await page.goto('/');
+  await page.locator('footer').getByRole('link', { name: 'See the sample wedding' }).click();
+  await expect(page).toHaveURL(/\/demo$/);
 });
 
 test('designs: tapping a design changes the invitation in the phone', async ({ page }) => {
@@ -53,9 +66,7 @@ test('try the app: book a free trial, then the sample admin opens, switches plan
   // The sample app opens straight away (send-10b); booking a free trial from the front page still leads into it.
   await page.goto('/admin/demo');
   await expect(page).toHaveURL(/\/admin\/demo\//);
-  await page.goto('/');
-  await page.getByRole('link', { name: 'Book your free trial' }).click();
-  await expect(page).toHaveURL(/\/try$/);
+  await page.goto('/try');
   const form = page.getByRole('form', { name: 'Book your free trial' });
   await form.getByLabel('Your first name').fill('Harriet');
   await form.getByLabel('Email').fill('harriet@example.com');

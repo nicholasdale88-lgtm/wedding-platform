@@ -31,3 +31,5 @@ export * from './ads';
 export * from './calendar';
 export * from './tools';
 export * from './tender';
+export * from './waitlist';
+export * from './waitlistCategories';

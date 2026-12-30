@@ -688,7 +688,8 @@ export function vendorAccountRoutes() {
       }>();
     const site = await readSetting(c.env.DB, 'site', SiteSettings);
     const codes = await readSetting(c.env.DB, 'promos', Promos);
-    const code = codes.codes.find((p) => p.note === `vendor:${r.id}`)?.code ?? '';
+    // Shown only while partner codes are on (send-22); off, a vendor isn't handed a code that checkout would refuse.
+    const code = site.partnerCodes ? (codes.codes.find((p) => p.note === `vendor:${r.id}`)?.code ?? '') : '';
     const uses = code ? ((await promoUses(c.env.DB))[code] ?? 0) : 0;
     return c.json({
       partner: code ? { code, percentOff: 10, uses } : null,

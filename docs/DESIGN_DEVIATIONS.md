@@ -173,3 +173,18 @@ Nick approved both (30 Nov). Off by default: nothing below shows until the compa
 | QA1 | Couple admin, every page (a QA test account only) | A small "TEST account · no email or text is ever sent" label above the page. A test account is one whose owner signs in with an address under the reserved .invalid domain; real couples never see it. | YL-09. | Awaiting sign-off |
 | QA2 | /admin/join with no link or a wrong one | "This invitation has expired or was already used. Ask for a new link." (was a bare Not found). | Sentinel 9 Dec (a). | Awaiting sign-off |
 | QA3 | Sample Settings on a phone | Try the seating plan and Start your wedding sit clear of the bars along the bottom (with the safe area); both 44px. | Sentinel 9 Dec (b). | Awaiting sign-off |
+
+## 30 Dec 2026: the sales page and the Privacy Policy (send-22)
+
+The front page is rebuilt to sales-concept-v4 (docs/specs/sales), with v5's vendor band, as Nick asked ("Just get the sales page done", 28 Dec). The Sophie & Nicholas invitation and the five locked themes are untouched. What differs from the concepts:
+
+| # | Screen | What differs | Why | Status |
+|---|---|---|---|---|
+| S1 | Front page, vendor band | v5's "Illustrative, vendor side coming soon" caption sits in the flow under the two example cards, not floating over the band's label (in v5 they overlapped). | The brief: fix the small label overlap. | Awaiting sign-off |
+| S2 | Front page, vendor band | The gold-outline button reads "Join the vendor waitlist" (v5: "List your business free") and opens a small waitlist form (business name, email, what you do; Coming soon). | Rule 4: the vendor band is a waitlist until vendor accounts open; the button shouldn't promise a listing. | Awaiting sign-off |
+| S3 | Front page, header | "For vendors" goes to the page's own vendor band (#vendors), not /for-vendors. The old Pricing / Get started links and the phone's bottom Start bar are gone (v4: nothing floats). | v4 header; rule 4. | Awaiting sign-off |
+| S4 | Front page, price card | The card's last lines: "Access for 12 months after your wedding." (the PDF's "Nick to confirm" note dropped, as the brief confirms it), then a short privacy line with a Privacy Policy link under the button. | Rules 2 and 6. | Awaiting sign-off |
+| S5 | Front page, footer | "© 2026 The Yes List · Australian owned.", See the sample wedding, Privacy Policy, Terms, Contact. | Rule 5. | Awaiting sign-off |
+| S6 | Sign-up | The sign-up form moved from the front page to /start (unchanged, plus a privacy clause by the button). The one filled button, Start your wedding, goes there; old /#start links land there too. | v4 is 3.5 phone screens and has no form. | Awaiting sign-off |
+| S7 | Front page, the three steps and the invitation | Real 2× captures of the live sample (tools/sales/capture_stills.py): the opened invitation, the closed envelope, the reply and the guest list. | v4 build note 2. | Awaiting sign-off |
+| S8 | Privacy Policy, Terms, Contact | The Privacy Policy is new (Australian law, see docs/PRIVACY_NOTES.md). The Terms add the 12-month access line, discount and partner codes, a privacy section and NSW law. Business details come from seed/business.json; [AU_POSTAL_ADDRESS] and [PRIVACY_CONTACT_EMAIL] show highlighted until Nick fills them in. | Rule 6. | Awaiting legal review |

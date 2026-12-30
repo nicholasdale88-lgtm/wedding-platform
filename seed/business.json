@@ -1,0 +1,12 @@
+{
+  "_note": "Who runs The Yes List, for the Privacy Policy, Terms and Contact pages (send-22). Kept here, not in apps/*/src. Values in [BRACKETS] are placeholders Nick still has to fill in; they show highlighted on the pages until then. The trading name's ASIC registration is pending.",
+  "owner": "Nicholas Dale",
+  "structure": "sole trader",
+  "abn": "62 989 072 744",
+  "tradingName": "The Yes List",
+  "businessNameRegistered": false,
+  "postalAddress": "[AU_POSTAL_ADDRESS]",
+  "privacyEmail": "[PRIVACY_CONTACT_EMAIL]",
+  "privacyEmailPlanned": "hello@theyeslist.com.au",
+  "state": "New South Wales"
+}

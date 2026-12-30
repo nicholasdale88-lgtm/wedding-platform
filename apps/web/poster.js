@@ -20,3 +20,12 @@ export const DEMO_POSTER_HEAD =
 // Below the sample bar's slot, as the live invitation is: a picture filling the whole screen would be taken for a
 // background and not count as the page's paint.
 export const DEMO_POSTER_ROOT = `<img data-demo-poster alt="" aria-hidden="true" src="${DEMO_POSTER_SRC}" width="390" height="788" fetchpriority="high" style="position:fixed;left:0;right:0;bottom:0;top:calc(56px + env(safe-area-inset-top));width:100%;height:calc(100% - 56px - env(safe-area-inset-top));object-fit:cover;object-position:top center;z-index:0">`;
+
+/**
+ * The front page's hero photo (send-22), its largest paint: asked for with the page itself, before the app's
+ * script has run. AVIF (browsers without it skip these by type), the phone's crop under 640px. Added to / by
+ * functions/_middleware.ts and by the Screens workflow's measurement (apps/e2e/screens/sales.mjs).
+ */
+export const SALES_HERO_PRELOAD =
+  '<link rel="preload" as="image" type="image/avif" fetchpriority="high" media="(max-width: 639px)" imagesrcset="/marketing/sales-hero-phone-390.avif 390w" imagesizes="100vw">' +
+  '<link rel="preload" as="image" type="image/avif" fetchpriority="high" media="(min-width: 640px)" imagesrcset="/marketing/sales-hero-640.avif 640w, /marketing/sales-hero-960.avif 960w, /marketing/sales-hero-1280.avif 1280w" imagesizes="(max-width: 1280px) 100vw, 1280px">';

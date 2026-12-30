@@ -63,23 +63,16 @@ describe('the front page’s link to it (Job 23)', () => {
   beforeEach(() => resetSite());
   afterEach(() => vi.unstubAllGlobals());
 
-  it('flag on: a small text link in the header, in the phone menu, and exactly one in the footer', async () => {
-    site(true);
-    const { container } = show(<SalesPage />);
-    const header = container.querySelector('header')!;
-    const link = await within(header).findByRole('link', { name: 'For venues & vendors' });
-    expect(link).toHaveAttribute('href', '/for-vendors');
-    expect(link.className).not.toMatch(/rounded-full/); // a text link, not a pill
-    const footer = container.querySelector('footer')!;
-    expect(within(footer).getAllByRole('link', { name: 'For venues & vendors' })).toHaveLength(1);
-    expect(footer.textContent).not.toMatch(/List your business free/);
-  });
-
-  it('flag off: no link to /for-vendors anywhere on the front page', async () => {
-    site(false);
-    const { container } = show(<SalesPage />);
-    await screen.findByRole('heading', { level: 1 });
-    await new Promise((r) => setTimeout(r, 20));
-    expect([...container.querySelectorAll('a')].some((a) => a.getAttribute('href') === '/for-vendors')).toBe(false);
+  it('the front page (send-22) sends vendors to its own vendor band, never to /for-vendors, flag on or off', async () => {
+    for (const on of [true, false]) {
+      resetSite();
+      site(on);
+      const { container, unmount } = show(<SalesPage />);
+      await screen.findByRole('heading', { level: 1 });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(within(container.querySelector('header')!).getByRole('link', { name: 'For vendors' })).toHaveAttribute('href', '#vendors');
+      expect([...container.querySelectorAll('a')].some((a) => a.getAttribute('href') === '/for-vendors')).toBe(false);
+      unmount();
+    }
   });
 });

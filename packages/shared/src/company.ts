@@ -50,6 +50,12 @@ export const SiteSettings = z.object({
    * default; switching it off keeps every request and quote. Stays off until Nick turns it on.
    */
   tenderBoard: z.boolean().default(false),
+  /**
+   * Vendors' partner codes (send-22): each vendor's own code takes 10% off the plan for their couples, checked at
+   * checkout. Off by default (a vendor's code is then refused like any unknown code, at full price, and vendors
+   * don't see one); on for the sample. Vendors never pay.
+   */
+  partnerCodes: z.boolean().default(false),
   /** Staff kill switch: on stops every tender email at once (in-app requests and reply links keep working). */
   tenderEmailKill: z.boolean().default(false),
   /**

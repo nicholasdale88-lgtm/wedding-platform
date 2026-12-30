@@ -6,7 +6,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
  * 401), nothing scrolling sideways, every header link reachable (a menu on the phone), the sample's
  * banner never cut off, the scroll hint never over the content, and Add to calendar on the sample.
  */
-const PAGES = ['/', '/demo', '/vendors', '/vendors/join'];
+const PAGES = ['/', '/start', '/privacy', '/demo', '/vendors', '/vendors/join'];
 
 async function watch(page: Page) {
   const problems: string[] = [];
@@ -53,38 +53,19 @@ for (const path of PAGES) {
   });
 }
 
-test('front page header: every link reachable, through a menu on a phone', async ({ page }, info) => {
+test('front page header (send-22): For vendors and Sign in on a phone and a computer, each a 44px tap; no menu, nothing floating', async ({ page }) => {
   const problems = await watch(page);
   await page.goto('/');
   const header = page.locator('header').first();
-  if (!phone(info.project.name)) {
-    for (const name of ['Pricing', 'Sign in', 'Get started']) await expect(header.getByRole('link', { name, exact: true })).toBeVisible();
-    await expect(header.getByRole('link', { name: 'Vendor directory' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden();
-  } else {
-    // send-15: the header is the logo; Menu is in the bar along the bottom (with Start your wedding).
-    await expect(header.getByRole('button', { name: 'Menu' })).toHaveCount(0);
-    await expect(header.getByRole('link', { name: 'Get started', exact: true })).toBeHidden();
-    const menu = page.getByRole('region', { name: 'Start your wedding' }).getByRole('button', { name: 'Menu' });
-    await expect(menu).toBeVisible();
-    expect((await menu.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
-    await menu.click();
-    const sheet = page.getByRole('dialog', { name: 'Menu' });
-    await expect(sheet).toBeVisible();
-    for (const name of ['Pricing', 'Sign in', 'Get started']) await expect(sheet.getByRole('link', { name, exact: true })).toBeVisible();
-    // Focus is inside and stays inside; Escape closes it and puts focus back on Menu.
-    expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-    for (let i = 0; i < 7; i++) await page.keyboard.press('Tab');
-    expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-    await page.keyboard.press('Escape');
-    await expect(sheet).toBeHidden();
-    await expect(menu).toBeFocused();
-    // Choosing a link closes it and goes there.
-    await menu.click();
-    await sheet.getByRole('link', { name: 'Pricing' }).click();
-    await expect(page).toHaveURL(/#pricing$/);
-    await expect(page.getByRole('dialog', { name: 'Menu' })).toHaveCount(0);
+  for (const [name, href] of [['For vendors', '#vendors'], ['Sign in', '/admin']] as const) {
+    const l = header.getByRole('link', { name, exact: true });
+    await expect(l).toBeVisible();
+    await expect(l).toHaveAttribute('href', href);
+    expect((await l.boundingBox())!.height, name).toBeGreaterThanOrEqual(43.5);
   }
+  await expect(page.getByRole('button', { name: 'Menu' })).toHaveCount(0);
+  await header.getByRole('link', { name: 'For vendors' }).click();
+  await expect(page.locator('#vendors')).toBeInViewport();
   expect(problems).toEqual([]);
 });
 
@@ -143,8 +124,6 @@ test('visitor pages only promise the photo storage that works', async ({ page })
     const text = await page.evaluate(() => document.documentElement.innerHTML);
     expect(text, path).not.toMatch(/one\s?drive/i);
   }
-  await page.goto('/');
-  await expect(page.getByText('Guests’ photos to your own Google Drive or Dropbox').first()).toBeAttached();
 });
 
 test('the sample night-before forecast reads "0% rain", never "0%% rain"', async ({ page }) => {
@@ -200,14 +179,6 @@ test('the sample app: Help opens Help (it used to land back on the overview)', a
   expect(problems).toEqual([]);
 });
 
-test('front page questions: each whole row opens its answer (44px or more), not just the words', async ({ page }) => {
-  await page.goto('/');
-  const q = page.locator('summary', { hasText: 'Is it a subscription?' });
-  await q.scrollIntoViewIfNeeded();
-  expect((await q.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await q.click({ position: { x: 4, y: 4 } });
-  await expect(page.getByText('Nothing renews', { exact: false }).first()).toBeVisible();
-});
 
 test('front page header: the logo (home) is a 44px tap, as on /for-vendors and /try (it was 40px)', async ({ page }) => {
   await page.goto('/');
@@ -215,8 +186,8 @@ test('front page header: the logo (home) is a 44px tap, as on /for-vendors and /
   expect((await logo.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
 });
 
-test('front page sign-up: "Already have one? Sign in" is a 44px tap, tall and wide (it was 42px wide on a phone)', async ({ page }) => {
-  await page.goto('/');
+test('sign-up (/start, send-22): "Already have one? Sign in" is a 44px tap, tall and wide (it was 42px wide on a phone)', async ({ page }) => {
+  await page.goto('/start');
   const link = page.locator('form').getByRole('link', { name: 'Sign in', exact: true });
   await link.scrollIntoViewIfNeeded();
   const box = (await link.boundingBox())!;
@@ -440,19 +411,27 @@ test('VS-02: on the sample, the bar and Music never cover the card, the reply or
   expect(problems).toEqual([]);
 });
 
-test('VS-03: the live invitation is in the first screen of the front page, on a phone too', async ({ page }) => {
+test('send-22: the front page’s first screen is the couple and one line; the real invitation follows, whole, then three steps in one row', async ({ page }) => {
   const problems = await watch(page);
   await page.goto('/');
-  const frame = page.getByTitle(/^Sample invitation for/);
-  await expect(frame).toBeAttached({ timeout: 20_000 });
-  // The phone's screen (the envelope's flaps and seal are in its top half) starts inside the first screen,
-  // with at least its top 40% showing.
-  const screenBox = (await frame.locator('xpath=..').boundingBox())!;
+  const h1 = page.getByRole('heading', { level: 1 });
+  await expect(h1).toHaveText('Your wedding, your people, all in one beautiful link.');
   const fold = page.viewportSize()!.height;
-  expect(screenBox.y + screenBox.height * 0.4, 'the envelope is above the fold').toBeLessThanOrEqual(fold);
-  for (const name of ['Start your wedding', 'Book a free trial']) {
-    expect((await page.getByRole('link', { name }).first().boundingBox())!.height, name).toBeGreaterThanOrEqual(44);
-  }
+  expect((await h1.boundingBox())!.y + (await h1.boundingBox())!.height, 'the headline is in the first screen').toBeLessThanOrEqual(fold);
+  // The hero photo: loaded, never enlarged past its own 1,280px.
+  const hero = page.getByRole('img', { name: /A couple at a valley lookout/ });
+  await expect.poll(() => hero.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true);
+  expect((await hero.boundingBox())!.width).toBeLessThanOrEqual(1280.5);
+  // The opened invitation, whole (never cropped), and the three steps side by side.
+  const invite = page.getByRole('img', { name: /^The sample invitation, opened/ });
+  await invite.scrollIntoViewIfNeeded();
+  await expect.poll(() => invite.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true);
+  const ib = (await invite.boundingBox())!;
+  expect(Math.abs(ib.width / ib.height - 390 / 844), 'the invitation keeps its shape').toBeLessThan(0.01);
+  const steps = page.locator('ol:visible > li');
+  await expect(steps).toHaveCount(3);
+  const tops = await steps.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  expect(new Set(tops).size, 'the three steps are in one row').toBe(1);
   expect(await sideways(page), 'scrolls sideways').toBeLessThanOrEqual(1);
   expect(problems).toEqual([]);
 });
@@ -680,52 +659,48 @@ test('Simplify Job 1: a signed-in couple sees five menu items (Home, Guests, Inv
   }
 });
 
-test('sales page previews (send-10): no vendor links, A$87 only, Harriet & Theo, one phone style, the hero closed and uncovered', async ({ page }) => {
+test('sales page (send-22): A$87 once only, one filled button, no was-price or urgency, the vendor band a waitlist; /try still books a trial', async ({ page }) => {
   for (const path of ['/', '/try']) {
     await page.goto(path);
-    // The page drawn first (an empty page would pass every "not" below).
     await expect(path === '/' ? page.getByRole('heading', { level: 1 }) : page.getByRole('form', { name: 'Book your free trial' })).toBeVisible({ timeout: 20_000 });
     await page.waitForLoadState('networkidle');
-    expect((await page.locator('body').innerText()).length, `${path}: drawn`).toBeGreaterThan(200);
-    // The partners page's own link (send-17, Job 23) is the one exception: no directory or join links.
-    expect(await page.locator('a[href*="vendor"]:not([href="/for-vendors"])').count(), `${path}: vendor links`).toBe(0);
     const text = await page.locator('body').innerText();
+    expect(text.length, `${path}: drawn`).toBeGreaterThan(200);
+    // No vendor directory or join links: the vendor band is a waitlist (its own #vendors anchor is fine).
+    expect(await page.locator('a[href*="vendor"]:not([href="/for-vendors"]):not([href="#vendors"])').count(), `${path}: vendor links`).toBe(0);
     expect(text, `${path}: vendor wording`).not.toMatch(/Vendor directory|List your business/);
     expect(text, `${path}: the sample guests' names`).not.toMatch(/Emma/);
-    expect(text, `${path}: old prices`).not.toMatch(/From \$|\$50\b|\$88|\$98|\$39/);
+    expect(text, `${path}: old prices`).not.toMatch(/From \$|\$50\b|\$88|\$98|\$39|was \$/);
+    expect(text, `${path}: urgency`).not.toMatch(/hurry|limited time|today only|ends soon|only \d+ left/i);
   }
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
-  expect(await page.locator('body').innerText()).toContain('A$87');
-  // The hero: the sample in sales mode, still closed (Tap to open, the couple's names) after a wait.
-  const hero = page.locator('iframe[title^="Sample invitation"]').first();
-  await expect(hero).toHaveAttribute('src', '/demo?embed=1&sales=1');
-  await page.waitForTimeout(4500);
-  const inside = page.frameLocator('iframe[title^="Sample invitation"]').first();
-  await expect(inside.getByText(/Tap to open/i).first()).toBeVisible();
-  // The envelope's own names (the opened card's hidden text also has them).
-  await expect(inside.locator('text="Harriet & Theo" >> visible=true').first()).toBeVisible();
-  // Nothing over the hero's phone: every point of it belongs to it.
-  const frame = page.locator('[data-phone-frame]').first();
-  // In the middle of the screen (a phone's bar along the bottom is the screen's edge, like the browser's own).
-  await frame.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await page.waitForTimeout(300);
-  const covered = await frame.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const pts = [[0.5, 0.5], [0.15, 0.1], [0.85, 0.1], [0.15, 0.9], [0.85, 0.9], [0.5, 0.95]];
-    return pts.filter(([x, y]) => {
-      const hit = document.elementFromPoint(r.left + r.width * x!, r.top + r.height * y!);
-      return !hit || !el.contains(hit);
-    }).length;
-  });
-  expect(covered, 'points of the hero phone covered').toBe(0);
-  // One preview style: every phone on the page has the same shadow and the same width.
-  const looks = await page.locator('[data-phone-frame]').evaluateAll((els) =>
-    els.filter((e) => (e as HTMLElement).offsetParent).map((e) => ({ shadow: getComputedStyle(e).boxShadow, w: Math.round(e.getBoundingClientRect().width) })),
-  );
-  expect(looks.length).toBeGreaterThanOrEqual(3);
-  expect(new Set(looks.map((l) => l.shadow)).size).toBe(1);
-  expect(new Set(looks.map((l) => l.w)).size).toBe(1);
+  const body = await page.locator('body').innerText();
+  expect(body.match(/A\$87/g)).toHaveLength(1);
+  expect(body).toContain('Access for 12 months after your wedding.');
+  // One filled button for couples, to the sign-up page.
+  const start = page.getByRole('link', { name: 'Start your wedding' });
+  await expect(start).toHaveCount(1);
+  await expect(start).toHaveAttribute('href', '/start');
+  // The vendor band: Coming soon, and its button opens the waitlist, which keeps it and sends nothing.
+  const band = page.locator('#vendors');
+  await band.scrollIntoViewIfNeeded();
+  await expect(band.getByText('Coming soon').first()).toBeVisible();
+  await band.getByRole('button', { name: 'Join the vendor waitlist' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vendor accounts are coming soon' });
+  await expect(dialog).toBeVisible();
+  // Nothing under a bar: the dialog's own button and fields are on screen and 44px or more.
+  for (const f of [dialog.getByLabel('Business name'), dialog.getByLabel('Email'), dialog.getByLabel('What you do'), dialog.getByRole('button', { name: 'Join the waitlist' }), dialog.getByRole('button', { name: 'Close' })]) {
+    await f.scrollIntoViewIfNeeded();
+    await expect(f).toBeInViewport();
+    expect((await f.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  }
+  await dialog.getByLabel('Business name').fill('Smoke Florals');
+  await dialog.getByLabel('Email').fill(`smoke-waitlist-${Date.now()}@example.com`);
+  await dialog.getByLabel('What you do').selectOption('florist');
+  await dialog.getByRole('button', { name: 'Join the waitlist' }).click();
+  await expect(dialog.getByRole('status')).toHaveText(/Thanks, you’re on the list/);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog).toHaveCount(0);
   // /try: the date in day / month / year.
   await page.goto('/try');
   const date = page.getByPlaceholder('dd/mm/yyyy');
@@ -744,19 +719,50 @@ test('send-10b: the sample couple admin opens without booking a trial, and never
   expect(refused).toEqual([]);
 });
 
-test('send-10b: on a phone the price line and Start your wedding are in the first screen', async ({ page }, info) => {
-  test.skip(!phone(info.project.name), 'phones only');
+test('send-22: the front page on a phone and a computer: every tap 44px or more, nothing fixed over the page, no layout shift, the photos lazy below the hero', async ({ page }, info) => {
+  // The release gate's three sizes: 375 and 390 phones, and a computer.
+  if (info.project.name === 'smoke-phone') await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
-  const h = page.viewportSize()!.height;
-  for (const [what, loc] of [
-    ['Start your wedding', page.getByRole('link', { name: 'Start your wedding' }).first()],
-    ['A$87, paid once', page.getByText(/A\$87, paid once/).first()],
-    ['texts line', page.getByText(/Texts to guests are extra/).first()],
-  ] as const) {
-    const b = (await loc.boundingBox())!;
-    expect(b.y + b.height, `${what} above the fold`).toBeLessThanOrEqual(h);
+  // Layout shift, measured while scrolling the whole page.
+  await page.evaluate(() => {
+    (window as unknown as { cls: number }).cls = 0;
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) if (!e.hadRecentInput) (window as unknown as { cls: number }).cls += e.value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  for (let y = 0; y < 4000; y += 500) {
+    await page.evaluate(() => window.scrollBy(0, 500));
+    await page.waitForTimeout(120);
   }
+  await page.waitForLoadState('networkidle');
+  expect(await page.evaluate(() => (window as unknown as { cls: number }).cls), 'layout shift').toBeLessThan(0.05);
+  // Nothing floats: no fixed or sticky element on the page (the dialog only while it's open).
+  const floating = await page.evaluate(() =>
+    [...document.querySelectorAll('body *')]
+      .filter((el) => ['fixed', 'sticky'].includes(getComputedStyle(el).position) && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0)
+      .map((el) => `${el.tagName}.${String(el.className).slice(0, 40)}`),
+  );
+  expect(floating).toEqual([]);
+  // Every link and button: 44px or more.
+  const small = await page.evaluate(() =>
+    [...document.querySelectorAll('a[href], button')]
+      .filter((el) => (el as HTMLElement).offsetParent !== null)
+      .map((el) => ({ t: (el.textContent ?? '').trim().slice(0, 30), r: el.getBoundingClientRect() }))
+      .filter((x) => x.r.width > 0 && (x.r.height < 43.5 || x.r.width < 43.5))
+      .map((x) => `${x.t} ${Math.round(x.r.width)}x${Math.round(x.r.height)}`),
+  );
+  expect(small).toEqual([]);
+  // Below the hero, photos load lazily; every one has its size set (no jump as it arrives).
+  const imgs = await page.locator('main img').evaluateAll((els) => els.map((e) => ({ src: e.getAttribute('src') ?? '', loading: e.getAttribute('loading'), w: e.getAttribute('width'), h: e.getAttribute('height') })));
+  for (const i of imgs) {
+    expect(i.w && i.h, i.src).toBeTruthy();
+    if (!i.src.includes('sales-hero') && !i.src.startsWith('data:')) expect(i.loading, i.src).toBe('lazy');
+  }
+  expect(await sideways(page)).toBeLessThanOrEqual(1);
+  // The whole page, for the record (docs/screens/sales-01).
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: `../../docs/screens/sales-01/front-${info.project.name}.png`, fullPage: true });
 });
 
 test('send-10b: the sample vendor on a phone: Next 3 things and All enquiries clear of the tab bar; the stage chips wrap', async ({ page }, info) => {
@@ -923,29 +929,6 @@ test('send-11, Jobs 26 and 27: a couple with two events: one menu (the tab bar o
   expect(problems).toEqual([]);
 });
 
-test('send-11 / send-15: the front page on a phone: one bar along the bottom (Menu and Start your wedding), the menu rises from the bottom, the bar steps aside at the sign-up form', async ({ page }, info) => {
-  test.skip(!phone(info.project.name), 'phones only');
-  await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
-  const vh = page.viewportSize()!.height;
-  const bar = page.getByRole('region', { name: 'Start your wedding' });
-  await expect(bar).toBeVisible();
-  const b = (await bar.boundingBox())!;
-  expect(Math.round(b.y + b.height)).toBe(vh);
-  for (const el of [bar.getByRole('link', { name: 'Start your wedding' }), bar.getByRole('button', { name: 'Menu' })]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  // Nothing else along the top: the header has no menu and no Get started.
-  await expect(page.locator('header').first().getByRole('link', { name: 'Get started', exact: true })).toBeHidden();
-  // The sign-up form itself on screen: the bar steps aside.
-  await page.locator('#start').evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await expect(bar).toHaveCount(0);
-  // The menu: a sheet up from the bottom.
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await bar.getByRole('button', { name: 'Menu' }).click();
-  const menu = page.getByRole('dialog', { name: 'Menu' });
-  await expect(menu).toBeVisible();
-  const m = (await menu.boundingBox())!;
-  expect(Math.round(m.y + m.height)).toBe(vh);
-});
 
 test('send-12, Job 14: joining as Venues asks for the address and capacity, never travel regions; nothing sideways, 44px fields', async ({ page }) => {
   const problems = await watch(page);
@@ -978,20 +961,9 @@ test('send-12: the phone menus all change at 760px; between 760 and 1024 the com
     await expect(wide ? side : bar, `vendor menu at ${width}`).toBeVisible();
     await expect(wide ? bar : side, `vendor second menu at ${width}`).toBeHidden();
     expect(await sideways(page), `vendor sideways at ${width}`).toBeLessThanOrEqual(1);
-    // The front page: Menu (a bottom sheet) and the Start bar under 760; the header's links from 760.
+    // The front page (send-22): the same header at every width (For vendors and Sign in), nothing sideways.
     await page.goto('/');
-    const header = page.locator('header').first();
-    // The page's Start: the header's Get started from 760, the bar's Start your wedding under it (send-15).
-    await expect(wide ? header.getByRole('link', { name: 'Get started', exact: true }) : page.getByRole('region', { name: 'Start your wedding' }).getByRole('link', { name: 'Start your wedding' })).toBeVisible({ timeout: 20_000 });
-    const menu = page.getByRole('region', { name: 'Start your wedding' }).getByRole('button', { name: 'Menu' });
-    const pricing = header.getByRole('link', { name: 'Pricing', exact: true });
-    await expect(wide ? pricing : menu, `front menu at ${width}`).toBeVisible();
-    await expect(wide ? menu : pricing, `front second menu at ${width}`).toBeHidden();
-    // Halfway down (the hero gone, the sign-up form not yet on screen: the Start bar steps aside there).
-    await page.locator('section[aria-labelledby="paper-or-phone"]').evaluate((el) => el.scrollIntoView({ block: 'start' }));
-    const sticky = page.getByRole('region', { name: 'Start your wedding' });
-    if (wide) await expect(sticky).toBeHidden();
-    else await expect(sticky).toBeVisible();
+    await expect(page.locator('header').first().getByRole('link', { name: 'For vendors' })).toBeVisible({ timeout: 20_000 });
     expect(await sideways(page), `front sideways at ${width}`).toBeLessThanOrEqual(1);
   }
   expect(problems).toEqual([]);
@@ -1141,7 +1113,7 @@ test('send-18: add a guest, then Add another guest (cleared, same group, first n
   expect(problems).toEqual([]);
 });
 
-test('send-17: /for-vendors (partnersPage on): eight sections, Join free and Claim your venue, framed lazy WebP shots, no directory; the front page links to it once in the footer', async ({ page }, info) => {
+test('send-17: /for-vendors (partnersPage on): eight sections, Join free and Claim your venue, framed lazy WebP shots, no directory; the front page’s vendor link goes to its own band (send-22)', async ({ page }, info) => {
   const problems = await watch(page);
   await page.goto('/for-vendors');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
@@ -1170,20 +1142,11 @@ test('send-17: /for-vendors (partnersPage on): eight sections, Join free and Cla
   await page.goto('/vendors/join?intent=claim');
   await expect(page.getByRole('combobox', { name: 'What you do' })).toHaveValue('venue', { timeout: 20_000 });
   await expect(page.getByText(/Claiming your venue\?/)).toBeVisible();
-  // The front page: the link in the header on a computer, in the menu on a phone, once in the footer.
+  // The front page (send-22): its "For vendors" goes to its own vendor band (a waitlist), not to /for-vendors.
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
-  if (phone(info.project.name)) {
-    await expect(page.locator('header').first().getByRole('link', { name: 'For venues & vendors' })).toBeHidden();
-    await page.getByRole('region', { name: 'Start your wedding' }).getByRole('button', { name: 'Menu' }).click();
-    const item = page.getByRole('dialog', { name: 'Menu' }).getByRole('link', { name: 'For venues & vendors' });
-    await expect(item).toBeVisible();
-    expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await page.keyboard.press('Escape');
-  } else {
-    await expect(page.locator('header').first().getByRole('link', { name: 'For venues & vendors' })).toBeVisible();
-  }
-  await expect(page.locator('footer').getByRole('link', { name: 'For venues & vendors' })).toHaveCount(1);
+  await expect(page.locator('header').first().getByRole('link', { name: 'For vendors' })).toHaveAttribute('href', '#vendors');
+  await expect(page.locator('a[href="/for-vendors"]')).toHaveCount(0);
   expect(await sideways(page)).toBeLessThanOrEqual(1);
   expect(problems).toEqual([]);
 });

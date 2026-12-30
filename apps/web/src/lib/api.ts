@@ -1407,6 +1407,8 @@ export interface CompanySettings {
   tenderBoard?: boolean;
   tenderEmailKill?: boolean;
   businessAddress?: string;
+  /** Vendors' partner codes (send-22): off by default. */
+  partnerCodes?: boolean;
 }
 export interface CompanyFeedback { id: string; kind: 'idea' | 'problem' | 'love'; text: string; page: string; status: 'new' | 'planned' | 'in_progress' | 'done' | 'not_now'; note: string; createdAt: string; assignee: string; names: string; slug: string; email: string }
 export interface CompanyStaff { id: string; name: string; email: string; role: string; roleName?: string; founder: boolean; since: string; lastIn: string }
@@ -1508,6 +1510,8 @@ export const companyApi = {
   listings: () => request<{ listings: CompanyListing[] }>('/a/company/listings'),
   /** Couples' suggestions of unlisted vendors (Job 24): no outreach from here. */
   suggestions: () => request<{ suggestions: CompanySuggestion[] }>('/a/company/suggestions'),
+  /** The sales page's vendor waitlist (send-22): nothing was sent to anyone on it. */
+  vendorWaitlist: () => request<{ list: { id: string; business: string; email: string; category: string; joinedAt: string; updatedAt: string }[] }>('/a/company/vendor-waitlist'),
   venues: (q: string, show: string) => request<CompanyVenues>(`/a/company/venues?${new URLSearchParams({ q, show }).toString()}`),
   hideVenue: (id: string, hidden: boolean) => send<{ ok: true }>('PUT', `/a/company/venues/${encodeURIComponent(id)}`, { hidden }),
   suppression: () => request<{ entries: CompanySuppression[] }>('/a/company/suppression'),

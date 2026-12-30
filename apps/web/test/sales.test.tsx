@@ -1,9 +1,10 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { SAMPLE_INVITE } from '../src/sales/sample';
 import { MUSIC_BOX } from '../src/guest/musicBox';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { PLAN_INFO, PLAN_NAME, PLAN_PRICE_AUD, TEXT_COST_NOTE, TEXT_CREDIT_ALL_IN } from '@wp/shared';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetSite } from '../src/lib/site';
+import { PLAN_PRICE_AUD } from '@wp/shared';
 import { CLOSED_STILL } from '../src/sales/PhoneFrame';
 import { SalesPage } from '../src/sales/SalesPage';
 import { DemoPage } from '../src/sales/Demo';
@@ -15,114 +16,92 @@ const page = () =>
     </MemoryRouter>,
   );
 
-describe('front page', () => {
-  it('leads with one line and one call to action, then the invitations opening (no second phone)', () => {
-    page();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('The invitation they’ll never forget.');
-    // Nothing over the hero's phone (send-10): no "guest list updated" note, no text bubbles.
-    expect(screen.queryByText(/guest list updated/)).toBeNull();
-    // The hero's Start your wedding (and, on a phone, the bar's: the same place).
-    for (const l of screen.getAllByRole('link', { name: 'Start your wedding' })) expect(l).toHaveAttribute('href', '#start');
-    expect(screen.getByRole('heading', { name: 'Opened like a gift.' })).toBeInTheDocument();
-    // Condensed: the founders' section is folded into the comparison.
-    expect(screen.getByText(/The founders, who built it for their own wedding/)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'And everything after the yes.' })).toBeInTheDocument();
-    // Paper or phone: the same invitation two ways, and the sample one tap away.
-    expect(screen.getByRole('heading', { name: /Every bit as beautiful/ })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /letterpress invitation/ })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open the sample invitation' })).toHaveAttribute('href', '/demo');
-    // No vendors on the front page (launch simplification): only the way for a vendor to list themselves.
-    expect(screen.queryAllByRole('link', { name: 'Vendor directory' })).toHaveLength(0);
+describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () => {
+  beforeEach(() => {
+    resetSite();
+    vi.unstubAllGlobals();
   });
 
-  it('never offers a free plan or says texts are included', () => {
+  it('leads with the couple and one line, then the real invitation and three steps; one filled button, to /start', () => {
     const { container } = page();
-    const text = container.textContent ?? '';
-    expect(text).not.toMatch(/start free|free plan|free to start/i);
-    expect(text).not.toMatch(/texts? (are )?included/i);
-    // No vendor links on the sales page (send-10): the directory and "List your business" are gone from it.
-    expect(screen.queryByText(/List your business/)).toBeNull();
-    expect(container.querySelector('a[href*="vendor"]')).toBeNull();
-    // The free things that are still true stay.
-    expect(screen.getByText('Send from your own phone or email, free')).toBeInTheDocument();
-  });
-
-  it('shows texts at cost, never inside the plan', () => {
-    const { container } = page();
-    expect(TEXT_CREDIT_ALL_IN).toBe(8);
-    expect(screen.getByText('Text messages, if you want them, at cost.')).toBeInTheDocument();
-    expect(container.textContent).toContain(TEXT_COST_NOTE);
-  });
-
-  it('one plan, one price (the app’s own), one button: no tiers, no comparison table, no urgency', () => {
-    const { container } = page();
-    const card = screen.getByRole('article', { name: `${PLAN_NAME}, ${PLAN_PRICE_AUD} once` });
-    expect(PLAN_INFO.complete.price).toBe('$87');
-    expect(PLAN_PRICE_AUD).toBe('A$87');
-    expect(within(card).getByText('A$87')).toBeInTheDocument();
-    expect(within(card).getByText('As many guests as you like')).toBeInTheDocument();
-    expect(within(card).getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '#start');
-    expect(screen.queryByRole('table')).toBeNull();
-    const pricing = container.querySelector('#pricing')!.textContent ?? '';
-    expect(pricing).not.toMatch(/Essentials|Deluxe|Most popular|\$88|\$98|\$50\b|\$80\b/);
-    // One price everywhere, from the price config: no "From $50", no plan cards, no extra-event price.
-    expect(container.textContent).not.toMatch(/Essentials|Deluxe|\$88|\$98|\$50\b|\$39|From \$|From A\$/);
-    expect((container.textContent ?? '').match(/A\$87/g)!.length).toBeGreaterThanOrEqual(4);
-    expect(container.textContent).not.toMatch(/(^|[^A])\$87/);
-  });
-
-  it('keeps the questions short', () => {
-    page();
-    const faq = screen.getByRole('region', { name: 'Questions' });
-    const ours = within(faq).getByRole('group', { name: /^About / });
-    const invites = within(faq).getByRole('group', { name: 'Wedding invitations, answered' });
-    expect(ours.querySelectorAll('details').length).toBeLessThanOrEqual(6);
-    expect(invites.querySelectorAll('details').length).toBeLessThanOrEqual(6);
-    expect(within(ours).getByText('Is it a subscription?')).toBeInTheDocument();
-    expect(within(invites).getByText('When should we send our wedding invitations?')).toBeInTheDocument();
-  });
-
-  it('compares itself without naming anyone', () => {
-    page();
-    const list = screen.getByRole('list', { name: 'How we compare' });
-    expect(within(list).getAllByRole('listitem').length).toBe(5);
-    expect(within(list).getByText(/Free, as often as you like/)).toBeInTheDocument();
-  });
-
-  it('leads with the real envelope and wax seal, closed until a tap, in the one phone frame', async () => {
-    const { container } = page();
-    // The live invitation loads just after the page (its cover paints first): sales mode, never opening by itself.
-    const phone = await screen.findByTitle(/^Sample invitation for/);
-    expect(phone.tagName).toBe('IFRAME');
-    expect(phone).toHaveAttribute('src', '/demo?embed=1&sales=1');
-    // Every closed-envelope preview is the same still of the sample (H&T, Harriet & Theo), in the same frame.
-    const stills = screen.getAllByRole('img', { name: /^The sample invitation, closed/ });
-    expect(stills.length).toBeGreaterThanOrEqual(2);
-    for (const s of stills) expect(s).toHaveAttribute('src', CLOSED_STILL);
-    const frames = [...container.querySelectorAll<HTMLElement>('[data-phone-frame]')];
-    expect(frames.length).toBeGreaterThanOrEqual(4);
-    expect(new Set(frames.map((f) => f.style.boxShadow)).size).toBe(1);
-    // The colour tiles: the invitation's own wax seal and envelope papers.
-    const envelopes = screen.getAllByRole('img', { name: /^A sealed envelope/ });
-    for (const e of envelopes) expect(e).toHaveTextContent('H&T');
-    // The sample guests' names are never on the sales page (they're inside the opened card only).
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Your wedding, your people, all in one beautiful link.');
+    expect(screen.getByText('Invitations · RSVPs · Seating')).toBeInTheDocument();
+    // Every photo says what it is (nobody shown is a customer).
+    expect(screen.getAllByText('Illustrative image, AI-generated')).toHaveLength(2);
+    expect(screen.getByRole('img', { name: /A couple at a valley lookout/ })).toHaveAttribute('src', '/marketing/sales-hero-1280.webp');
+    // The one couple button.
+    const start = screen.getAllByRole('link', { name: 'Start your wedding' });
+    expect(start).toHaveLength(1);
+    expect(start[0]).toHaveAttribute('href', '/start');
+    // The invitation, whole, and the three steps: real captures of the live sample, in fixed frames.
+    expect(screen.getByRole('heading', { name: 'Sealed for every guest.' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /^The sample invitation, opened/ })).toHaveAttribute('src', '/marketing/sales-invite-open-390.webp');
+    for (const line of ['Each guest gets their own invite.', 'They RSVP on their phone.', 'Replies land on your list.']) expect(screen.getAllByText(line).length).toBeGreaterThanOrEqual(1);
+    for (const still of screen.getAllByRole('img', { name: /^The sample invitation, closed/ })) expect(still).toHaveAttribute('src', CLOSED_STILL);
+    expect(container.querySelectorAll('[data-phone-frame]').length).toBeGreaterThanOrEqual(4);
+    // Below the hero, everything loads lazily; the hero doesn't.
+    for (const img of container.querySelectorAll('img')) if (!/sales-hero/.test(img.getAttribute('src') ?? '') && !img.getAttribute('src')?.startsWith('data:')) expect(img).toHaveAttribute('loading', 'lazy');
+    // The sample guests' names are never on the sales page.
     expect(container.textContent).not.toMatch(/Emma/);
-    // No paper still lifes (ribbons, eucalyptus) we don't provide.
-    expect(screen.queryByRole('img', { name: /ribbon|eucalyptus/i })).toBeNull();
-    expect(screen.getByRole('link', { name: 'See every design' })).toHaveAttribute('href', '/designs');
   });
 
-  it('shows how sending works, step by step, with text credits bought separately', () => {
-    page();
-    const steps = screen.getByRole('heading', { name: 'From your guest list to their yes.' }).closest('section')!;
-    expect(within(steps).getAllByRole('listitem')).toHaveLength(6);
-    expect(within(steps).getByText(/not included in the plan: at cost/)).toBeInTheDocument();
-    expect(within(steps).getByText(/Free from your own phone/)).toBeInTheDocument();
+  it('one price, the app’s own: A$87 once, access for 12 months, texts at cost; no was-price, countdown or urgency', () => {
+    const { container } = page();
+    expect(PLAN_PRICE_AUD).toBe('A$87');
+    const card = container.querySelector('#pricing')!;
+    expect(within(card as HTMLElement).getByRole('heading', { name: 'A$87 once' })).toBeInTheDocument();
+    expect(card.textContent).toContain('Invitations, guest list and seating, in one payment.');
+    expect(card.textContent).toContain('Texts to guests are charged at cost; you see the rate before you buy.');
+    expect(card.textContent).toContain('Access for 12 months after your wedding.');
+    expect(card.textContent).toContain('Australian dollars, no GST charged.');
+    const text = container.textContent ?? '';
+    expect(text.match(/A\$87/g)).toHaveLength(1);
+    expect(text).not.toMatch(/\$88|\$98|\$50\b|\$39|From \$|was \$|save \$|\d+% off the plan|free plan|start free|texts? (are )?included/i);
+    expect(text).not.toMatch(/hurry|limited time|today only|ends (soon|in)|only \d+ left|countdown|don’t miss|last chance/i);
+    // The privacy clause, beside the button.
+    expect(within(card as HTMLElement).getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+    expect(card.textContent).toMatch(/never sold, never used for advertising/);
   });
 
-  it('says clearly it is Australian owned and operated', () => {
-    page();
-    expect(screen.getByTestId('aussie-badge')).toHaveTextContent('Australian owned and operated');
+  it('the header: For vendors (to the vendor band) and Sign in; the footer: the sample wedding, Privacy Policy, Terms, Contact', () => {
+    const { container } = page();
+    const header = container.querySelector('header')!;
+    expect(within(header).getByRole('link', { name: 'For vendors' })).toHaveAttribute('href', '#vendors');
+    expect(within(header).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/admin');
+    const footer = container.querySelector('footer')!;
+    expect(within(footer).getByRole('link', { name: 'See the sample wedding' })).toHaveAttribute('href', '/demo');
+    expect(within(footer).getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+    expect(within(footer).getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms');
+    expect(within(footer).getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact');
+    expect(footer.textContent).toContain('Australian owned.');
+  });
+
+  it('the vendor band is a waitlist (coming soon): its button opens a small form that is kept, sends nothing, and says so', async () => {
+    const posted: { url: string; body: unknown }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (String(url).includes('vendor-waitlist')) posted.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+      return new Response(JSON.stringify(String(url).includes('vendor-waitlist') ? { ok: true } : { social: {}, supportEmail: '', banner: null, madeWith: true }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    const { container } = page();
+    const band = container.querySelector('#vendors') as HTMLElement;
+    expect(within(band).getByRole('heading', { name: /Get found by couples/ })).toBeInTheDocument();
+    expect(within(band).getAllByText('Coming soon')).toHaveLength(2); // the band, and “Win more bookings”
+    expect(within(band).getByText('Illustrative, vendor side coming soon')).toBeInTheDocument();
+    expect(within(band).getByRole('img', { name: /Illustrative example/ })).toBeInTheDocument();
+    // No couple price in the vendor band.
+    expect(band.textContent).not.toMatch(/A\$87/);
+    fireEvent.click(within(band).getByRole('button', { name: 'Join the vendor waitlist' }));
+    const dialog = screen.getByRole('dialog', { name: 'Vendor accounts are coming soon' });
+    expect(within(dialog).getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+    expect(dialog.textContent).toMatch(/Nothing is sent to you automatically/);
+    fireEvent.change(within(dialog).getByLabelText('Business name'), { target: { value: 'Wildflower Studio' } });
+    fireEvent.change(within(dialog).getByLabelText('Email'), { target: { value: 'hello@wildflower.example' } });
+    fireEvent.change(within(dialog).getByLabelText('What you do'), { target: { value: 'florist' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Join the waitlist' }));
+    expect(await within(dialog).findByRole('status')).toHaveTextContent('Thanks, you’re on the list.');
+    expect(posted).toEqual([{ url: '/api/site/vendor-waitlist', body: { business: 'Wildflower Studio', email: 'hello@wildflower.example', category: 'florist', website: '' } }]);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

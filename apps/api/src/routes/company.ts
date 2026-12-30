@@ -1,4 +1,4 @@
-import { companyHelpFor, FEEDBACK_REWARD_CREDITS, FEEDBACK_REWARD_MIN, vendorCode, VendorProspects, PersonTargets, CustomRole, CustomRoles, isBuiltInRole, roleName, todoList, TodoItem, Todos, CompanyAccount, CompanyAccounts, STARTER_ACCOUNTS, looksLikeSecret, basQuarter, chargeCents, PRICE_CENTS, EVENT_ADDON_CENTS, dateIn, Expense, Expenses, FeedbackIn, FeedbackUpdate, financialYear, TaxSettings, PLAN_INFO, planOf, Promo, Promos, randomToken, SiteSettings, STAFF_INFO, StaffInviteIn, type PROMO_FOR, type StaffAccess } from '@wp/shared';
+import { companyHelpFor, FEEDBACK_REWARD_CREDITS, FEEDBACK_REWARD_MIN, vendorCode, VendorProspects, PersonTargets, CustomRole, CustomRoles, isBuiltInRole, roleName, todoList, TodoItem, Todos, CompanyAccount, CompanyAccounts, STARTER_ACCOUNTS, looksLikeSecret, basQuarter, chargeCents, PRICE_CENTS, EVENT_ADDON_CENTS, dateIn, Expense, Expenses, FeedbackIn, FeedbackUpdate, financialYear, TaxSettings, PLAN_INFO, planOf, Promo, Promos, randomToken, SiteSettings, WaitlistIn, STAFF_INFO, StaffInviteIn, type PROMO_FOR, type StaffAccess } from '@wp/shared';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { Env } from '../env';
@@ -87,6 +87,11 @@ export async function promoUses(db: D1Database): Promise<Record<string, number>>
     .prepare(`SELECT json_extract(detail, '$.promo') AS code, COUNT(*) AS n FROM audit WHERE action = 'plan.paid' AND json_valid(detail) AND json_extract(detail, '$.promo') IS NOT NULL GROUP BY code`)
     .all<{ code: string; n: number }>();
   return Object.fromEntries(results.map((r) => [r.code, r.n]));
+}
+
+/** Vendors' partner codes are switched on (send-22: SiteSettings.partnerCodes, off by default). */
+export async function partnerCodesOn(db: D1Database) {
+  return (await readSetting(db, 'site', SiteSettings)).partnerCodes;
 }
 
 /** A promo code by name (on or off), and how often it's been used. */
@@ -1084,6 +1089,14 @@ export function companyRoutes() {
   /** Couples' suggestions of vendors who aren't listed (Job 24): for the vendor BDM; no outreach from here. */
   app.get('/suggestions', can('vendors'), async (c) => c.json({ suggestions: await suggestionsForCompany(c.env.DB) }));
 
+  /** The sales page's vendor waitlist (send-22), newest first. Nothing was sent to anyone on it. */
+  app.get('/vendor-waitlist', can('vendors'), async (c) => {
+    const { results } = await c.env.DB.prepare(`SELECT id, business, email, category, created_at, updated_at FROM vendor_waitlist ORDER BY updated_at DESC LIMIT 500`).all<{
+      id: string; business: string; email: string; category: string; created_at: string; updated_at: string;
+    }>();
+    return c.json({ list: results.map((r) => ({ id: r.id, business: r.business, email: r.email, category: r.category, joinedAt: r.created_at, updatedAt: r.updated_at })) });
+  });
+
   /** Hide a venue from the shared list (search, the tag picker), or show it again. Nothing is deleted. */
   app.put('/venues/:id', can('vendors'), async (c) => {
     const b = z.object({ hidden: z.boolean(), reason: z.string().trim().max(200).default('') }).strict().safeParse(await readJson(c.req.raw));
@@ -1220,6 +1233,26 @@ export function siteRoutes() {
       .run();
     return c.body(null, 204);
   });
+  /**
+   * The sales page's vendor waitlist (send-22): a business's name, email and what it does, kept for when vendor
+   * accounts open. Sends nothing (no email, no text). A robot filling the hidden box is thanked and not kept; a
+   * few a day from each network; the same email again updates its row.
+   */
+  app.post('/vendor-waitlist', async (c) => {
+    const b = WaitlistIn.safeParse(await readJson(c.req.raw).catch(() => null));
+    if (!b.success) return c.json({ error: { code: 'invalid', message: b.error.issues[0]?.message ?? 'Please check the form.' } }, 400);
+    if (b.data.website) return c.json({ ok: true });
+    const ip = c.req.header('CF-Connecting-IP') ?? 'local';
+    if (!(await allow(c.env.DB, `waitlist:${ip}`, 5, 60 * 60_000))) return c.json({ error: { code: 'slow_down', message: 'Please wait a few minutes and try again.' } }, 429);
+    const now = new Date().toISOString();
+    await c.env.DB.prepare(
+      `INSERT INTO vendor_waitlist (id, business, email, category, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (email) DO UPDATE SET business = excluded.business, category = excluded.category, updated_at = excluded.updated_at`,
+    )
+      .bind(crypto.randomUUID(), b.data.business, b.data.email, b.data.category, now, now)
+      .run();
+    return c.json({ ok: true });
+  });
   /** Something went wrong in a visitor's browser: kept for Traffic & errors (a few an hour from each network). */
   app.post('/error', async (c) => {
     const b = z.object({ message: z.string().max(500), detail: z.string().max(2000).default(''), path: z.string().max(200).default('') }).safeParse(await readJson(c.req.raw).catch(() => null));
@@ -1233,7 +1266,7 @@ export function siteRoutes() {
   app.get('/', async (c) => {
     const s = await readSetting(c.env.DB, 'site', SiteSettings);
     // gst: whether prices may say "GST included" (only once registered; the site says none is charged until then).
-    return c.json({ social: s.social, supportEmail: s.supportEmail, banner: s.banner.on && s.banner.text ? { text: s.banner.text, link: s.banner.link } : null, madeWith: s.madeWith, gst: await gstNow(c.env.DB), partnersPage: s.partnersPage }, 200, { 'cache-control': 'public, max-age=300' });
+    return c.json({ social: s.social, supportEmail: s.supportEmail, banner: s.banner.on && s.banner.text ? { text: s.banner.text, link: s.banner.link } : null, madeWith: s.madeWith, gst: await gstNow(c.env.DB), partnersPage: s.partnersPage, partnerCodes: s.partnerCodes }, 200, { 'cache-control': 'public, max-age=300' });
   });
   return app;
 }
