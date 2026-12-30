@@ -96,7 +96,7 @@ describe('the new couple menu and the Home banner photo', () => {
     expect(store.size).toBe(1);
     expect((await put(w, heic(), boss, 'image/heic')).status).toBe(200);
     expect(store.size).toBe(1);
-    expect([...store.keys()][0]).toMatch(new RegExp(`^w/${w}/home-banner/[0-9a-f]+\\.heic$`));
+    expect([...store.keys()][0]).toMatch(new RegExp(`^w/${w}/home-banner/[0-9a-f]+-[0-9a-f]+\\.heic$`));
     // Another couple can't see it or change it.
     const other = cookieOf(await call('/a/signup', { method: 'POST', body: JSON.stringify({ firstName: 'Jo', partnerName: 'Sam', email: 'js@example.com', passcode: 'long-enough-123', date: '2027-11-18', guests: 80 }) }));
     expect((await call(`/a/w/${w}/home-banner`, {}, other)).status).toBe(404);
@@ -117,6 +117,15 @@ describe('the new couple menu and the Home banner photo', () => {
       expect(rs.every((r) => r.status === 200)).toBe(true);
       const now = (await t.db.prepare(`SELECT home_banner_key AS k FROM wedding WHERE id = ?`).bind(w).first<{ k: string }>())!.k;
       expect([...store.keys()]).toEqual([now]);
+    }
+    // The same photo chosen at the same moment as a different one (stress seed 20261230, wedding 304): the banner
+    // always points at a photo that's still stored.
+    for (let round = 0; round < 3; round++) {
+      const rs = await Promise.all([put(w, jpeg(400, 40 + round), boss), put(w, jpeg(400, 50 + round), boss), put(w, jpeg(400, 40 + round), boss)]);
+      expect(rs.every((r) => r.status === 200)).toBe(true);
+      const now = (await t.db.prepare(`SELECT home_banner_key AS k FROM wedding WHERE id = ?`).bind(w).first<{ k: string }>())!.k;
+      expect([...store.keys()]).toEqual([now]);
+      expect((await call(`/a/w/${w}/home-banner`, {}, boss)).status).toBe(200);
     }
     const [a, b] = await Promise.all([put(w, jpeg(400, 99), boss), call(`/a/w/${w}/home-banner`, { method: 'DELETE' }, boss)]);
     expect([a.status, b.status]).toEqual([200, 200]);

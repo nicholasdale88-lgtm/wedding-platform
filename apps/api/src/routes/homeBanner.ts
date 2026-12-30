@@ -5,7 +5,7 @@ import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './aut
 
 /**
  * The couple's Home banner photo (build-specs-07 Job 51), at /api/a/w/:wid/home-banner. One photo per wedding,
- * kept in R2 (MEDIA) under w/<wid>/home-banner/<id>.<ext> and named in wedding.home_banner_key. It is not the
+ * kept in R2 (MEDIA) under w/<wid>/home-banner/<fingerprint>-<id>.<ext> and named in wedding.home_banner_key. It is not the
  * invitation's photo (hero_key) and is never served to guests, vendors or anyone signed out: only the wedding's
  * own members, with Cache-Control private.
  * - PUT the photo itself (JPEG, PNG or HEIC; the browser shrinks it to 2400 px first when it can read it), with
@@ -71,12 +71,22 @@ export function homeBannerRoutes() {
     const kind = bytes.byteLength ? imageType(bytes) : null;
     if (!kind || !['image/jpeg', 'image/png', 'image/heic'].includes(kind.type)) return err(c, 400, 'invalid', 'Choose a photo: a JPEG, PNG or HEIC.');
     const db = c.env.DB;
-    // The same photo twice (a double tap) is one: its name is its own fingerprint.
-    const id = hex(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 24);
-    const key = `w/${wid(c)}/home-banner/${id}.${kind.ext}`;
-    if ((await keyOf(db, wid(c))) !== key) await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: kind.type } });
+    // The same photo again (a double tap) is one: its name starts with its own fingerprint, and the banner
+    // already showing it is kept. Each upload still gets its own name, so two saves at the same moment never
+    // share one stored photo (one would delete the photo the other had just pointed the banner at).
+    const fp = hex(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 24);
+    const prefix = `w/${wid(c)}/home-banner/${fp}-`;
+    if ((await keyOf(db, wid(c)))?.startsWith(prefix)) {
+      const now = await homeBannerOf(db, wid(c));
+      if (now) return c.json({ ok: true, homeBanner: now });
+    }
+    const key = `${prefix}${crypto.randomUUID().slice(0, 8)}.${kind.ext}`;
+    await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: kind.type } });
     const at = new Date().toISOString();
-    if (!(await swap(db, c.env.MEDIA, wid(c), key, at))) return err(c, 503, 'busy', 'Busy, try again.');
+    if (!(await swap(db, c.env.MEDIA, wid(c), key, at))) {
+      await c.env.MEDIA.delete(key);
+      return err(c, 503, 'busy', 'Busy, try again.');
+    }
     return c.json({ ok: true, homeBanner: { at } });
   });
 
