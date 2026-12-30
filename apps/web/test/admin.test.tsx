@@ -439,10 +439,17 @@ describe('Guests', () => {
     mockApi();
     renderAt('/admin/w1/wedding/guests?show=all');
     await screen.findByText('Robin Hart');
+    // The secondary filters are folded under one Filters button on a computer too (send-24 item 2).
+    expect(screen.queryByLabelText('Mobile')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /^Filters/ }));
     await userEvent.selectOptions(screen.getByLabelText('Mobile'), 'has');
     // Invitations shown, and the guests on them (as the overview counts them).
     expect(screen.getByText(/^2 of 3 invitations · \d+ guests$/)).toBeInTheDocument();
     expect(location).toContain('mob=has');
+    // Folded again, the button says how many are on.
+    await userEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+    expect(screen.queryByLabelText('Mobile')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Filters \(1\)/ })).toHaveAttribute('aria-expanded', 'false');
     await userEvent.type(screen.getByLabelText('Search name or mobile'), 'casey');
     expect(screen.queryByText('Robin Hart')).not.toBeInTheDocument();
     expect(screen.getByText('Casey Lund')).toBeInTheDocument();

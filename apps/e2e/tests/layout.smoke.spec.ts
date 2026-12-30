@@ -1327,7 +1327,7 @@ test('send-21: every page ends clear of the bars along the bottom; the guest chi
   expect(problems).toEqual([]);
 });
 
-test('Family friend (Forge, 14 Dec): a guest category on the guest sheet and in the guest list’s filter; the filter finds them', async ({ page }, info) => {
+test('Family friend (Forge, 14 Dec): a guest category on the guest sheet and in the guest list’s filter; the filter finds them', async ({ page }) => {
   const problems = await watch(page);
   const n = Date.now() % 1_000_000;
   const res = await page.request.post('/api/a/signup', {
@@ -1353,7 +1353,8 @@ test('Family friend (Forge, 14 Dec): a guest category on the guest sheet and in 
   await page.waitForTimeout(800);
   await sheet.getByRole('button', { name: 'Done' }).click();
   await expect(sheet).toBeHidden({ timeout: 10_000 });
-  if (phone(info.project.name)) await page.getByRole('button', { name: /^Filters/ }).click();
+  // The secondary filters are under Filters on a phone and a computer (send-24 item 2).
+  await page.getByRole('button', { name: /^Filters/ }).click();
   const filter = page.getByLabel('Knows you as');
   await expect(filter.locator('option', { hasText: 'Family friend' })).toHaveCount(1);
   await filter.selectOption('family_friend');

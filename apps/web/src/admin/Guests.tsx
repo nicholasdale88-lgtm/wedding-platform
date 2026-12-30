@@ -38,7 +38,9 @@ export function Guests() {
   const [manual, setManual] = useState<false | 'unreachable' | 'phone'>(false);
   const [fresh, setFresh] = useState(''); // the guest "Add guest" just made
   const [more, setMore] = useState(false); // phones: Import, Export and Send without SMS under More
-  const [filtersOpen, setFiltersOpen] = useState(false); // phones: the dropdown filters under Filters (n)
+  // The secondary filters (send-24 item 2): folded under one Filters (n) button on a phone and a computer, so they
+  // never push the list down; n is how many are on.
+  const [filtersOpen, setFiltersOpen] = useState(false);
   // Select: tick guests, then set their side, how they know you or a circle all at once.
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
@@ -440,24 +442,9 @@ export function Guests() {
       </div>
 
       <div className="flex gap-2 flex-wrap items-center -mt-[6px]">
-        {mob && (
-          <Pill size="sm" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((x) => !x)}>
-            Filters{drops.filter((d) => state[d.key]).length ? ` (${drops.filter((d) => state[d.key]).length})` : ''} {filtersOpen ? '▴' : '▾'}
-          </Pill>
-        )}
-        {(!mob || filtersOpen) && drops.map((d) => (
-          <label key={d.key} className="flex items-center gap-[6px] text-[12px] text-[var(--adm-muted,#5b6a52)]">
-            {d.label}
-            <select
-              value={state[d.key] ?? ''}
-              onChange={(e) => set({ [d.key]: e.target.value })}
-              className="py-[7px] pr-[30px] pl-3 border rounded-full bg-[var(--adm-card,#fbf8f2)] text-[13px] text-[var(--adm-text,#33402f)]"
-              style={{ borderColor: state[d.key] ? '#33402f' : '#c6b794', fontWeight: state[d.key] ? 600 : 400 }}
-            >
-              {d.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
-          </label>
-        ))}
+        <Pill size="sm" aria-expanded={filtersOpen} aria-controls="guest-filters" onClick={() => setFiltersOpen((x) => !x)}>
+          Filters{drops.filter((d) => state[d.key]).length ? ` (${drops.filter((d) => state[d.key]).length})` : ''} {filtersOpen ? '▴' : '▾'}
+        </Pill>
         <span className="text-[13px] text-[var(--adm-muted,#5b6a52)] ml-auto">
           {shown.length === guests.length ? `${guests.length} invitations` : `${shown.length} of ${guests.length} invitations`} · {shown.reduce((n, g) => n + placesOf(g), 0)} guests
         </span>
@@ -481,6 +468,23 @@ export function Guests() {
           </button>
         )}
       </div>
+      {filtersOpen && (
+        <div id="guest-filters" role="group" aria-label="Filters" className="flex gap-x-4 gap-y-2 flex-wrap items-center p-3 -mt-[4px] rounded-[14px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f2)]">
+          {drops.map((d) => (
+            <label key={d.key} className="flex items-center gap-[6px] text-[12px] text-[var(--adm-muted,#5b6a52)]">
+              {d.label}
+              <select
+                value={state[d.key] ?? ''}
+                onChange={(e) => set({ [d.key]: e.target.value })}
+                className="py-[7px] pr-[30px] pl-3 border rounded-full bg-[var(--adm-card,#fbf8f2)] text-[13px] text-[var(--adm-text,#33402f)]"
+                style={{ borderColor: state[d.key] ? '#33402f' : '#c6b794', fontWeight: state[d.key] ? 600 : 400 }}
+              >
+                {d.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
 
       {mob ? (
         <div className="flex flex-col border-t-2 border-[var(--adm-text,#33402f)]">
