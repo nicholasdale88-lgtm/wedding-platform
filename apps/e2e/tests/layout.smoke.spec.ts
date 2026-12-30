@@ -674,8 +674,9 @@ test('sales page (send-22): A$87 once only, one filled button, no was-price or u
     expect(text, `${path}: urgency`).not.toMatch(/hurry|limited time|today only|ends soon|only \d+ left/i);
   }
   await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
   const body = await page.locator('body').innerText();
-  expect(body.match(/A\$87/g)).toHaveLength(1);
+  expect(body.match(/A\$87/g) ?? []).toHaveLength(1);
   expect(body).toContain('Access for 12 months after your wedding.');
   // One filled button for couples, to the sign-up page.
   const start = page.getByRole('link', { name: 'Start your wedding' });
@@ -1113,7 +1114,7 @@ test('send-18: add a guest, then Add another guest (cleared, same group, first n
   expect(problems).toEqual([]);
 });
 
-test('send-17: /for-vendors (partnersPage on): eight sections, Join free and Claim your venue, framed lazy WebP shots, no directory; the front page’s vendor link goes to its own band (send-22)', async ({ page }, info) => {
+test('send-17: /for-vendors (partnersPage on): eight sections, Join free and Claim your venue, framed lazy WebP shots, no directory; the front page’s vendor link goes to its own band (send-22)', async ({ page }) => {
   const problems = await watch(page);
   await page.goto('/for-vendors');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });

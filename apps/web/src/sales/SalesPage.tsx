@@ -270,7 +270,8 @@ export function SalesPage() {
             <div className="max-w-[1280px] mx-auto px-6 sm:px-[64px] flex flex-col gap-4 sm:gap-6">
               <Eyebrow on="plum">Invitations · RSVPs · Seating</Eyebrow>
               <h1 id="hero-line" className="m-0 max-w-[640px] text-[44px] leading-[1.08] sm:text-[clamp(56px,6.25vw,80px)] sm:leading-[1.04] font-light" style={{ fontFamily: serif, color: IVORY }}>
-                Your wedding, your people, all in one <em className="italic font-light">beautiful</em> link.
+                {/* The concept's line breaks on a computer; a phone wraps where it fits. */}
+                Your wedding,<br className="hidden sm:inline" /> your people, all in<br className="hidden sm:inline" /> one <em className="italic font-light">beautiful</em> link.
               </h1>
             </div>
           </div>
