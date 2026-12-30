@@ -1,4 +1,4 @@
-import { DEFAULT_VENDOR_LOOK, PACKAGE_UNITS, regionOf, REGIONS, VENDOR_MENU, VENDOR_SEARCH, VENUE_CATEGORY, REQUEST_KINDS, REQUEST_KIND_LABEL, MAX_LIVE_SPECIALS, MAX_UPCOMING_EXPOS, type Expo, type RequestKind, type Special, type SpecialFields, type Listing, type ListingCard, type ListingFields, type ListingPackage, type VendorLook, type VenueHit, type VenuePhoto } from '@wp/shared';
+import { DEFAULT_VENDOR_LOOK, listingJsonLd, PACKAGE_UNITS, regionOf, REGIONS, VENDOR_MENU, VENDOR_SEARCH, VENUE_CATEGORY, REQUEST_KINDS, REQUEST_KIND_LABEL, MAX_LIVE_SPECIALS, MAX_UPCOMING_EXPOS, type Expo, type RequestKind, type Special, type SpecialFields, type Listing, type ListingCard, type ListingFields, type ListingPackage, type VendorLook, type VenueHit, type VenuePhoto } from '@wp/shared';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ProfileSwitch } from '../lib/ProfileSwitch';
@@ -232,6 +232,18 @@ export function ListingPage() {
       .then(setV)
       .catch((e: Error) => setProblem(e.message));
   }, [slug]);
+  // send-24 item 10: schema.org LocalBusiness data for search engines, while the page shows.
+  useEffect(() => {
+    if (!v) return;
+    const el = document.createElement('script');
+    el.type = 'application/ld+json';
+    el.dataset.listing = v.slug;
+    el.textContent = listingJsonLd(v, window.location.origin);
+    document.head.appendChild(el);
+    return () => {
+      el.parentNode?.removeChild(el);
+    };
+  }, [v]);
   if (problem)
     return (
       <Frame title="Vendor">
