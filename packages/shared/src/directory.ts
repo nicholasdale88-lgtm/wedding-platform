@@ -545,3 +545,49 @@ export function parsePin(text: string): { lat: number; lon: number } | null {
   }
   return null;
 }
+
+/**
+ * schema.org data for a vendor's public page (send-24 item 10): a LocalBusiness with what's on the page and
+ * nothing more (no ratings or reviews, which we don't have). Ready to drop into a JSON-LD script: "<" is escaped
+ * so nothing a vendor types can close the script.
+ */
+export function listingJsonLd(v: Listing, origin: string): string {
+  const r = regionOf(v.region);
+  const venue = v.category === VENUE_CATEGORY;
+  const url = `${origin}/vendors/${encodeURIComponent(v.slug)}`;
+  const insta = v.instagram ? `https://instagram.com/${encodeURIComponent(v.instagram.replace(/^@/, ''))}` : '';
+  const links = [v.website, insta].filter(Boolean);
+  const data: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': venue ? ['LocalBusiness', 'EventVenue'] : 'LocalBusiness',
+    '@id': url,
+    name: v.name,
+    url,
+    ...(v.about ? { description: v.about.slice(0, 500) } : {}),
+    ...(v.photos.length ? { image: v.photos } : {}),
+    ...(v.logo ? { logo: v.logo.startsWith('/') ? `${origin}${v.logo}` : v.logo } : {}),
+    ...(v.phone ? { telephone: v.phone } : {}),
+    address: {
+      '@type': 'PostalAddress',
+      ...(venue && v.address ? { streetAddress: v.address } : {}),
+      addressLocality: (venue && v.suburb) || r?.name || v.region,
+      ...(r ? { addressRegion: r.state } : {}),
+      addressCountry: 'AU',
+    },
+    areaServed: [v.region, ...v.regions].map((s) => ({ '@type': 'Place', name: regionOf(s)?.name ?? s })),
+    ...(v.priceFrom > 0 ? { priceRange: `From $${v.priceFrom.toLocaleString('en-AU')}` } : {}),
+    ...(links.length ? { sameAs: links } : {}),
+    ...(v.packages?.length
+      ? {
+          makesOffer: v.packages.map((p) => ({
+            '@type': 'Offer',
+            name: p.name,
+            ...(p.price ? { price: p.price, priceCurrency: 'AUD' } : {}),
+            ...(p.includes.length ? { description: p.includes.join(', ') } : {}),
+          })),
+        }
+      : {}),
+    ...(venue && (v.capacityReception || v.capacityCeremony) ? { maximumAttendeeCapacity: Math.max(v.capacityReception ?? 0, v.capacityCeremony ?? 0) } : {}),
+  };
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
