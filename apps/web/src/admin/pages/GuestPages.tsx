@@ -766,6 +766,14 @@ function InvitationEditor({
                 );
               })}
             </div>
+            {/* send-24 item 5: the dress code's colour swatches are an opt-in (new weddings start without them). */}
+            <label className="flex items-center justify-between gap-3 py-2 text-[15px] cursor-pointer">
+              <span>
+                Colour swatches in the dress code
+                <span className="block text-[13px] text-[var(--adm-muted,#5b6a52)]">The fan of colours guests can tap through, under Dress code.</span>
+              </span>
+              <input type="checkbox" role="switch" checked={inv.dressPalette !== false} aria-label="Show colour swatches in the dress code" onChange={() => setInv({ dressPalette: inv.dressPalette === false })} className="w-[20px] h-[20px] accent-[#5d6b47]" />
+            </label>
           </Extra>
 
           <Extra title="Questions and answers" now={ownLists ? `Your own questions in ${ownLists} ${ownLists === 1 ? 'list' : 'lists'}` : 'The design’s questions'}>

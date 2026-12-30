@@ -78,8 +78,9 @@ describe('sign-up and plans', () => {
     const page = await call(`/p/${weddings[0]!.slug}/invite?preview=1`, {}, cookie);
     expect(page.status).toBe(200);
     const text = await page.text();
-    const body = JSON.parse(text) as { texts: Record<string, string>; content: { hidden?: Record<string, boolean> } };
+    const body = JSON.parse(text) as { texts: Record<string, string>; content: { hidden?: Record<string, boolean>; dressPalette?: boolean } };
     expect(body.content.hidden?.['08 Accommodation']).toBe(true); // starts switched off
+    expect(body.content.dressPalette).toBe(false); // the dress code's colour swatches are an opt-in (send-24 item 5)
     expect(Object.keys(body.texts).length).toBeGreaterThan(200);
     expect(body.texts['inv.f3262251']).toBe('You are invited to celebrate the wedding of');
     expect(body.texts['inv.e257ef55']).toBe('[Ceremony venue]');
