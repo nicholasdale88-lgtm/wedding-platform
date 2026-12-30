@@ -1,5 +1,6 @@
 import { COUPLE_STAGE_LABEL, COUPLE_STAGES, inclusionWord, TENDER_CAPS, TENDER_KIND_LABEL, TENDER_KINDS, TENDER_SAY, VENDOR_SEARCH, type CoupleStage } from '@wp/shared';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { JoinMeeting } from '../../lib/Meeting';
 import { tenderApi, type RequestMessage, type TenderCandidate, type TenderLead, type TenderRequestView } from '../../lib/api';
 import { PhoneActions } from '../Shell';
 import { inputCls, Pill, useMedia } from '../ui';
@@ -513,6 +514,7 @@ function Thread({ wid, lead, req, onClose }: { wid: string; lead: TenderLead; re
       {msgs?.map((m) => (
         <div key={m.id} className={`max-w-[85%] p-3 rounded-[14px] text-[15px] ${m.from === 'couple' ? 'self-end bg-[var(--adm-tint,#f3ecd6)]' : 'self-start bg-white border border-[var(--adm-line,#e2d7bc)]'}`}>
           {m.body}
+          <JoinMeeting body={m.body} />
         </div>
       ))}
       {msgs && !msgs.length && <p className={`m-0 text-[14px] ${muted}`}>No messages yet.</p>}

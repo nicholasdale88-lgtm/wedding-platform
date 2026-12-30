@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { quoteApi, type TenderPage } from '../lib/api';
 import { BRAND } from './brand';
 import { TenderQuoteForm } from './TenderQuote';
+import { JoinMeeting, MeetingComposer } from '../lib/Meeting';
 
 /**
  * /vendors/request/:token (send-20: build-specs-04 Job 34, build-specs-05 Job 36): a business that isn't on The Yes
@@ -96,6 +97,7 @@ export function TenderReplyPage() {
           {page.thread.map((m) => (
             <div key={m.id} className={`max-w-[85%] p-3 rounded-[14px] text-[15px] ${m.from === 'vendor' ? 'self-end bg-[#efe7d3]' : 'self-start bg-white border border-[#e2d7bc]'}`}>
               {m.body}
+              <JoinMeeting body={m.body} />
             </div>
           ))}
           {!page.thread.length && <p className="m-0 text-[14px]" style={{ color: SOFT }}>No messages yet.</p>}
@@ -116,6 +118,7 @@ export function TenderReplyPage() {
               Message
             </button>
           </div>
+          <MeetingComposer onSend={(t) => quoteApi.pageMessage(token, t).then((x) => setPage({ ...page, thread: x.thread }))} ink={INK} />
         </section>
         {!page.claimed && (
           <section aria-label="Claim your free listing" className="flex flex-col gap-2 p-4 rounded-[16px] border border-[#e2d7bc]">
