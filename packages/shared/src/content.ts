@@ -101,6 +101,11 @@ export const InvitationContent = z
     order: z.array(z.string().max(80)).max(40),
     /** Sections switched off, by the design's section name ("11 FAQ"). */
     hidden: z.record(z.string().max(80), z.boolean()),
+    /**
+     * The dress code's colour swatches (07 Dress Code: the fan of colours, its arrows and names), send-24 item 5.
+     * Shown unless false. New weddings start with false (an opt-in); weddings from before keep theirs as they were.
+     */
+    dressPalette: z.boolean(),
     /** The couple's own questions for an accordion list ("11 FAQ#1"), replacing the design's. */
     lists: z.record(z.string().max(80), z.array(z.object({ q: z.string().max(300), a: z.array(z.string().max(1000)).max(30) })).max(40)),
     /** The couple's own order of events (03 Timeline), replacing the design's rows. */
