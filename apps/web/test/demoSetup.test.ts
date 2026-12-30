@@ -51,8 +51,10 @@ describe('sample Setup (Company → Preview, Try the app)', () => {
     await sampleBoard.boardPost('s', 't', 'Congratulations!');
     const after = await sampleBoard.board();
     expect(after.posts[0]).toMatchObject({ body: 'Congratulations!', mine: true });
-    const liked = await sampleBoard.boardLike('s', 't', after.posts[0]!.id);
+    const liked = await sampleBoard.boardLike('s', 't', after.posts[0]!.id, true);
     expect(liked).toEqual({ liked: true, likes: 1 });
+    expect(await sampleBoard.boardLike('s', 't', after.posts[0]!.id, true)).toEqual({ liked: true, likes: 1 }); // sent again: still one
+    expect(await sampleBoard.boardLike('s', 't', after.posts[0]!.id, false)).toEqual({ liked: false, likes: 0 });
     await sampleBoard.boardPost('s', 't', 'Thank you!', after.posts[0]!.id);
     expect((await sampleBoard.board()).posts[0]!.replies).toHaveLength(1);
   });
