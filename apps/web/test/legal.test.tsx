@@ -3,7 +3,7 @@ import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import business from '../../../seed/business.json';
-import { PrivacyPage, TermsPage } from '../src/sales/Legal';
+import { ContactPage, PrivacyPage, TermsPage } from '../src/sales/Legal';
 import { StartPage } from '../src/sales/StartPage';
 
 const show = (el: ReactElement) => render(<MemoryRouter>{el}</MemoryRouter>);
@@ -14,7 +14,7 @@ describe('the Privacy Policy', () => {
     const { container } = show(<PrivacyPage />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Privacy Policy');
     const text = container.textContent ?? '';
-    expect(text).toContain(`${business.owner} (ABN 62 989 072 744), a sole trader trading as The Yes List`);
+    expect(text).toContain(`${business.owner}, a sole trader trading as The Yes List`);
     expect(business.businessNameRegistered).toBe(false);
     expect(text).toMatch(/registration of “The Yes List” as a business name with ASIC is pending/);
   });
@@ -49,6 +49,24 @@ describe('the Privacy Policy', () => {
     expect(text).toMatch(/oaic\.gov\.au, phone 1300 363 992/);
     expect(text).toMatch(/ipc\.nsw\.gov\.au/);
     expect(text).toMatch(/We don’t sell personal information/);
+  });
+});
+
+describe('no ABN anywhere on the site (Nick, 7 Dec 2026: keep it off until he says otherwise)', () => {
+  // An ABN: 11 digits, often written 2-3-3-3.
+  const ABN = /\b\d{2}\s?\d{3}\s?\d{3}\s?\d{3}\b/;
+  it('the business details bundled into the website hold no ABN', () => {
+    expect(Object.keys(business)).not.toContain('abn');
+    expect(JSON.stringify(business)).not.toMatch(ABN);
+  });
+  it('the Privacy Policy, the Terms, the Contact page and their footer show no ABN', () => {
+    for (const page of [<PrivacyPage key="p" />, <TermsPage key="t" />, <ContactPage key="c" />]) {
+      const { container, unmount } = show(page);
+      const text = container.textContent ?? '';
+      expect(text).not.toMatch(ABN);
+      expect(text).not.toMatch(/\bABN \d/);
+      unmount();
+    }
   });
 });
 

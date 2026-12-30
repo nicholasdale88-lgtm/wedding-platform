@@ -21,8 +21,11 @@ const PLANS = `${PLAN_INFO.complete.name}, ${PLAN_INFO.complete.price}`;
 
 /** When these pages last changed. Update it with any change. */
 const UPDATED = '30 December 2026';
-/** Who runs it, as it reads on the pages: "<owner> (ABN <abn>), a sole trader trading as The Yes List". */
-const BUSINESS = `${business.owner} (ABN ${business.abn}), a ${business.structure} trading as ${business.tradingName}`;
+/**
+ * Who runs it, as it reads on the pages: "<owner>, a sole trader trading as The Yes List". No ABN on the site (Nick,
+ * 7 Dec 2026: keep it off until he says otherwise); seed/business.json, bundled into the website, doesn't hold one.
+ */
+const BUSINESS = `${business.owner}, a ${business.structure} trading as ${business.tradingName}`;
 const placeholder = (s: string) => /^\[.*\]$/.test(s);
 
 const INK = '#33402f';
