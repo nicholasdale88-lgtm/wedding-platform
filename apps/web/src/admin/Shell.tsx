@@ -22,7 +22,8 @@ const SIDE = 'radial-gradient(420px 260px at 20% -40px, rgba(255,240,225,.16), t
 
 /**
  * Their own wax seal (the colour, design and words chosen for the invitation), beside their names.
- * It opens Setup → Invitation → Envelope and seal, where it's chosen; it lifts a little under the pointer.
+ * It goes Home, as a site's logo does (send-24 item 12, Nick: it used to open the seal's settings on the
+ * Invitation page; the seal is still chosen there, under Extras). It lifts a little under the pointer.
  */
 function HeaderSeal({ o, px, path }: { o: Overview | null; px: number; path: (tab: string, event?: string) => string }) {
   if (!o) return <span aria-hidden className="block flex-none" style={{ width: px, height: px }} />;
@@ -38,12 +39,12 @@ function HeaderSeal({ o, px, path }: { o: Overview | null; px: number; path: (ta
   if (!first) return <span aria-hidden className={look}>{seal}</span>;
   return (
     <Link
-      to={`${path('pages', first.key)}?page=invitation&open=seal`}
+      to={path('overview', first.key)}
       onClick={(e) => {
         if (!confirmLeave()) e.preventDefault();
       }}
-      aria-label="Your wax seal: change it"
-      title="Your wax seal: tap to change it"
+      aria-label="Home"
+      title="Home"
       className={`${look} hover:-translate-y-[2px] hover:rotate-[-6deg] hover:[filter:drop-shadow(0_6px_8px_rgba(0,0,0,.4))_drop-shadow(0_0_10px_rgba(214,183,128,.45))]`}
     >
       {seal}

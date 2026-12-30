@@ -75,11 +75,12 @@ describe('admin shell', () => {
     await waitFor(() => expect(location).toBe('/admin/w1/wedding/overview'));
   });
 
-  it('the wax seal beside the names is theirs and opens where it is chosen', async () => {
+  it('the wax seal in the top left goes Home (send-24 item 12), not to the Invitation page', async () => {
     mockApi();
-    renderAt('/admin');
-    const seal = await screen.findByRole('link', { name: 'Your wax seal: change it' });
-    expect(seal).toHaveAttribute('href', '/admin/w1/wedding/pages?page=invitation&open=seal');
+    renderAt('/admin/w1/wedding/guests');
+    const seal = (await screen.findAllByRole('link', { name: 'Home' })).find((a) => a.querySelector('svg, canvas, img, span'))!;
+    expect(seal).toHaveAttribute('href', '/admin/w1/wedding/overview');
+    expect(screen.queryByRole('link', { name: 'Your wax seal: change it' })).toBeNull();
   });
 });
 
