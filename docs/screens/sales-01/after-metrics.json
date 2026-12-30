@@ -1,0 +1,35 @@
+{
+  "label": "after",
+  "at": "2026-12-30T09:17:43.570Z",
+  "lcp": {
+    "home": {
+      "median": 2332,
+      "element": "IMG http://localhost:5173/marketing/sales-hero-phone-390.avif",
+      "runs": [
+        2278,
+        2332,
+        2381
+      ]
+    }
+  },
+  "cls": {
+    "home": {
+      "max": 0.023,
+      "runs": [
+        0.023,
+        0.023,
+        0.023
+      ]
+    }
+  },
+  "sideways": {
+    "375": 0,
+    "390": 0,
+    "1280": 0
+  },
+  "smallTaps": {
+    "375": [],
+    "390": [],
+    "1280": []
+  }
+}
