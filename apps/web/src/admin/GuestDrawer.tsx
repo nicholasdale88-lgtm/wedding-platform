@@ -549,6 +549,25 @@ export function GuestDrawer({
             className={inputCls}
           />
         </Label>
+        {/* Save the date cards (send-24 item 3): ticked off as each one arrives, when the couple is sending them. */}
+        {!!overview?.tools?.on?.saveTheDate && !isNew && (
+          <label className="flex items-center gap-3 min-h-[44px] text-[15px] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={!!g.saveTheDateAt}
+              onChange={(e) => {
+                const received = e.target.checked;
+                setD((cur) => (cur ? { ...cur, guest: { ...cur.guest, saveTheDateAt: received ? new Date().toISOString() : null } } : cur));
+                void api.saveTheDate(wid, g.id, received).then(
+                  () => void onChanged(),
+                  (err: unknown) => toast((err as Error).message),
+                );
+              }}
+              className="w-[22px] h-[22px] accent-[#33402f]"
+            />
+            Save the date card received
+          </label>
+        )}
         <MoreDetails fold={phoneSize} open={!isNew}>
         <Label text="Send them messages by">
           <select value={g.channel ?? ''} onChange={(e) => void patch({ channel: e.target.value as NonNullable<typeof g.channel> })} className={inputCls}>

@@ -125,6 +125,7 @@ export const invitation = sqliteTable('invitation', {
   addressCountry: text('address_country').notNull().default(''),
   delivery: text('delivery', { enum: ['digital', 'post', 'both'] }).notNull().default('digital'), // migration 0041
   phone2: text('phone2'), // migration 0042: a second mobile on the invitation (the other person on it)
+  saveTheDateAt: text('save_the_date_at'), // migration 0070: its save the date card ticked off as received (send-24 item 3)
 });
 
 export const seatTable = sqliteTable('seat_table', {
