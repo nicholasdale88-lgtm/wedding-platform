@@ -78,18 +78,20 @@ describe('a vendor’s packages', () => {
 
   it('their page wears their look (send-24 item 9): the gallery cover first, their tagline, their colour', async () => {
     const photos = ['https://example.com/a.jpg', 'https://example.com/b.jpg', 'https://example.com/c.jpg'];
-    serve({ ...listing, slug: 'looked', photos, look: { palette: 'plum', tagline: 'Garden flowers', logoShape: 'square', profile: { layout: 'gallery', cover: 2, brand: true } } });
+    serve({ ...listing, slug: 'looked', photos, look: { palette: 'plum', tagline: 'Garden flowers', logoShape: 'square', profile: { layout: 'gallery', cover: 2, brand: true, font: 'script' } } });
     show('looked');
     const cover = await screen.findByTestId('profile-cover');
     expect(cover).toHaveAttribute('src', 'https://example.com/c.jpg');
     expect(screen.getByText('Garden flowers')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Wildflower Studio' })).toHaveStyle({ color: '#7a3b4f' });
+    const h1 = screen.getByRole('heading', { level: 1, name: 'Wildflower Studio' });
+    expect(h1).toHaveStyle({ color: '#7a3b4f' });
+    expect(h1.style.fontFamily).toContain('Pinyon Script');
     expect(screen.getAllByRole('img', { name: /Wildflower Studio, photo/ }).map((i) => i.getAttribute('src'))).toEqual(['https://example.com/c.jpg', 'https://example.com/a.jpg', 'https://example.com/b.jpg']);
   });
 
   it('Simple shows only the cover photo; without their colours the name stays in ink', async () => {
     const photos = ['https://example.com/a.jpg', 'https://example.com/b.jpg'];
-    serve({ ...listing, slug: 'simple', photos, look: { palette: 'plum', tagline: '', logoShape: 'square', profile: { layout: 'minimal', cover: 1, brand: false } } });
+    serve({ ...listing, slug: 'simple', photos, look: { palette: 'plum', tagline: '', logoShape: 'square', profile: { layout: 'minimal', cover: 1, brand: false, font: 'serif' } } });
     show('simple');
     await screen.findByRole('heading', { level: 1 });
     expect(screen.queryByTestId('profile-cover')).toBeNull();

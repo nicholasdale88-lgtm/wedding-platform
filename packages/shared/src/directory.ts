@@ -374,6 +374,8 @@ export const VendorLook = z
         layout: z.enum(PROFILE_LAYOUTS).default('classic'),
         cover: z.number().int().min(0).max(5).default(0),
         brand: z.boolean().default(true),
+        /** The style of their name on the page: an elegant serif, a script, or a clean modern sans. */
+        font: z.enum(['serif', 'script', 'sans']).default('serif'),
       })
       .strict()
       .default({}),
