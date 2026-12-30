@@ -1255,8 +1255,22 @@ function EnterQuote({ rfq, vendor, was, onSave, onCancel }: { rfq: Rfq; vendor: 
   const lineTotal = rfq.lines.reduce((a, l) => a + (num(prices[l.id]) ?? 0), 0);
   const save = () => {
     setProblem('');
+    // Itemised (send-24 item 6): every line needs a price or an explicit "Not included" (a blank was saved as Not
+    // included), and every price is a number of $0 or more; the deposit is never more than the total.
+    if (!pkg) {
+      const blank = rfq.lines.find((l) => prices[l.id] !== null && !(prices[l.id] ?? '').trim());
+      if (blank) return setProblem(`Add a price for “${blank.label || 'each line'}”, or mark it Not included.`);
+      const bad = rfq.lines.find((l) => {
+        const n = num(prices[l.id]);
+        return n !== null && (!Number.isFinite(n) || n < 0);
+      });
+      if (bad) return setProblem(`Check the price for “${bad.label || 'a line'}”: a number of $0 or more.`);
+    }
     const amount = pkg ? num(total) : lineTotal;
     if (!amount || !Number.isFinite(amount) || amount < 0) return setProblem(pkg ? 'Add their total price.' : 'Add at least one price.');
+    const dep = num(deposit) ?? 0;
+    if (!Number.isFinite(dep) || dep < 0) return setProblem('Check the deposit: a number of $0 or more.');
+    if (dep > amount) return setProblem('The deposit can’t be more than the total.');
     onSave(
       Quote.parse({
         id: was?.id ?? newId(),
