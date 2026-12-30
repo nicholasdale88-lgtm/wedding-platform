@@ -2,7 +2,7 @@ import '@fontsource/cormorant-garamond/300.css';
 import '@fontsource/cormorant-garamond/300-italic.css';
 import '@fontsource/cormorant-garamond/400.css';
 import '@fontsource/cormorant-garamond/400-italic.css';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { gstWords, PLAN_PRICE_AUD } from '@wp/shared';
 import { rememberRef, useSite } from '../lib/site';
@@ -194,8 +194,32 @@ function VendorMock() {
   );
 }
 
+/**
+ * The serif's three styles used in the first screen. Its words show once they're loaded (up to 1.5 seconds):
+ * drawn first in a stand-in font, they'd reflow when it arrives and shift the page (layout shift 0.07 on a
+ * throttled phone). The photo, the largest paint, shows straight away.
+ */
+const FIRST_SCREEN_FONTS = ['300 44px "Cormorant Garamond"', 'italic 300 44px "Cormorant Garamond"', '400 20px "Cormorant Garamond"'];
+function useFirstScreenFonts() {
+  const [ready, setReady] = useState(() => typeof document === 'undefined' || !document.fonts || FIRST_SCREEN_FONTS.every((f) => document.fonts.check(f)));
+  useEffect(() => {
+    if (ready) return;
+    let live = true;
+    const done = () => live && setReady(true);
+    const cap = window.setTimeout(done, 1500);
+    void Promise.all(FIRST_SCREEN_FONTS.map((f) => document.fonts.load(f))).then(done, done);
+    return () => {
+      live = false;
+      window.clearTimeout(cap);
+    };
+  }, [ready]);
+  return ready;
+}
+
 export function SalesPage() {
   const site = useSite();
+  const fonts = useFirstScreenFonts();
+  const words = { visibility: fonts ? 'visible' : 'hidden' } as const;
   const navigate = useNavigate();
   // Prices name GST only once the business is registered for it (company portal → Money).
   const gst = !!site?.gst;
@@ -224,7 +248,7 @@ export function SalesPage() {
       )}
 
       {/* 1. The header, over the photo: the wordmark, "For vendors" and Sign in (each 44px tall). */}
-      <header className="absolute z-[3] inset-x-0" style={{ top: site?.banner ? undefined : 0 }}>
+      <header className="absolute z-[3] inset-x-0" style={{ top: site?.banner ? undefined : 0, ...words }}>
         <div className="max-w-[1280px] mx-auto h-[56px] sm:h-[72px] px-4 sm:px-[64px] flex items-center justify-between gap-3">
           <Link to="/" aria-label={BRAND} className="no-underline inline-flex items-center min-h-[44px]">
             <Wordmark size={20} tone="light" />
@@ -268,7 +292,7 @@ export function SalesPage() {
           </div>
           {/* Placed from the top (not the bottom) at every width: when the headline's font arrives after the first paint
               on a slow phone, the words reflow downwards and nothing above them moves (no layout shift). */}
-          <div className="absolute z-[2] inset-x-0 top-[462px] min-[376px]:top-[466px] sm:top-[218px]">
+          <div className="absolute z-[2] inset-x-0 top-[462px] min-[376px]:top-[466px] sm:top-[218px]" style={words}>
             <div className="max-w-[1280px] mx-auto px-6 sm:px-[64px] flex flex-col gap-4 sm:gap-6">
               <Eyebrow on="plum">Invitations · RSVPs · Seating</Eyebrow>
               <h1 id="hero-line" className="m-0 max-w-[640px] text-[44px] leading-[1.08] sm:text-[clamp(56px,6.25vw,80px)] sm:leading-[1.04] font-light" style={{ fontFamily: serif, color: IVORY }}>
@@ -292,7 +316,7 @@ export function SalesPage() {
               />
             </div>
             <div className="order-1 sm:order-none flex flex-col items-center sm:items-start gap-8 w-full min-w-0">
-              <div className="flex flex-col items-center sm:flex-row sm:items-center gap-3 sm:gap-5 text-center sm:text-left">
+              <div className="flex flex-col items-center sm:flex-row sm:items-center gap-3 sm:gap-5 text-center sm:text-left" style={words}>
                 <img src={sealBadge('H & T', '#6e2a45')} alt="" aria-hidden width={64} height={64} className="w-[56px] h-[56px] sm:w-[64px] sm:h-[64px]" />
                 <div className="flex flex-col items-center sm:items-start gap-2">
                   <Eyebrow>Your invitation</Eyebrow>
