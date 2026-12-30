@@ -151,7 +151,7 @@ export function VendorCouples({ onUnread, packages = [] }: { onUnread?: (n: numb
                 {proposing === chosen.id ? (
                   <FeeProposalBuilder key={chosen.id} to={{ couple: chosen.id }} toName={chosen.couple} packages={packages} onSent={() => void load()} onClose={() => setProposing(null)} />
                 ) : (
-                  <button type="button" onClick={() => setProposing(chosen.id)} className="self-start py-2 px-4 min-h-[40px] rounded-full border border-[#b39563] bg-[#fbf3e1] text-[14px] font-semibold cursor-pointer" style={{ color: INK }}>
+                  <button type="button" onClick={() => setProposing(chosen.id)} className="self-start py-2 px-4 min-h-[44px] rounded-full border border-[#b39563] bg-[#fbf3e1] text-[14px] font-semibold cursor-pointer" style={{ color: INK }}>
                     Send a fee proposal
                   </button>
                 )}
@@ -165,7 +165,7 @@ export function VendorCouples({ onUnread, packages = [] }: { onUnread?: (n: numb
                           {x.due ? ` · wanted by ${new Date(`${x.due}T00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}` : ''}
                           {x.won ? ' · booked you ✓' : x.closed ? ' · decided' : x.answered ? ' · priced ✓' : x.declined ? ' · declined' : ''}
                         </span>
-                        <a href={x.link} target="_blank" rel="noreferrer" className="py-[6px] px-4 rounded-full no-underline text-[13px] font-semibold" style={{ background: INK, color: '#fbf8f2' }}>
+                        <a href={x.link} target="_blank" rel="noreferrer" className="inline-flex items-center min-h-[44px] py-[6px] px-4 rounded-full no-underline text-[13px] font-semibold" style={{ background: INK, color: '#fbf8f2' }}>
                           {x.closed ? 'See it' : x.answered ? 'Change your quote' : 'Price it'}
                         </a>
                       </div>
