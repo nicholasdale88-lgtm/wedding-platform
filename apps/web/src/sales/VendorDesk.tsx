@@ -3,6 +3,7 @@ import { TenderQuoteForm } from './TenderQuote';
 import { useEffect, useMemo, useState } from 'react';
 import { directoryApi, quoteApi, type EnquiryStage, type MyListing, type RequestMessage, type VendorCouple } from '../lib/api';
 import { amountOf, FeeProposalBuilder } from './FeeProposal';
+import { JoinMeeting, MeetingComposer } from '../lib/Meeting';
 
 /**
  * The vendor's desk: their Overview (what needs them, what's coming up, their season, how strong their listing
@@ -504,6 +505,7 @@ function LeadThread({ id, name, count, unread, couple }: { id: string; name: str
                 {m.from === 'vendor' ? 'You' : name}
               </span>
               {m.body}
+              <JoinMeeting body={m.body} />
             </p>
           ))}
           <textarea aria-label={`Reply to ${name}`} rows={2} maxLength={4000} value={draft} onChange={(ev) => setDraft(ev.target.value)} className="w-full py-2 px-3 rounded-[10px] border border-[#e2d7bc] bg-[#fbf8f0] text-[15px] resize-y" style={{ color: INK }} />
@@ -515,6 +517,7 @@ function LeadThread({ id, name, count, unread, couple }: { id: string; name: str
           <button type="button" disabled={!draft.trim()} onClick={() => void send()} className="self-start min-h-[44px] px-5 rounded-full border-0 text-[14px] font-semibold cursor-pointer disabled:opacity-60" style={{ background: INK, color: '#fbf8f2' }}>
             Send reply
           </button>
+          <MeetingComposer onSend={async (text) => setThread((await directoryApi.reply(id, text)).thread)} ink={INK} />
         </div>
       )}
     </div>
