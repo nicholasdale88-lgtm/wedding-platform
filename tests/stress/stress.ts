@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { D1SmsStore } from '../../apps/api/src/db/smsStore';
 import type { Env } from '../../apps/api/src/env';
 import { createApp } from '../../apps/api/src/index';
+import { receiveEmail } from '../../apps/api/src/routes/inbox';
 import { testD1 } from '../../apps/api/test/support/d1';
 import { FakeProvider } from '../../apps/api/test/support/fakes';
 
@@ -184,6 +185,9 @@ interface Wed {
   /** The couple's own venue's name and whether they have a Home banner photo (step 12p), for the cross-wedding probe. */
   ownVenue?: string;
   banner?: boolean;
+  /** The wedding's own email address and an email in it (step 12q), for the cross-wedding probe. */
+  inboxAddr?: string;
+  inboxMail?: string;
   done: boolean;
 }
 
@@ -431,6 +435,10 @@ class Batch {
   }
 }
 
+type Mail = { to: string[]; subject: string; reply_to?: string[] };
+/** Every email sent through the fake Resend (who to, the subject, Reply-To), for step 12q. */
+const MAILS: Mail[] = [];
+
 /** Fake outside services: Resend, Stripe, Google (sign-in and Drive), Microsoft (sign-in and OneDrive). Nothing leaves the machine. */
 function fakeFetch(outbound: string[]) {
   const ok = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
@@ -439,7 +447,16 @@ function fakeFetch(outbound: string[]) {
     const url = String(input instanceof Request ? input.url : input);
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     outbound.push(`${method} ${url.split('?')[0]}`);
-    if (url.startsWith('https://api.resend.com')) return ok({ id: crypto.randomUUID() });
+    if (url.startsWith('https://api.resend.com')) {
+      try {
+        const m = JSON.parse(String(init?.body ?? '{}')) as Mail;
+        MAILS.push({ to: ([] as string[]).concat(m.to ?? []), subject: m.subject ?? '', reply_to: m.reply_to });
+        if (MAILS.length > 50_000) MAILS.splice(0, 10_000);
+      } catch {
+        /* not an email */
+      }
+      return ok({ id: crypto.randomUUID() });
+    }
     if (url.startsWith('https://api.stripe.com')) return ok({ id: `cs_test_${crypto.randomUUID()}`, url: 'https://checkout.stripe.com/pay/test' });
     if (url.startsWith('https://oauth2.googleapis.com/token')) return ok({ access_token: 'g-access', refresh_token: 'g-refresh', id_token: jwt('couple@example.com'), expires_in: 3600 });
     if (url.startsWith('https://www.googleapis.com/drive/v3/files') && method === 'GET') return ok({ files: [] });
@@ -2178,6 +2195,116 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     }
   }
 
+  // 12q. The wedding's own email (Messages → Email; Settings → Email). Their own address (a bad one refused; one
+  //      to three saves at the same moment, the same address, all fine); emails arriving: from a guest's email (on
+  //      their invitation: sorted to them, sometimes the same email delivered two or three times at once, kept
+  //      once), a stranger's quote (sorted as a vendor), a hello (other), and one to an address no wedding has
+  //      (dropped). "Email everyone their invitation" pressed one to three times at the same moment: each guest
+  //      with an email gets one invitation, never two, up to the day's 40, and the allowance counts each once;
+  //      pressed again, nobody gets a second. Writing to a guest; 21 people at once is refused; over the day's
+  //      allowance is refused, not half-sent. Archived: off the inbox, in Archived. Another wedding can't read the
+  //      inbox, take the address, or get its emails (crossProbes; two weddings choosing one address at once: one
+  //      gets it).
+  if (rng.chance(0.45)) {
+    type Settings = { address: string; canSend: boolean; left: number; perDay: number };
+    type Inbox = { address: string; emails: { id: string; from: string; subject: string; kind: string; invitationId: string | null; guest: string | null; sent: boolean; to: string }[] };
+    const settings = async () => (await must(admin('/inbox/settings', 'GET', '/inbox/settings'), 200, 'email settings')).json<Settings>();
+    const inbox = async (q = '') => (await must(admin('/inbox', 'GET', `/inbox${q}`), 200, 'email inbox')).json<Inbox>();
+    const s0 = await settings();
+    check(s0.address === '' && !s0.canSend && s0.left === s0.perDay, 'no address of their own at first, nothing sent yet', () => JSON.stringify(s0));
+    check((await admin('/inbox/settings/address', 'PUT', '/inbox/settings/address', { address: 'not an email' })).status === 400, 'an address that isn’t an email is refused');
+    const addr = `w${w.i}-inbox@ourwedding.example`;
+    const saves = await Promise.all(Array.from({ length: rng.int(1, 3) }, () => admin('/inbox/settings/address', 'PUT', '/inbox/settings/address', { address: rng.chance(0.3) ? addr.toUpperCase() : addr })));
+    check(saves.every((r) => r.status === 200), saves.length > 1 ? `${saves.length} saves of their address at the same moment all save` : 'their own address saves', () => saves.map((r) => `${r.status} ${r.text.slice(0, 80)}`).join(' | '));
+    const s1 = await settings();
+    check(s1.address === addr && s1.canSend, 'their address reads back, and email can go', () => JSON.stringify(s1));
+    w.inboxAddr = addr;
+
+    // Emails arriving.
+    let n = 0;
+    const deliver = async (to: string, from: string, name: string, subject: string, body: string, id = `<m${w.i}-${++n}@stress.example>`) => {
+      const raw = `From: ${name ? `${name} <${from}>` : from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nMessage-ID: ${id}\r\n\r\n${body}`;
+      try {
+        return await receiveEmail({ from, to, raw: new Blob([enc.encode(raw)]).stream(), headers: new Headers() }, b.env);
+      } catch (e) {
+        if (/fetch failed|other side closed|UND_ERR_SOCKET|ECONNRESET/.test(`${String(e)} ${String((e as { cause?: unknown })?.cause ?? '')}`)) b.transport = true;
+        throw e;
+      }
+    };
+    const { guests: gl } = (await must(admin('/guests', 'GET', '/guests'), 200, 'guest list')).json<{ guests: { id: string; email: string | null; people: { idx: number; name: string }[] }[] }>();
+    const emailed = gl.filter((g) => (g.email ?? '').trim());
+    let stored = 0;
+    const guest = emailed.length ? rng.pick(emailed) : null;
+    if (guest) {
+      const times = rng.chance(0.4) ? rng.int(2, 3) : 1;
+      const mid = `<parking${w.i}@stress.example>`;
+      const rs = await Promise.all(Array.from({ length: times }, () => deliver(addr, guest.email!, '', 'Parking?', 'Is there parking near the venue?', mid)));
+      check(rs.filter((r) => r.stored).length === 1, times > 1 ? `the same email delivered ${times} times at once is kept once` : 'a guest’s email arrives', () => JSON.stringify(rs));
+      stored++;
+    }
+    const stranger = `stranger${w.i}@gmail.com`;
+    check((await deliver(addr, stranger, 'Pat Florist', 'Quote for your flowers', 'Our package price list is attached.')).stored, 'a stranger’s quote arrives');
+    check((await deliver(addr, `hello${w.i}@example.org`, '', 'Hello', 'Congratulations!')).stored, 'a hello arrives');
+    stored += 2;
+    check(!(await deliver(`nobody-${w.i}@ourwedding.example`, stranger, '', 'Hi', 'Anyone there?')).stored, 'an email to an address no wedding has is dropped');
+    const box = await inbox();
+    const got = box.emails;
+    check(got.length === stored, `${stored} emails arrived, ${stored} in the inbox`, () => got.map((e) => `${e.from} ${e.kind}`).join(' | '));
+    if (guest) {
+      const ge = got.find((e) => e.from === guest.email!.toLowerCase());
+      const first = [...guest.people].sort((a, b2) => a.idx - b2.idx)[0]?.name ?? null;
+      check(!!ge && ge.kind === 'guest' && ge.invitationId === guest.id && ge.guest === first, 'a guest’s email is sorted to them', () => JSON.stringify(ge));
+    }
+    check(got.find((e) => e.from === stranger)?.kind === 'vendor', 'a stranger’s quote is sorted as a vendor');
+    check(got.find((e) => e.from === `hello${w.i}@example.org`)?.kind === 'other', 'a hello from someone unknown is sorted as other');
+
+    // Email everyone their invitation.
+    type Inv = { ready: number; already: number; without: string[]; left: number; canSend: boolean };
+    const inv0 = (await must(admin('/inbox/invitations', 'GET', '/inbox/invitations'), 200, 'email everyone')).json<Inv>();
+    const left0 = (await settings()).left;
+    check(inv0.ready + inv0.already === emailed.length && inv0.without.length === gl.length - emailed.length, 'Email everyone counts who has an email and who hasn’t', () => `${JSON.stringify({ ...inv0, without: inv0.without.length })} vs ${emailed.length}/${gl.length}`);
+    const mine = () => MAILS.filter((m) => (m.reply_to ?? []).includes(addr) && /you’re invited/.test(m.subject)).map((m) => m.to[0]!);
+    const presses = rng.chance(0.5) ? rng.int(2, 3) : 1;
+    const ps = await Promise.all(Array.from({ length: presses }, () => admin('/inbox/invitations', 'POST', '/inbox/invitations', {})));
+    check(ps.every((r) => r.status === 200), 'Email everyone sends', () => ps.map((r) => `${r.status} ${r.text.slice(0, 100)}`).join(' | '));
+    const want = Math.min(inv0.ready, left0);
+    const to = mine();
+    check(to.length === want && new Set(to).size === to.length, presses > 1 ? `Email everyone pressed ${presses} times at once: each guest one invitation, never two` : 'each guest with an email gets one invitation', () => `${to.length} sent (${new Set(to).size} people), wanted ${want}`);
+    const sentN = ps.reduce((a, r) => a + (r.status === 200 ? r.json<{ sent: number }>().sent : 0), 0);
+    check(sentN === want, 'what Email everyone says it sent is what went', () => `${sentN} vs ${want}`);
+    if (inv0.ready > left0) check(ps.some((r) => /tomorrow/.test(r.text)), 'past the day’s emails, it says the rest go tomorrow', () => ps.map((r) => r.text.slice(0, 120)).join(' | '));
+    const s2 = await settings();
+    check(s2.left === left0 - want, 'the day’s allowance counts each invitation once', () => `${s2.left} left, was ${left0}, sent ${want}`);
+    const again = (await must(admin('/inbox/invitations', 'POST', '/inbox/invitations', {}), 200, 'email everyone again')).json<{ sent: number }>();
+    check(mine().length === want && (again.sent === 0 || want < inv0.ready), 'pressed again, nobody gets a second invitation', () => `${mine().length} vs ${want}, again ${again.sent}`);
+    const sentBox = (await inbox('?sent=1')).emails.filter((e) => e.kind === 'guest' && e.sent);
+    check(sentBox.length >= want && sentBox.every((e) => e.to), 'each invitation is in Sent, with who it went to', () => `${sentBox.length} vs ${want}`);
+
+    // Writing to people.
+    const left2 = (await settings()).left;
+    const many = Array.from({ length: 21 }, (_, k) => `many${w.i}-${k}@example.com`);
+    check((await admin('/inbox/send', 'POST', '/inbox/send', { to: many, body: 'Hello all' })).status === 400, 'writing to 21 people at once is refused');
+    if (guest && left2 > 0) {
+      const r = await admin('/inbox/send', 'POST', '/inbox/send', { guests: [guest.id], subject: 'Parking', body: 'Yes, there’s plenty of parking.' });
+      check(r.status === 200 && r.json<{ sent: number }>().sent === 1, 'writing to a guest sends', () => `${r.status} ${r.text.slice(0, 120)}`);
+    }
+    const left3 = (await settings()).left;
+    if (left3 < 20) {
+      const over = Array.from({ length: left3 + 1 }, (_, k) => `over${w.i}-${k}@example.com`);
+      const before = MAILS.length;
+      const r = await admin('/inbox/send', 'POST', '/inbox/send', { to: over, body: 'Hello' });
+      check(r.status === 429 && !MAILS.slice(before).some((m) => over.includes(m.to[0]!)), 'more than the day’s emails left is refused, nothing half-sent', () => `${r.status} ${r.text.slice(0, 120)}`);
+    }
+
+    // Archived.
+    const hello = got.find((e) => e.from === `hello${w.i}@example.org`);
+    if (hello) {
+      check((await admin('/inbox/:id', 'PUT', `/inbox/${hello.id}`, { archived: true })).status === 200, 'an email is archived');
+      check(!(await inbox()).emails.some((e) => e.id === hello.id) && (await inbox('?archived=1')).emails.some((e) => e.id === hello.id), 'archived, it’s off the inbox and in Archived');
+      w.inboxMail = hello.id;
+    }
+  }
+
   // 13. Everything agrees everywhere.
   await checkAll(b, w, check, guests);
   w.done = true;
@@ -2467,6 +2594,37 @@ async function crossProbes(b: Batch, ws: Wed[], check: (i: number) => Check) {
       c((await call('GET /a/w/:wid/home-banner', 'GET', `/a/w/${o.id}/home-banner`, { cookie: a.cookie })).status === 404, 'a couple can’t see another wedding’s banner photo');
       c((await call('DELETE /a/w/:wid/home-banner', 'DELETE', `/a/w/${o.id}/home-banner`, { cookie: a.cookie })).status === 404, 'a couple can’t remove another wedding’s banner photo');
       c((await call('GET /a/w/:wid/home-banner', 'GET', `/a/w/${o.id}/home-banner`, { cookie: o.cookie })).status === 200, 'another wedding’s banner photo is left as it was');
+    }
+    if (o.inboxAddr) {
+      c((await call('GET /a/w/:wid/inbox', 'GET', `/a/w/${o.id}/inbox`, { cookie: a.cookie })).status === 404, 'a couple can’t open another wedding’s email');
+      if (o.inboxMail) c((await call('GET /a/w/:wid/inbox/:id', 'GET', `/a/w/${a.id}/inbox/${o.inboxMail}`, { cookie: a.cookie })).status === 404, 'a couple can’t read another wedding’s email through their own');
+      const take = await call('PUT /a/w/:wid/inbox/settings/address', 'PUT', `/a/w/${a.id}/inbox/settings/address`, { cookie: a.cookie, body: { address: o.inboxAddr } });
+      c(take.status === 400, 'a couple can’t take another wedding’s email address', () => `${take.status} ${take.text.slice(0, 120)}`);
+      if (a.inboxAddr) {
+        // Both choosing one new address at the same moment: one gets it, then each goes back to their own.
+        const both = `both-${a.i}-${o.i}@shared.example`;
+        const put = (x: Wed) => call('PUT /a/w/:wid/inbox/settings/address', 'PUT', `/a/w/${x.id}/inbox/settings/address`, { cookie: x.cookie, body: { address: both } });
+        const [ra, ro] = await Promise.all([put(a), put(o)]);
+        c([ra.status, ro.status].sort().join() === '200,400', 'two weddings choosing one address at the same moment: one gets it', () => `${ra.status} ${ro.status}`);
+        for (const x of [a, o]) await call('PUT /a/w/:wid/inbox/settings/address', 'PUT', `/a/w/${x.id}/inbox/settings/address`, { cookie: x.cookie, body: { address: x.inboxAddr } });
+        const count = async (x: Wed) => {
+          const r = await call('GET /a/w/:wid/inbox', 'GET', `/a/w/${x.id}/inbox`, { cookie: x.cookie });
+          return r.status === 200 ? r.json<{ address: string; emails: unknown[] }>() : null;
+        };
+        const mineBefore = (await count(a))?.emails.length ?? -1;
+        const theirsBefore = (await count(o))?.emails.length ?? -1;
+        const raw = `From: probe${a.i}@example.org\r\nSubject: For the other wedding\r\nMessage-ID: <probe${a.i}-${o.i}@stress.example>\r\n\r\nHello`;
+        let landed = false;
+        try {
+          landed = (await receiveEmail({ from: `probe${a.i}@example.org`, to: o.inboxAddr, raw: new Blob([enc.encode(raw)]).stream(), headers: new Headers() }, b.env)).stored;
+        } catch (e) {
+          if (/fetch failed|other side closed|UND_ERR_SOCKET|ECONNRESET/.test(`${String(e)} ${String((e as { cause?: unknown })?.cause ?? '')}`)) b.transport = true;
+          else throw e;
+        }
+        const mine = await count(a);
+        const theirs = await count(o);
+        c(landed && mine?.address === a.inboxAddr && theirs?.address === o.inboxAddr && mine.emails.length === mineBefore && theirs.emails.length === theirsBefore + 1, 'an email to another wedding’s address lands only with them', () => `${landed} ${mine?.address} ${theirs?.address} ${mine?.emails.length}/${mineBefore} ${theirs?.emails.length}/${theirsBefore}`);
+      }
     }
     if (o.calKey) c((await call('GET /cal/:wid/:key.ics', 'GET', `/cal/${a.id}/${o.calKey}.ics`)).status === 404, 'another wedding’s planner calendar key opens nothing here');
     if (o.photos[0]) c((await call('GET /a/w/:wid/photos/:id', 'GET', `/a/w/${a.id}/photos/${o.photos[0].id}`, { cookie: a.cookie })).status === 404, 'a couple can’t open another wedding’s photo');

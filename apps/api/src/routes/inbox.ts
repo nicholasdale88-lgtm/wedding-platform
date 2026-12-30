@@ -74,7 +74,7 @@ type Kind = 'guest' | 'vendor' | 'other';
 /** What became of an email that arrived: kept (its id, and how many copies went out), or a reply sent on. */
 type Received = { stored: boolean; id?: string; copies?: number; relayed?: boolean; action?: string };
 
-/** Something sent from the wedding's address: kept in Sent (one row for the whole send). */
+/** Something sent from the wedding's address: kept in Sent (one row for the whole send; one still going out isn't shown). */
 type Outgoing = {
   to: string[];
   subject: string;
@@ -99,6 +99,20 @@ async function sendOut(env: Env, weddingId: string, address: string, o: Outgoing
   const sent: string[] = [];
   const failed: string[] = [];
   let capped = false;
+  const row = crypto.randomUUID();
+  const keep = (to: string) =>
+    env.DB.prepare(
+      `INSERT INTO inbox_email (id, wedding_id, message_id, from_addr, from_name, subject, body, kind, invitation_id, vendor_id, received_at, read_at, direction, to_addr, in_reply_to)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'out', ?, ?) ON CONFLICT DO NOTHING`,
+    )
+      .bind(row, weddingId, o.messageId ?? null, address, me.name, o.subject.slice(0, 300), o.text.slice(0, 20000), o.kind ?? 'other', o.invitationId ?? null, o.vendorId ?? null, new Date().toISOString(), new Date().toISOString(), to, o.inReplyTo?.id ?? null)
+      .run();
+  // Something that must only go once (an invitation, a reply that arrived twice): its row is claimed before
+  // sending, so "Email everyone" pressed twice at the same moment sends each guest one, not two. Nothing went:
+  // the claim is let go, so pressing again sends it.
+  if (o.messageId) {
+    if (!(await keep('')).meta.changes) return { sent: 0, failed, capped, duplicate: true };
+  }
   for (const to of o.to) {
     if (capped || !(await takeMail(env, weddingId))) {
       capped = true;
@@ -108,16 +122,12 @@ async function sendOut(env: Env, weddingId: string, address: string, o: Outgoing
     const ok = await sendEmail(env, { to, from: me.from, replyTo: me.replyTo, subject: o.subject, text: o.text, html: o.html ?? plainHtml(o.text), headers });
     (ok ? sent : failed).push(to);
   }
-  if (sent.length) {
-    const now = new Date().toISOString();
-    await env.DB.prepare(
-      `INSERT INTO inbox_email (id, wedding_id, message_id, from_addr, from_name, subject, body, kind, invitation_id, vendor_id, received_at, read_at, direction, to_addr, in_reply_to)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'out', ?, ?) ON CONFLICT DO NOTHING`,
-    )
-      .bind(crypto.randomUUID(), weddingId, o.messageId ?? null, address, me.name, o.subject.slice(0, 300), o.text.slice(0, 20000), o.kind ?? 'other', o.invitationId ?? null, o.vendorId ?? null, now, now, sent.join(', ').slice(0, 2000), o.inReplyTo?.id ?? null)
-      .run();
-  }
-  return { sent: sent.length, failed, capped };
+  const to = sent.join(', ').slice(0, 2000);
+  if (o.messageId) {
+    if (sent.length) await env.DB.prepare(`UPDATE inbox_email SET to_addr = ? WHERE id = ?`).bind(to, row).run();
+    else await env.DB.prepare(`DELETE FROM inbox_email WHERE id = ?`).bind(row).run();
+  } else if (sent.length) await keep(to);
+  return { sent: sent.length, failed, capped, duplicate: false };
 }
 
 /**
@@ -271,7 +281,7 @@ export function inboxRoutes() {
       .prepare(
         `SELECT e.id, e.from_addr, e.from_name, e.subject, substr(e.body, 1, 180) AS preview, e.kind, e.invitation_id, e.vendor_id, e.files, e.filed, e.received_at, e.read_at, e.direction, e.to_addr,
                 (SELECT p.name FROM person p WHERE p.invitation_id = e.invitation_id AND p.idx = 0) AS guest
-           FROM inbox_email e WHERE e.wedding_id = ? AND e.direction = ? AND (e.archived_at IS NOT NULL) = ? ORDER BY e.received_at DESC LIMIT 300`,
+           FROM inbox_email e WHERE e.wedding_id = ? AND e.direction = ? AND (e.archived_at IS NOT NULL) = ? AND (e.direction = 'in' OR e.to_addr != '') ORDER BY e.received_at DESC LIMIT 300`,
       )
       .bind(wid(c), sent ? 'out' : 'in', archived && !sent ? 1 : 0)
       .all<{ id: string; from_addr: string; from_name: string; subject: string; preview: string; kind: string; invitation_id: string | null; vendor_id: string | null; files: string; filed: string; received_at: string; read_at: string | null; direction: string; to_addr: string; guest: string | null }>();
@@ -332,7 +342,7 @@ export function inboxRoutes() {
     const { results } = await c.env.DB.prepare(`SELECT user_id FROM membership WHERE wedding_id = ?`).bind(wid(c)).all<{ user_id: string }>();
     const members = new Set(results.map((r) => r.user_id));
     const userIds = [...new Set(b.data.userIds)].filter((u) => members.has(u));
-    await saveInbox(c.env.DB, wid(c), { copies: userIds });
+    if (!(await saveInbox(c.env.DB, wid(c), { copies: userIds }))) return err(c, 400, 'invalid', 'That didn’t save.');
     return c.json({ ok: true, userIds });
   });
 
@@ -360,6 +370,7 @@ export function inboxRoutes() {
     let sent = 0;
     let failed = 0;
     let capped = false;
+    let already = list.already;
     for (const g of list.ready) {
       const email = g.email!.trim().toLowerCase();
       const first = (g.name ?? '').trim().split(/\s+/)[0] ?? '';
@@ -376,15 +387,16 @@ export function inboxRoutes() {
         capped = true;
         break;
       }
-      if (!r.sent) failed++;
+      if (r.duplicate) already++; // sent by another press at the same moment
+      else if (!r.sent) failed++;
     }
-    const left = list.ready.length - sent - failed;
+    const left = list.ready.length - sent - failed - (already - list.already);
     return c.json({
       sent,
       failed,
       left,
       without: list.without,
-      already: list.already,
+      already,
       ...(capped ? { message: `Sent ${sent}. ${capMessage(c.env)} Press “Email everyone” again tomorrow to send the other ${left}.` } : {}),
     });
   });
@@ -528,7 +540,8 @@ export function inboxRoutes() {
     // The reply+ addresses are the app's own.
     const domain = inboxDomain(c.env);
     if (domain && b.data.address.startsWith('reply+') && b.data.address.endsWith(`@${domain}`)) return err(c, 400, 'taken', 'Choose a different address.');
-    await saveInbox(c.env.DB, wid(c), { address: b.data.address });
+    // Saved only if no other wedding took it in the meantime (checked again in the same statement).
+    if (!(await saveInbox(c.env.DB, wid(c), { address: b.data.address }))) return err(c, 400, 'taken', 'That address is already used by another wedding.');
     return c.json({ address: b.data.address });
   });
   return app;

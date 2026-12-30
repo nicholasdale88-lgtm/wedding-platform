@@ -38,11 +38,23 @@ export async function readInbox(db: D1Database, weddingId: string): Promise<Inbo
   return v && typeof v === 'object' ? (v as InboxSettings) : {};
 }
 
-/** Changes some of the inbox settings, keeping the rest. */
+/**
+ * Changes some of the inbox settings, keeping the rest, in one statement (two saves at the same moment, say
+ * who gets copies and the address, both keep). A new address only lands when no other wedding has it, checked
+ * in the same statement: two weddings choosing one address at once can't both get it. False when it didn't save.
+ */
 export async function saveInbox(db: D1Database, weddingId: string, patch: InboxSettings) {
-  const next = { ...(await readInbox(db, weddingId)), ...patch };
-  await db.prepare(`UPDATE wedding SET content = json_set(content, '$.inbox', json(?)) WHERE id = ? AND json_valid(content)`).bind(JSON.stringify(next), weddingId).run();
-  return next;
+  const address = (patch.address ?? '').trim().toLowerCase();
+  const r = await db
+    .prepare(
+      `UPDATE wedding SET content = json_set(content, '$.inbox',
+          json_patch(CASE WHEN json_type(content, '$.inbox') = 'object' THEN json_extract(content, '$.inbox') ELSE '{}' END, json(?1)))
+        WHERE id = ?2 AND json_valid(content)
+          AND (?3 = '' OR NOT EXISTS (SELECT 1 FROM wedding o WHERE lower(json_extract(o.content, '$.inbox.address')) = ?3 AND o.id != ?2 AND o.deleted_at IS NULL))`,
+    )
+    .bind(JSON.stringify(patch), weddingId, address)
+    .run();
+  return r.meta.changes > 0;
 }
 
 /** True when no other wedding has this address (one wedding's emails must never land in another's). */
@@ -63,8 +75,7 @@ export async function ensureAddress(env: Env, weddingId: string): Promise<string
   if (!w) return '';
   const address = `${w.slug.toLowerCase()}@${domain}`;
   if (!(await addressFree(env.DB, address, weddingId))) return '';
-  await saveInbox(env.DB, weddingId, { address });
-  return address;
+  return (await saveInbox(env.DB, weddingId, { address })) ? address : '';
 }
 
 /** Quotes and angle brackets out, so a name can't break the From line. */

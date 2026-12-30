@@ -172,6 +172,45 @@ describe('wedding email: sending', () => {
     expect(r.message).toMatch(/tomorrow/);
   });
 
+  it('“Email everyone” pressed three times at the same moment sends each guest one invitation (stress step 12q)', async () => {
+    await t.db.prepare(`UPDATE invitation SET email = 'g' || substr(id, 1, 8) || '@example.com' WHERE wedding_id = ?`).bind(wid).run();
+    await call('/inbox');
+    const ready = ((await (await call('/inbox/invitations')).json()) as { ready: number }).ready;
+    expect(ready).toBeGreaterThan(2);
+    const n = Math.min(ready, 40); // the day's allowance
+    const rs = (await Promise.all([1, 2, 3].map(() => post('/inbox/invitations', {}).then((r) => r.json())))) as { sent: number; left: number }[];
+    expect(rs.reduce((a, r) => a + r.sent, 0)).toBe(n);
+    const to = sent.map((s) => s.to[0]!);
+    expect(new Set(to).size).toBe(to.length);
+    expect(to).toHaveLength(n);
+    expect((await sentList()).filter((e) => e.kind === 'guest')).toHaveLength(n);
+    // The day's allowance counted each email once.
+    expect(((await (await call('/inbox/settings')).json()) as { left: number }).left).toBe(40 - n);
+  });
+
+  it('two weddings choosing the same address at the same moment: one gets it (stress step 12q)', async () => {
+    const r = await app.request('/api/a/signup', { method: 'POST', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '9.9.9.8' }, body: JSON.stringify({ firstName: 'Alex', partnerName: 'Sam', email: 'alex@example.com', passcode: 'long-enough-1', website: '' }) }, env, ctx);
+    const other = (await r.json()) as { weddingId: string };
+    const otherCookie = (r.headers.get('set-cookie') ?? '').split(';')[0]!;
+    const put = (w: string, ck: string) =>
+      app.request(`/api/a/w/${w}/inbox/settings/address`, { method: 'PUT', headers: { 'content-type': 'application/json', cookie: ck }, body: JSON.stringify({ address: 'us@shared.example' }) }, env, ctx);
+    const [a, b] = await Promise.all([put(wid, cookie), put(other.weddingId, otherCookie)]);
+    expect([a.status, b.status].sort()).toEqual([200, 400]);
+    const { results } = await t.db.prepare(`SELECT id FROM wedding WHERE json_extract(content, '$.inbox.address') = 'us@shared.example'`).all();
+    expect(results).toHaveLength(1);
+  });
+
+  it('who gets copies and the address, saved at the same moment, both keep (stress step 12q)', async () => {
+    await call('/inbox');
+    const [a, b] = await Promise.all([
+      call('/inbox/settings/copies', { method: 'PUT', body: JSON.stringify({ userIds: [] }) }),
+      call('/inbox/settings/address', { method: 'PUT', body: JSON.stringify({ address: 'ours@ourwedding.example' }) }),
+    ]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    const row = await t.db.prepare(`SELECT json_extract(content, '$.inbox') AS i FROM wedding WHERE id = ?`).bind(wid).first<{ i: string }>();
+    expect(JSON.parse(row!.i)).toEqual({ address: 'ours@ourwedding.example', copies: [] });
+  });
+
   it('copies go to the main account; their Reply from Outlook goes out from the wedding address, checked', async () => {
     await call('/inbox');
     const got = await mail('From: Ella Thompson <ella@gmail.com>\nSubject: Parking?\nMessage-ID: <p1@gmail.com>\n\nIs there parking?');
