@@ -383,6 +383,9 @@ export function useInvitation(slug: string, data: InvitePayload, preview: boolea
     fanPrev: () => go(fanSel === null ? 8 : (fanSel + 8) % 9),
     fanNext: () => go(fanSel === null ? 0 : (fanSel + 1) % 9),
     fanOp: dressIn ? 1 : 0,
+    // The dress code's colour swatches (send-24 item 5): shown unless the couple switched them off (new weddings start off).
+    palBlock: data.content.dressPalette === false ? 'none' : 'block',
+    palFlex: data.content.dressPalette === false ? 'none' : 'flex',
     open,
     onKey: (e: KeyboardEvent) => {
       if (e.key === 'Enter' || e.key === ' ') {

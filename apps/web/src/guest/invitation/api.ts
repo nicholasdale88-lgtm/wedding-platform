@@ -37,6 +37,8 @@ export interface InvitePayload {
     custom?: { paper?: string; ink?: string; accent?: string; soft?: string; envelope?: string; names?: 'script' | 'caps' | 'vibes' | 'parisienne' | 'playfair'; nameSize?: number };
     images?: Record<string, string>;
     hidden?: Record<string, boolean>;
+    /** The dress code's colour swatches: shown unless false (send-24 item 5). */
+    dressPalette?: boolean;
     /** The couple's own order of the sections, by the design's section name. */
     order?: string[];
     lists?: Record<string, { q: string; a: string[] }[]>;

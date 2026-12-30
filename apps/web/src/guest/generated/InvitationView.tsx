@@ -559,7 +559,7 @@ export function InvitationView({ v, t }: ViewProps) {
               <div style={sx("font-size:19px;line-height:1.45;color:#3a3550;max-width:380px;text-wrap:pretty")}>
                 {t("inv.c17637e5")}
               </div>
-              <div style={sx("position:relative;width:100%;height:180px;margin-top:6px")}>
+              <div data-dress-palette style={sx(`position:relative;width:100%;height:180px;margin-top:6px;display:${v.palBlock}`)}>
                 <div onClick={v.pick0} role={"button"} aria-label={t("inv.ede8de62")} style={sx(`position:absolute;left:calc(50% - 26px);bottom:6px;width:52px;height:136px;border-radius:26px 26px 8px 8px;background:#c9d9ea;transform-origin:50% 100%;transform:${v.fan0};opacity:${v.fanOp};z-index:${v.fz0};cursor:pointer;transition:transform .6s cubic-bezier(.2,.9,.3,1.1) ${v.fd0}, opacity .5s ease 0.00s;box-shadow:0 2px 6px rgba(0,0,0,.3), inset 0 0 0 2px rgba(255,255,255,.28)`)} />
                 <div onClick={v.pick1} role={"button"} aria-label={t("inv.89b49e95")} style={sx(`position:absolute;left:calc(50% - 26px);bottom:6px;width:52px;height:136px;border-radius:26px 26px 8px 8px;background:#ead9c6;transform-origin:50% 100%;transform:${v.fan1};opacity:${v.fanOp};z-index:${v.fz1};cursor:pointer;transition:transform .6s cubic-bezier(.2,.9,.3,1.1) ${v.fd1}, opacity .5s ease 0.08s;box-shadow:0 2px 6px rgba(0,0,0,.3), inset 0 0 0 2px rgba(255,255,255,.28)`)} />
                 <div onClick={v.pick2} role={"button"} aria-label={t("inv.761f3235")} style={sx(`position:absolute;left:calc(50% - 26px);bottom:6px;width:52px;height:136px;border-radius:26px 26px 8px 8px;background:#e3d6ee;transform-origin:50% 100%;transform:${v.fan2};opacity:${v.fanOp};z-index:${v.fz2};cursor:pointer;transition:transform .6s cubic-bezier(.2,.9,.3,1.1) ${v.fd2}, opacity .5s ease 0.16s;box-shadow:0 2px 6px rgba(0,0,0,.3), inset 0 0 0 2px rgba(255,255,255,.28)`)} />
@@ -571,7 +571,7 @@ export function InvitationView({ v, t }: ViewProps) {
                 <div onClick={v.pick8} role={"button"} aria-label={t("inv.886532d1")} style={sx(`position:absolute;left:calc(50% - 26px);bottom:6px;width:52px;height:136px;border-radius:26px 26px 8px 8px;background:#e6d3a3;transform-origin:50% 100%;transform:${v.fan8};opacity:${v.fanOp};z-index:${v.fz8};cursor:pointer;transition:transform .6s cubic-bezier(.2,.9,.3,1.1) ${v.fd8}, opacity .5s ease 0.64s;box-shadow:0 2px 6px rgba(0,0,0,.3), inset 0 0 0 2px rgba(255,255,255,.28)`)} />
                 <div style={sx("position:absolute;left:calc(50% - 7px);bottom:0;width:14px;height:14px;border-radius:50%;background:var(--mg,#3e4a6b);box-shadow:0 0 0 3px var(--pgbg2,#fdf7f6);z-index:30")} />
               </div>
-              <div style={sx(`display:flex;align-items:center;justify-content:center;gap:18px;opacity:${v.fanOp}`)}>
+              <div data-dress-palette style={sx(`display:${v.palFlex};align-items:center;justify-content:center;gap:18px;opacity:${v.fanOp}`)}>
                 <button type={"button"} onClick={v.fanPrev} aria-label={t("inv.d25b7eab")} style={sx("width:44px;height:44px;border-radius:50%;border:1px solid var(--sg,#5d6b8f);background:transparent;color:var(--mg,#3e4a6b);font-size:20px;cursor:pointer")}>
                   {t("inv.939323c9")}
                 </button>
@@ -582,7 +582,7 @@ export function InvitationView({ v, t }: ViewProps) {
                   {t("inv.37705c7c")}
                 </button>
               </div>
-              <div style={sx(`display:flex;gap:6px 14px;justify-content:center;flex-wrap:wrap;max-width:400px;opacity:${v.fanOp};transition:opacity .8s ease 1s`)}>
+              <div data-dress-palette style={sx(`display:${v.palFlex};gap:6px 14px;justify-content:center;flex-wrap:wrap;max-width:400px;opacity:${v.fanOp};transition:opacity .8s ease 1s`)}>
                 <div onClick={v.pick0} style={sx(`display:flex;align-items:center;gap:6px;font-size:16px;color:${v.fc0};font-weight:${v.fw0};cursor:pointer;min-height:32px`)}>
                   <span style={sx("width:12px;height:12px;border-radius:50%;background:#c9d9ea")} />
                   {t("inv.ede8de62")}
