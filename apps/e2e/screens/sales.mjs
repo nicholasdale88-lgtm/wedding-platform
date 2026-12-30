@@ -76,8 +76,20 @@ for (let i = 0; i < 3; i++) {
         window.__lcpEl = `${e.element?.tagName ?? ''} ${(e.url || e.element?.textContent || '').trim().slice(0, 60)}`;
       }
     }).observe({ type: 'largest-contentful-paint', buffered: true });
+    window.__shifts = [];
     new PerformanceObserver((l) => {
-      for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value;
+      for (const e of l.getEntries()) {
+        if (e.hadRecentInput) continue;
+        window.__cls += e.value;
+        // What moved, for the record: each source's element and its box before and after.
+        const box = (r) => `${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}`;
+        window.__shifts.push({
+          at: Math.round(e.startTime),
+          value: Math.round(e.value * 1000) / 1000,
+          scrollY: Math.round(window.scrollY),
+          sources: (e.sources ?? []).map((x) => `${x.node?.nodeName ?? '?'}.${String(x.node?.className ?? '').slice(0, 50)} ${box(x.previousRect)} -> ${box(x.currentRect)}`),
+        });
+      }
     }).observe({ type: 'layout-shift', buffered: true });
   });
   const cdp = await ctx.newCDPSession(page);
@@ -91,12 +103,12 @@ for (let i = 0; i < 3; i++) {
     await page.evaluate((d) => window.scrollBy(0, d), 400);
     await page.waitForTimeout(250);
   }
-  runs.push({ ...lcp, cls: await page.evaluate(() => Math.round(window.__cls * 1000) / 1000) });
+  runs.push({ ...lcp, cls: await page.evaluate(() => Math.round(window.__cls * 1000) / 1000), shifts: await page.evaluate(() => window.__shifts) });
   await ctx.close();
 }
 runs.sort((a, b) => a.ms - b.ms);
 metrics.lcp.home = { median: runs[1].ms, element: runs[1].el, runs: runs.map((r) => r.ms) };
-metrics.cls.home = { max: Math.max(...runs.map((r) => r.cls)), runs: runs.map((r) => r.cls) };
+metrics.cls.home = { max: Math.max(...runs.map((r) => r.cls)), runs: runs.map((r) => r.cls), shifts: runs[runs.length - 1].shifts };
 
 await browser.close();
 writeFileSync(join(OUT, `${LABEL}-metrics.json`), JSON.stringify(metrics, null, 2));
