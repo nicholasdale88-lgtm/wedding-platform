@@ -262,7 +262,8 @@ export function ListingPage() {
       </Frame>
     );
   // send-24 item 9: their page in their colours, with the layout and the cover photo they chose.
-  const profile = v.look?.profile ?? { layout: 'classic' as const, cover: 0, brand: true };
+  const profile = v.look?.profile ?? { layout: 'classic' as const, cover: 0, brand: true, font: 'serif' as const };
+  const nameFont = profile.font === 'script' ? "'Pinyon Script', cursive" : profile.font === 'sans' ? sans : serif;
   const accent = v.look && profile.brand ? coloursOf({ ...DEFAULT_VENDOR_LOOK, palette: v.look.palette, colour: v.look.colour }).accent : INK;
   const cover = Math.min(profile.cover, Math.max(0, v.photos.length - 1));
   const photos = v.photos.length ? [v.photos[cover]!, ...v.photos.filter((_, i) => i !== cover)] : [];
@@ -286,7 +287,7 @@ export function ListingPage() {
             <span className="block text-[13px] tracking-[.14em] uppercase" style={{ color: SOFT }}>
               {what(v.category)} · {where(v.region)}
             </span>
-            <h1 className="m-0 text-[clamp(34px,6vw,52px)] leading-[1.05] font-normal" style={{ fontFamily: serif, color: accent }}>
+            <h1 className="m-0 text-[clamp(34px,6vw,52px)] leading-[1.05] font-normal" style={{ fontFamily: nameFont, color: accent }}>
               {v.name}
             </h1>
             {v.look?.tagline && (
