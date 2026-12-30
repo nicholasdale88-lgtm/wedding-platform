@@ -181,7 +181,7 @@ describe('phone menu (send-11, Jobs 26 and 27)', () => {
 
   it('a tool switched off is not in More, and its page offers to switch it on', async () => {
     phone();
-    const off = { texts: false, photos: false, party: false, seating: false, extraEvent: false, nightBefore: false, thankYou: false };
+    const off = { texts: false, photos: false, party: false, seating: false, extraEvent: false, nightBefore: false, thankYou: false, saveTheDate: false };
     mockApi({ '/api/a/w/w1/overview': () => json(200, { ...overviewFixture, tools: { chosen: off, on: off, textsBought: false, credits: 0 } }) });
     renderAt('/admin/w1/wedding/photos');
     expect(await screen.findByRole('region', { name: 'Photos and the live wall is switched off' })).toBeInTheDocument();
@@ -433,6 +433,38 @@ describe('Guests', () => {
     expect(within(row).getByText('2/2 · T2')).toBeInTheDocument();
     expect(within(row).getByText('Yes')).toBeInTheDocument(); // swim answer
     expect(screen.getAllByText('No mobile').length).toBeGreaterThan(0);
+  });
+
+  it('save the date cards (send-24 item 3): with the setting on, each invitation has a tick; it saves, and is gone with the setting off', async () => {
+    const all = { texts: true, photos: true, party: true, seating: true, extraEvent: true, nightBefore: true, thankYou: true, saveTheDate: true };
+    const sent: { path: string; body: unknown }[] = [];
+    const received = new Set<string>();
+    mockApi({
+      '/api/a/w/w1/overview': () => json(200, { ...overviewFixture, tools: { chosen: all, on: all, textsBought: true, credits: 0 } }),
+      // The list after a save (the page reloads it): what was saved.
+      '/api/a/w/w1/guests': () => json(200, { events, guests: guests.map((g) => ({ ...g, saveTheDateAt: received.has(g.id) ? '2027-01-02T00:00:00.000Z' : null })) }),
+      ...Object.fromEntries(guests.map((g) => [`/api/a/w/w1/guests/${g.id}/save-the-date`, (init?: RequestInit) => {
+          sent.push({ path: g.id, body: JSON.parse(String(init?.body)) });
+          received.add(g.id);
+          return json(200, { saveTheDateAt: '2027-01-02T00:00:00.000Z' });
+        }])),
+    });
+    renderAt('/admin/w1/wedding/guests?show=all');
+    await screen.findByText('Robin Hart');
+    expect(screen.getByRole('columnheader', { name: 'Save the date' })).toBeInTheDocument();
+    const tickBox = screen.getByRole('checkbox', { name: 'Save the date received: Robin Hart' });
+    expect(tickBox).not.toBeChecked();
+    await userEvent.click(tickBox);
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Save the date received: Robin Hart' })).toBeChecked());
+    expect(sent).toEqual([{ path: guests.find((g) => g.people[0]?.name === 'Robin Hart')!.id, body: { received: true } }]);
+  });
+
+  it('save the date cards: no column while the setting is off', async () => {
+    mockApi();
+    renderAt('/admin/w1/wedding/guests?show=all');
+    await screen.findByText('Robin Hart');
+    expect(screen.queryByRole('columnheader', { name: 'Save the date' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /^Save the date received/ })).toBeNull();
   });
 
   it('search and filters combine, show the count, and live in the address bar', async () => {

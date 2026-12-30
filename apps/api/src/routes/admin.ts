@@ -266,6 +266,25 @@ export function adminRoutes(deps: (env: Env) => EngineDeps) {
   });
 
   /**
+   * Save the date cards (send-24 item 3): tick an invitation's card off as received, or untick it. Kept whether or
+   * not the tool is on (switching it off only hides the ticks).
+   */
+  app.put('/guests/:id/save-the-date', writer, async (c) => {
+    const b = z.object({ received: z.boolean() }).strict().safeParse(await readJson(c.req.raw));
+    if (!b.success) return err(c, 400, 'invalid', 'Received or not?');
+    const at = b.data.received ? new Date().toISOString() : null;
+    // A tick that's already there keeps its first date (a double tap, a retry).
+    const r = await c.env.DB.prepare(
+      `UPDATE invitation SET save_the_date_at = CASE WHEN ?1 IS NULL THEN NULL ELSE COALESCE(save_the_date_at, ?1) END WHERE id = ?2 AND wedding_id = ?3 AND deleted_at IS NULL`,
+    )
+      .bind(at, c.req.param('id'), wid(c))
+      .run();
+    if (!r.meta.changes) return err(c, 404, 'not_found', 'That guest no longer exists.');
+    const row = await c.env.DB.prepare(`SELECT save_the_date_at AS at FROM invitation WHERE id = ?`).bind(c.req.param('id')).first<{ at: string | null }>();
+    return c.json({ saveTheDateAt: row?.at ?? null });
+  });
+
+  /**
    * Settings → Text credits: move unused credits to another of this person's events (the engagement party's
    * left over go to the wedding). Owners of both only; never more than this event has.
    */

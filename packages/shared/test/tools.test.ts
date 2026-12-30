@@ -20,6 +20,6 @@ describe('the optional tools (Settings → What you’re using)', () => {
     expect(toolPatch({ wallet: true })).toBeNull();
     expect(toolPatch({})).toBeNull();
     expect(toolPatch([])).toBeNull();
-    expect(TOOL_KEYS).toEqual(['texts', 'photos', 'party', 'seating', 'extraEvent', 'nightBefore', 'thankYou']);
+    expect(TOOL_KEYS).toEqual(['texts', 'photos', 'party', 'seating', 'extraEvent', 'nightBefore', 'thankYou', 'saveTheDate']);
   });
 });
