@@ -109,7 +109,7 @@ export function coordinatorPageRoutes() {
     if (!(await allow(c.env.DB, `coord-log:${ok.w.id}`, 300, 3_600_000))) return c.json({ error: { code: 'slow_down', message: 'Please wait a minute.' } }, 429);
     // The 200-note limit is checked on the copy being saved, so notes added at the same moment can't pass it.
     const full = { hit: false };
-    const saved = await changeDoc(c.env.DB, ok.w.id, 'coord-log', '', (d) => {
+    const change = () => changeDoc(c.env.DB, ok.w.id, 'coord-log', '', (d) => {
       full.hit = false;
       if (b.data.action === 'add' && b.data.text) {
         // The same note again within two minutes is a retry (its first try saved but the answer was lost): kept once.
@@ -124,11 +124,20 @@ export function coordinatorPageRoutes() {
         const e = d.entries.find((x) => x.id === b.data.id);
         if (e) e.done = b.data.action === 'done';
       }
-    }).catch((e: unknown) => {
-      // A database that's briefly busy (several people saving at once) answers "try again", never a crash.
-      if (!isBusy(e)) throw e;
-      return false;
     });
+    // A database that's briefly busy (several people saving at once) is tried again here, a few times, before it
+    // answers "try again" (never a crash): the coordinator's page doesn't retry by itself, and ticking a note,
+    // unticking it or adding it again (kept once) are all safe to repeat. Stress seed 20261227, wedding 409.
+    let saved = false;
+    for (let i = 0; i < 4; i++) {
+      try {
+        saved = await change();
+        break;
+      } catch (e) {
+        if (!isBusy(e)) throw e;
+        if (i < 3) await new Promise((r) => setTimeout(r, 80 * (i + 1)));
+      }
+    }
     if (full.hit) return c.json({ error: { code: 'full', message: 'The log is full (200 notes). Tick off or clear some first.' } }, 400);
     if (!saved) return c.json({ error: { code: 'busy', message: 'Busy, try again.' } }, 409);
     return c.json({ log: (await readDoc(c.env.DB, ok.w.id, 'coord-log', '')).data.entries });

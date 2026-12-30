@@ -62,6 +62,42 @@ describe('the coordinator’s notes', () => {
     expect(ok.status).toBe(200);
   });
 
+  it('a database busy for a moment: adding, ticking and unticking a note go through first time (stress seed 20261227, wedding 409)', async () => {
+    let fails = 0;
+    env.DB = new Proxy(real, {
+      get(target, prop) {
+        if (prop === 'prepare')
+          return (sql: string) => {
+            const st = target.prepare(sql);
+            // The next two writes to the log are refused as busy; then the database is fine again.
+            if (!/(INSERT INTO|UPDATE) planner_doc/.test(sql) || fails >= 2) return st;
+            return {
+              bind: () => ({
+                run: async () => {
+                  fails++;
+                  throw new Error('D1_ERROR: database is locked: SQLITE_BUSY');
+                },
+              }),
+            } as unknown as D1PreparedStatement;
+          };
+        const v = Reflect.get(target, prop) as unknown;
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+      },
+    });
+    const add = await note({ action: 'add', text: 'Cake knife missing' });
+    expect(add.status).toBe(200);
+    const id = ((await add.json()) as { log: { id: string; text: string }[] }).log.find((e) => e.text === 'Cake knife missing')!.id;
+    fails = 0;
+    const done = await note({ action: 'done', id });
+    expect(done.status).toBe(200);
+    expect(((await done.json()) as { log: { id: string; done: boolean }[] }).log.find((e) => e.id === id)!.done).toBe(true);
+    fails = 0;
+    const undo = await note({ action: 'undo', id });
+    env.DB = real;
+    expect(undo.status).toBe(200);
+    expect(((await undo.json()) as { log: { id: string; done: boolean }[] }).log.find((e) => e.id === id)!.done).toBe(false);
+  });
+
   it('the 200-note limit holds for notes sent at the same moment', async () => {
     const entries = Array.from({ length: 199 }, (_, i) => ({ id: `n${i}`, at: new Date().toISOString(), text: `Note ${i}`, done: false }));
     await real.prepare(`INSERT INTO planner_doc (wedding_id, kind, scope, data, version, updated_at) VALUES (?, 'coord-log', '', ?, 1, ?)`).bind(wid, JSON.stringify({ entries }), new Date().toISOString()).run();
