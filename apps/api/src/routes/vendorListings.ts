@@ -748,8 +748,12 @@ export function vendorAccountRoutes() {
     if (!r) return err(c, 404, 'no_listing', 'This account has no vendor listing.');
     const b = LeadUpdate.safeParse(await readJson(c.req.raw));
     if (!b.success) return err(c, 400, 'invalid', b.error.issues[0]?.message ?? 'Please check the form.');
-    const before = await c.env.DB.prepare(`SELECT id, stage, wedding_id FROM vendor_enquiry WHERE id = ? AND listing_id = ?`).bind(c.req.param('id'), r.id).first<{ id: string; stage: string; wedding_id: string | null }>();
+    const before = await c.env.DB.prepare(`SELECT id, stage, wedding_id, quote_amount, deposit_amount FROM vendor_enquiry WHERE id = ? AND listing_id = ?`).bind(c.req.param('id'), r.id).first<{ id: string; stage: string; wedding_id: string | null ; quote_amount: number | null; deposit_amount: number | null}>();
     if (!before) return err(c, 404, 'not_found', 'That enquiry isn’t here any more.');
+    // The deposit is part of the quote, never more (send-24 item 6).
+    const quote = b.data.quoteAmount ?? before.quote_amount ?? 0;
+    const deposit = b.data.depositAmount ?? before.deposit_amount ?? 0;
+    if (quote > 0 && deposit > quote) return err(c, 400, 'invalid', 'The deposit can’t be more than the quote.');
     const sets = ['read = 1'];
     const args: (string | number | null)[] = [];
     const put = (col: string, v: string | number | null | undefined) => {
