@@ -80,7 +80,7 @@ export function signupRoutes() {
       const weddingId = crypto.randomUUID();
       const startsAt = b.data.date ? zonedToUtc(`${b.data.date}T15:00`, tz).toISOString() : zonedToUtc(`${new Date().getUTCFullYear() + 1}-01-01T15:00`, tz).toISOString();
       const monogram = `${b.data.name1.charAt(0).toUpperCase()}&${b.data.name2.charAt(0).toUpperCase()}`;
-      const content = JSON.stringify({ private: true, tools: ALL_TOOLS_OFF, mainAccount: user.id, invitation: { hidden: { '08 Accommodation': true } }, ...(b.data.date ? {} : { dateToBeSet: true }) });
+      const content = JSON.stringify({ private: true, tools: ALL_TOOLS_OFF, mainAccount: user.id, invitation: { hidden: { '08 Accommodation': true }, dressPalette: false }, ...(b.data.date ? {} : { dateToBeSet: true }) });
       try {
         await db.batch([
           db.prepare(`INSERT INTO wedding (id, slug, name1, name2, monogram, timezone, content, plan, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, '${c.env.STAGING === '1' ? 'complete' : 'free'}', ?, ?)`).bind(
@@ -143,7 +143,7 @@ export function signupRoutes() {
       const domain = inboxDomain(c.env);
       const inbox = domain && (await addressFree(db, `${slug}@${domain}`, weddingId)) ? { inbox: { address: `${slug}@${domain}` } } : {};
       // Optional tools start switched off (Settings → What you're using): the admin starts simple.
-      const content = JSON.stringify({ private: true, tools: ALL_TOOLS_OFF, planChosen: b.plan, planChosenAt: now, mainAccount: userId, invitation: { hidden: { '08 Accommodation': true } }, ...inbox, ...(b.guests ? { expectedGuests: b.guests } : {}), ...(b.date ? {} : { dateToBeSet: true }), ...(cleanRef(b.ref) ? { ref: cleanRef(b.ref) } : {}) });
+      const content = JSON.stringify({ private: true, tools: ALL_TOOLS_OFF, planChosen: b.plan, planChosenAt: now, mainAccount: userId, invitation: { hidden: { '08 Accommodation': true }, dressPalette: false }, ...inbox, ...(b.guests ? { expectedGuests: b.guests } : {}), ...(b.date ? {} : { dateToBeSet: true }), ...(cleanRef(b.ref) ? { ref: cleanRef(b.ref) } : {}) });
       const stmts: D1PreparedStatement[] = [
         ...(existing
           ? []
