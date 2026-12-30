@@ -96,4 +96,22 @@ describe('a vendor’s packages', () => {
     expect(screen.getAllByRole('img', { name: /Wildflower Studio, photo/ }).map((i) => i.getAttribute('src'))).toEqual(['https://example.com/b.jpg']);
     expect(screen.getByRole('heading', { level: 1 })).toHaveStyle({ color: '#33402f' });
   });
+
+  it('the page carries schema.org LocalBusiness data (send-24 item 10), only what the page shows, and goes when it does', async () => {
+    serve({ ...listing, slug: 'ld', phone: '0400 000 000', priceFrom: 1200, website: 'https://example.com', instagram: '@wild', about: 'Flowers </script><b>x</b>', photos: ['https://example.com/a.jpg'] });
+    const { unmount } = show('ld');
+    await screen.findByRole('heading', { level: 1 });
+    const el = document.head.querySelector('script[type="application/ld+json"][data-listing="ld"]')!;
+    expect(el).toBeTruthy();
+    expect(el.textContent).not.toContain('</script>');
+    const d = JSON.parse(el.textContent!) as Record<string, unknown>;
+    expect(d).toMatchObject({ '@context': 'https://schema.org', '@type': 'LocalBusiness', name: 'Wildflower Studio', telephone: '0400 000 000', priceRange: 'From $1,200', image: ['https://example.com/a.jpg'] });
+    expect(d.address).toEqual({ '@type': 'PostalAddress', addressLocality: 'Sydney', addressRegion: 'NSW', addressCountry: 'AU' });
+    expect(d.sameAs).toEqual(['https://example.com', 'https://instagram.com/wild']);
+    expect((d.makesOffer as unknown[]).length).toBe(3);
+    expect(d.description).toBe('Flowers </script><b>x</b>');
+    expect(d).not.toHaveProperty('aggregateRating');
+    unmount();
+    expect(document.head.querySelector('script[type="application/ld+json"]')).toBeNull();
+  });
 });
