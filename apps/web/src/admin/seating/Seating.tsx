@@ -2508,6 +2508,21 @@ function TableFocus({
 function PlanOptions({ mob, children }: { mob: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  // Sentinel (send-24 item 11): on a computer the dropdown hung left from the button and ran ~70px under the
+  // sidebar. It opens whichever way has room inside the page's main area, never past its left edge.
+  const [place, setPlace] = useState<{ side: 'left' | 'right'; width: number }>({ side: 'right', width: 560 });
+  const toggle = () => {
+    if (!open && !mob && box.current) {
+      const b = box.current.getBoundingClientRect();
+      const main = box.current.closest('main')?.getBoundingClientRect();
+      const leftEdge = (main?.left ?? 0) + 12;
+      const rightEdge = Math.min(window.innerWidth, main?.right ?? window.innerWidth) - 12;
+      const roomLeft = b.right - leftEdge;
+      const roomRight = rightEdge - b.left;
+      setPlace(roomLeft >= 560 || roomLeft >= roomRight ? { side: 'right', width: Math.min(560, roomLeft) } : { side: 'left', width: Math.min(560, roomRight) });
+    }
+    setOpen((x) => !x);
+  };
   useEffect(() => {
     if (!open) return;
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
@@ -2538,7 +2553,7 @@ function PlanOptions({ mob, children }: { mob: boolean; children: ReactNode }) {
         title="Plan options"
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen((x) => !x)}
+        onClick={toggle}
         className="w-11 h-11 inline-flex items-center justify-center rounded-full border border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f0)] text-[var(--adm-ink,#33402f)] cursor-pointer"
       >
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden>
@@ -2559,7 +2574,7 @@ function PlanOptions({ mob, children }: { mob: boolean; children: ReactNode }) {
             document.body,
           )
         ) : (
-          <div role="dialog" aria-label="Plan options" className="absolute z-[30] right-0 top-[calc(100%+8px)] w-[min(560px,calc(100vw-220px))] max-h-[70vh] overflow-y-auto p-4 rounded-[16px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-bg,#f6f0e2)] shadow-[0_18px_44px_rgba(27,34,24,.22)]">
+          <div role="dialog" aria-label="Plan options" data-side={place.side} style={{ width: Math.max(280, place.width) }} className={`absolute z-[30] ${place.side === 'right' ? 'right-0' : 'left-0'} top-[calc(100%+8px)] max-h-[70vh] overflow-y-auto p-4 rounded-[16px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-bg,#f6f0e2)] shadow-[0_18px_44px_rgba(27,34,24,.22)]`}>
             {body}
           </div>
         ))}
