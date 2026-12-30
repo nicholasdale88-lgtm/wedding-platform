@@ -138,21 +138,35 @@ export function boardGuestRoutes() {
   });
 
   app.post('/:id/like', async (c) => {
-    const body = z.object({ token: z.string() }).strict().safeParse(await readJson(c.req.raw));
+    // `liked` says what the tap wants (heart on or off), so the page's quiet retry after a "busy" can't undo a
+    // tap that already landed. Without it, a tap toggles (older pages).
+    const body = z.object({ token: z.string(), liked: z.boolean().optional() }).strict().safeParse(await readJson(c.req.raw));
     const g = body.success ? await guestOf(c, body.data.token) : null;
     if (!g) return gerr(c, 404, 'no_link', 'Please open the board from the link in your text.');
+    const want = body.success ? body.data.liked : undefined;
     const db = c.env.DB;
     const post = await db.prepare(`SELECT id FROM board_post WHERE id = ? AND wedding_id = ? AND status = 'shown'`).bind(c.req.param('id'), g.w.id).first<{ id: string }>();
     if (!post) return gerr(c, 404, 'not_found', 'That post is no longer on the board.');
     if (!(await allow(db, `like:${g.inv.id}`, 300, 3_600_000))) return gerr(c, 429, 'slow_down', 'That is a lot of hearts. Please wait a little.');
-    // A heart toggles: tap again to take it back. (Insert-or-nothing first, so a double tap can't collide.)
-    const added = await db
-      .prepare(`INSERT INTO board_like (post_id, invitation_id, created_at) VALUES (?, ?, ?) ON CONFLICT (post_id, invitation_id) DO NOTHING`)
-      .bind(post.id, g.inv.id, new Date().toISOString())
-      .run();
-    if (!added.meta.changes) await db.prepare(`DELETE FROM board_like WHERE post_id = ? AND invitation_id = ?`).bind(post.id, g.inv.id).run();
+    let liked: boolean;
+    if (want === false) {
+      await db.prepare(`DELETE FROM board_like WHERE post_id = ? AND invitation_id = ?`).bind(post.id, g.inv.id).run();
+      liked = false;
+    } else {
+      // Insert-or-nothing first, so a double tap can't collide.
+      const added = await db
+        .prepare(`INSERT INTO board_like (post_id, invitation_id, created_at) VALUES (?, ?, ?) ON CONFLICT (post_id, invitation_id) DO NOTHING`)
+        .bind(post.id, g.inv.id, new Date().toISOString())
+        .run();
+      liked = true;
+      // No `liked` given: a tap on a heart already there takes it back.
+      if (want === undefined && !added.meta.changes) {
+        await db.prepare(`DELETE FROM board_like WHERE post_id = ? AND invitation_id = ?`).bind(post.id, g.inv.id).run();
+        liked = false;
+      }
+    }
     const n = await db.prepare(`SELECT COUNT(*) AS n FROM board_like WHERE post_id = ?`).bind(post.id).first<{ n: number }>();
-    return c.json({ liked: !!added.meta.changes, likes: n?.n ?? 0 });
+    return c.json({ liked, likes: n?.n ?? 0 });
   });
 
   app.delete('/:id', async (c) => {

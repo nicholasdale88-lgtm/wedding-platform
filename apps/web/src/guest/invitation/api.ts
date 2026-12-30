@@ -166,8 +166,9 @@ export const guestApi = {
   board: (slug: string, token: string) => call<BoardPayload>(`/p/${encodeURIComponent(slug)}/board?g=${encodeURIComponent(token)}`),
   boardPost: (slug: string, token: string, body: string, parent?: string) =>
     call<{ ok: true; pending: boolean }>(`/p/${encodeURIComponent(slug)}/board`, { method: 'POST', body: JSON.stringify({ token, body, ...(parent ? { parent } : {}) }) }),
-  boardLike: (slug: string, token: string, id: string) =>
-    call<{ liked: boolean; likes: number }>(`/p/${encodeURIComponent(slug)}/board/${encodeURIComponent(id)}/like`, { method: 'POST', body: JSON.stringify({ token }) }),
+  /** Heart on (liked) or off; saying which means a quiet retry can't undo a tap that landed. */
+  boardLike: (slug: string, token: string, id: string, liked: boolean) =>
+    call<{ liked: boolean; likes: number }>(`/p/${encodeURIComponent(slug)}/board/${encodeURIComponent(id)}/like`, { method: 'POST', body: JSON.stringify({ token, liked }) }),
   boardRemove: (slug: string, token: string, id: string) =>
     call<{ ok: true }>(`/p/${encodeURIComponent(slug)}/board/${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({ token }) }),
   sendMessage: (slug: string, token: string, body: string, kind: 'message' | 'support' | 'question') =>

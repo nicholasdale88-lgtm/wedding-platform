@@ -27,12 +27,12 @@ export const sampleBoard = {
     posts = parent ? posts.map((x) => (x.id === parent ? { ...x, replies: [...x.replies, mine] } : x)) : [mine, ...posts];
     return { ok: true as const, pending: false };
   },
-  boardLike: async (...a: [slug: string, token: string, id: string]) => {
-    const id = a[2];
+  boardLike: async (...a: [slug: string, token: string, id: string, liked: boolean]) => {
+    const [, , id, want] = a;
     let out = { liked: false, likes: 0 };
     const flip = (x: BoardPost): BoardPost => {
       if (x.id !== id) return { ...x, replies: x.replies.map(flip) };
-      out = { liked: !x.liked, likes: x.likes + (x.liked ? -1 : 1) };
+      out = { liked: want, likes: x.likes + (want === x.liked ? 0 : want ? 1 : -1) };
       return { ...x, ...out };
     };
     posts = posts.map(flip);

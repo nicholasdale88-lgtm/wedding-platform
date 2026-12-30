@@ -1258,10 +1258,13 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
       // Hearts from every guest here, one taken back again.
       let n = 0;
       for (const h of hs) {
-        const r = await pub('board/:id/like', 'POST', `board/${target.id}/like`, { token: h.token });
+        const r = await pub('board/:id/like', 'POST', `board/${target.id}/like`, { token: h.token, liked: true });
         if (r.status === 200 && r.json<{ liked: boolean }>().liked) n++;
       }
-      const undo = await pub('board/:id/like', 'POST', `board/${target.id}/like`, { token: hs[0]!.token });
+      // The same heart sent again (a page's retry after "busy") is still one heart.
+      const again = await pub('board/:id/like', 'POST', `board/${target.id}/like`, { token: hs[0]!.token, liked: true });
+      check(again.status !== 200 || again.json<{ liked: boolean }>().liked, 'a heart sent twice is still one heart', () => again.text.slice(0, 120));
+      const undo = await pub('board/:id/like', 'POST', `board/${target.id}/like`, { token: hs[0]!.token, liked: false });
       if (undo.status === 200 && !undo.json<{ liked: boolean }>().liked) n--;
       check((await couple()).posts.find((x) => x.id === target.id)?.likes === n, 'hearts on a post agree for the couple (a second tap takes one back)', () => `${n} expected`);
       // A reply under it; then someone else can't remove it, its writer can (and the reply goes with it).

@@ -184,7 +184,7 @@ function Post({
   const [replyErr, setReplyErr] = useState('');
   const like = async () => {
     try {
-      const r = await api.boardLike(slug, token, p.id);
+      const r = await api.boardLike(slug, token, p.id, !likes.mine);
       setLikes({ n: r.likes, mine: r.liked });
     } catch {
       /* try again later */
