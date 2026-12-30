@@ -2,7 +2,7 @@ import { dateIn, ENQUIRY_STAGE_LABEL, ENQUIRY_STAGES, localParts, REQUEST_KIND_L
 import { TenderQuoteForm } from './TenderQuote';
 import { useEffect, useMemo, useState } from 'react';
 import { directoryApi, quoteApi, type EnquiryStage, type MyListing, type RequestMessage, type VendorCouple } from '../lib/api';
-import { FeeProposalBuilder } from './FeeProposal';
+import { amountOf, FeeProposalBuilder } from './FeeProposal';
 
 /**
  * The vendor's desk: their Overview (what needs them, what's coming up, their season, how strong their listing
@@ -49,7 +49,7 @@ const longDate = (d: string) => {
   }
 };
 const daysTo = (d: string) => Math.round((Date.parse(`${day(d)}T12:00:00Z`) - Date.parse(`${today()}T12:00:00Z`)) / 86_400_000);
-const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 0 ? `in ${n} days` : `${-n} days ago`);
+const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 0 ? `in ${n} days` : n === -1 ? 'yesterday' : `${-n} days ago`);
 const first = (s: string) => s.trim().split(/\s+/)[0] ?? s;
 
 /** The pipeline's stages, in order (Job 19): New enquiry … Booked, Deposit paid, Balance paid, Lost. */
@@ -534,6 +534,8 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [proposing, setProposing] = useState<string | null>(null);
   const [problem, setProblem] = useState('');
+  // An enquiry's quote or deposit that can't be saved as typed (cents, a minus, not a number, a deposit over the quote).
+  const [moneyProblem, setMoneyProblem] = useState<Record<string, string>>({});
   // A lead opened from Overview's Next 3 things or the email's button (?lead=), else none: tap a card to open it.
   const lead = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('lead');
   const [opened, setOpened] = useState<Set<string>>(() => new Set(lead ? [lead] : []));
@@ -589,7 +591,20 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
     : STAGES.map(([k, t]) => [k, t, list.filter((e) => stageOf(e) === k)] as const).filter(([k, , es]) => es.length || filter === k);
   const booked = (s: EnquiryStage) => s === 'booked' || s === 'deposit' || s === 'balance';
   const money = (n?: number) => (n ? `$${n.toLocaleString('en-AU')}` : '');
-  const amount = (v: string) => Math.max(0, Math.min(10_000_000, Math.round(Number(v.replace(/[^\d.]/g, '')) || 0)));
+  /**
+   * The quote or deposit as typed (send-24 item 6): read as whole dollars the same way as a fee proposal (never
+   * rounded, made positive or counted as $0), and a deposit is never more than the quote. Saved only when it's right.
+   */
+  const saveMoney = (e: Enquiry, field: 'quoteAmount' | 'depositAmount', typed: string) => {
+    const a = amountOf(typed);
+    if (a && !a.ok) return setMoneyProblem((p) => ({ ...p, [e.id]: a.why }));
+    const n = a ? a.n : 0;
+    const quote = field === 'quoteAmount' ? n : (e.quoteAmount ?? 0);
+    const dep = field === 'depositAmount' ? n : (e.depositAmount ?? 0);
+    if (quote > 0 && dep > quote) return setMoneyProblem((p) => ({ ...p, [e.id]: 'The deposit can’t be more than the quote.' }));
+    setMoneyProblem((p) => ({ ...p, [e.id]: '' }));
+    if (n !== (e[field] ?? 0)) void set(e, field === 'quoteAmount' ? { quoteAmount: n } : { depositAmount: n });
+  };
   return (
     <section aria-label="Enquiries" className="flex flex-col gap-4">
       <div className="flex justify-between items-end gap-3 flex-wrap">
@@ -715,7 +730,8 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
                             aria-label={`${e.name}: quote`}
                             defaultValue={e.quoteAmount || ''}
                             key={`q-${e.quoteAmount}`}
-                            onBlur={(ev) => amount(ev.target.value) !== (e.quoteAmount ?? 0) && void set(e, { quoteAmount: amount(ev.target.value) })}
+                            aria-invalid={!!moneyProblem[e.id]}
+                            onBlur={(ev) => saveMoney(e, 'quoteAmount', ev.target.value)}
                             className="min-h-[44px] px-3 rounded-[10px] border border-[#c6b794] bg-white text-[15px] w-full min-w-0"
                             style={{ color: INK }}
                           />
@@ -727,11 +743,17 @@ export function EnquiryPipeline({ data, couples, onChanged }: { data: MyListing;
                             aria-label={`${e.name}: deposit`}
                             defaultValue={e.depositAmount || ''}
                             key={`d-${e.depositAmount}`}
-                            onBlur={(ev) => amount(ev.target.value) !== (e.depositAmount ?? 0) && void set(e, { depositAmount: amount(ev.target.value) })}
+                            aria-invalid={!!moneyProblem[e.id]}
+                            onBlur={(ev) => saveMoney(e, 'depositAmount', ev.target.value)}
                             className="min-h-[44px] px-3 rounded-[10px] border border-[#c6b794] bg-white text-[15px] w-full min-w-0"
                             style={{ color: INK }}
                           />
                         </label>
+                        {moneyProblem[e.id] && (
+                          <span role="alert" className="col-span-2 text-[13px] text-[#7a4a37]">
+                            {moneyProblem[e.id]}
+                          </span>
+                        )}
                         <label className="flex flex-col gap-1 text-[13px] col-span-2" style={{ color: SOFT }}>
                           Follow up on
                           <input

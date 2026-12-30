@@ -1,4 +1,5 @@
 import { checkQuoteLink, MAX_QUOTE_UPLOAD, type InclusionAnswer } from '@wp/shared';
+import { amountOf } from './FeeProposal';
 import { useState } from 'react';
 import type { QuoteBody } from '../lib/api';
 
@@ -36,6 +37,14 @@ export function TenderQuoteForm({
   date?: string;
 }) {
   const [price, setPrice] = useState(start.amount ? String(start.amount) : '');
+  // The price broken into items (send-24 item 6), optional: each item what it is and what it costs, adding up to the
+  // price. Sent as the first lines of "What's included", so the couple sees the breakdown with the total.
+  const [items, setItems] = useState<{ what: string; amount: string }[]>([]);
+  const itemProblem = (x: { amount: string }) => {
+    const a = amountOf(x.amount);
+    return a && !a.ok ? a.why : '';
+  };
+  const itemsTotal = items.reduce((n, x) => n + (amountOf(x.amount)?.ok ? (amountOf(x.amount) as { n: number }).n : 0), 0);
   const [answers, setAnswers] = useState<Record<string, InclusionAnswer>>(start.inclusions);
   const [includes, setIncludes] = useState(start.includes);
   const [note, setNote] = useState(start.note);
@@ -62,15 +71,22 @@ export function TenderQuoteForm({
   };
   const send = () =>
     run(async () => {
-      const amount = Math.round(Number(price.replace(/[^\d.]/g, '')) || 0);
+      const used = items.filter((x) => x.what.trim() || x.amount.trim());
+      const wrongItem = used.find((x) => itemProblem(x) || !x.what.trim() || !amountOf(x.amount));
+      if (wrongItem) throw new Error(!wrongItem.what.trim() ? 'Say what each item is.' : itemProblem(wrongItem) || 'Add a price to each item.');
+      const typed = amountOf(price);
+      if (!used.length && typed && !typed.ok) throw new Error(typed.why);
+      const amount = used.length ? itemsTotal : typed && typed.ok ? typed.n : 0;
       if (!amount) throw new Error('Add your price.');
+      const breakdown = used.map((x) => `${x.what.trim()}: $${(amountOf(x.amount) as { n: number }).n.toLocaleString('en-AU')}`).join('\n');
+      const includesOut = breakdown ? [breakdown, includes.trim()].filter(Boolean).join('\n') : includes;
       if (mode === 'link' && linkOk && !linkOk.ok) throw new Error(linkOk.why);
       if (mode === 'link' && linkOk?.ok && !COMMON.includes(linkOk.host) && !window.confirm(`This isn’t a well-known file site. The couple will see ${linkOk.host} before they open it.`)) throw new Error('Not sent.');
       if (file) {
         if (file.size > MAX_QUOTE_UPLOAD) throw new Error('That file is over 10 MB. Try a smaller one.');
         await onUpload(file);
       }
-      await onSave({ amount, includes, note, inclusions: answers, ...(mode === 'link' ? { link: linkOk?.ok ? linkOk.url : '' } : mode === '' && start.link ? { link: '' } : {}) });
+      await onSave({ amount, includes: includesOut, note, inclusions: answers, ...(mode === 'link' ? { link: linkOk?.ok ? linkOk.url : '' } : mode === '' && start.link ? { link: '' } : {}) });
     }, 'Quote sent. The couple can see it now.');
   const seg = (id: string, a: InclusionAnswer['a']) => {
     const on = answers[id]?.a === a;
@@ -95,9 +111,33 @@ export function TenderQuoteForm({
       </h3>
       {locked && <p className="m-0 text-[14px]" style={{ color: SOFT }}>The couple has accepted this quote, so it can’t change now. Message them if anything’s different.</p>}
       <label className="flex flex-col gap-1 text-[14px]" style={{ color: SOFT }}>
-        Price ($)
-        <input inputMode="numeric" required disabled={locked} value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d,$]/g, ''))} className={field} style={{ color: INK }} />
+        Price ($){items.length > 0 ? ': the items below, added up' : ''}
+        <input inputMode="numeric" required disabled={locked || items.length > 0} value={items.length ? String(itemsTotal) : price} onChange={(e) => setPrice(e.target.value)} className={field} style={{ color: INK }} />
+        {!items.length && (() => {
+          const a = amountOf(price);
+          return a && !a.ok ? <span role="alert" className="text-[13px] text-[#7a4a37]">{a.why}</span> : null;
+        })()}
       </label>
+      {!locked && (
+        <fieldset className="m-0 p-0 border-0 flex flex-col gap-2">
+          {items.length > 0 && <legend className="text-[14px] mb-1" style={{ color: SOFT }}>The price, item by item</legend>}
+          {items.map((x, i) => (
+            <div key={i} className="flex flex-col gap-1">
+              <div className="flex gap-2 items-center flex-wrap">
+                <input aria-label={`Item ${i + 1}`} value={x.what} maxLength={120} placeholder="Bridal bouquet" onChange={(e) => setItems(items.map((y, j) => (j === i ? { ...y, what: e.target.value } : y)))} className={`${field} flex-[3_1_12rem] min-w-0`} style={{ color: INK }} />
+                <input aria-label={`Item ${i + 1} price`} inputMode="numeric" value={x.amount} placeholder="$0" onChange={(e) => setItems(items.map((y, j) => (j === i ? { ...y, amount: e.target.value } : y)))} className={`${field} flex-[1_1_6rem] min-w-[84px] text-right`} style={{ color: INK }} />
+                <button type="button" aria-label={`Remove item ${i + 1}`} onClick={() => setItems(items.filter((_, j) => j !== i))} className="flex-none w-11 h-11 rounded-full border border-[#c6b794] bg-white text-[18px] leading-none cursor-pointer" style={{ color: INK }}>
+                  ×
+                </button>
+              </div>
+              {itemProblem(x) && <span role="alert" className="text-[13px] text-[#7a4a37]">{itemProblem(x)}</span>}
+            </div>
+          ))}
+          <button type="button" onClick={() => setItems([...items, { what: '', amount: items.length ? '' : price }])} className="self-start min-h-[44px] px-4 rounded-full border border-[#c6b794] bg-white text-[14px] cursor-pointer" style={{ color: INK }}>
+            {items.length ? 'Add an item' : 'Break the price into items'}
+          </button>
+        </fieldset>
+      )}
       {asked.length > 0 && (
         <fieldset className="m-0 p-0 border-0 flex flex-col gap-2">
           <legend className="text-[14px] mb-1" style={{ color: SOFT }}>

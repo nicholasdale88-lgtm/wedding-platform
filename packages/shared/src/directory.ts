@@ -377,7 +377,7 @@ export const ProposalLine = z.object({
 export type ProposalLine = z.infer<typeof ProposalLine>;
 
 /** A vendor's fee proposal to one of their couples or to an enquiry. */
-export const FeeProposal = z
+const FeeProposalFields = z
   .object({
     to: z.union([z.object({ couple: z.string().min(1).max(60) }).strict(), z.object({ enquiry: z.string().min(1).max(60) }).strict()]),
     title: z.string().trim().min(1, 'Give the proposal a title.').max(120, 'Keep the title shorter.'),
@@ -387,10 +387,14 @@ export const FeeProposal = z
     note: z.string().trim().max(2000, 'That note is too long.').default(''),
   })
   .strict();
+/** The deposit is part of the price, never more (send-24 item 6: a deposit over the total was accepted). */
+const depositFits = (p: { deposit: number; lines: { amount: number }[] }) => p.deposit <= p.lines.reduce((a, l) => a + l.amount, 0);
+const DEPOSIT_OVER = { message: 'The deposit can’t be more than the total.', path: ['deposit'] };
+export const FeeProposal = FeeProposalFields.refine(depositFits, DEPOSIT_OVER);
 export type FeeProposal = z.infer<typeof FeeProposal>;
 
 /** A revision of a proposal (the vendor's answer to a request for changes): the same, without who it's to. */
-export const FeeProposalRevision = FeeProposal.omit({ to: true });
+export const FeeProposalRevision = FeeProposalFields.omit({ to: true }).refine(depositFits, DEPOSIT_OVER);
 export type FeeProposalRevision = z.infer<typeof FeeProposalRevision>;
 
 /** The couple's answer: accept or decline the latest revision, or ask for changes (with what they'd like). */
