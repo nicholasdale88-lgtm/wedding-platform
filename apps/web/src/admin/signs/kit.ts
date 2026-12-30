@@ -20,7 +20,7 @@ export const FONTS: Record<SignFont, { label: string; family: string; italic?: b
   'cormorant-italic': { label: 'Elegant italic', family: "'Cormorant Garamond'", italic: true, weight: 500 },
   sans: { label: 'Clean sans', family: "'DM Sans Variable', 'DM Sans'", weight: 500 },
 };
-export const BORDERS: Record<SignBorder, string> = { none: 'None', line: 'Fine line', double: 'Double line', corners: 'Corners', arch: 'Arch', dots: 'Dotted' };
+export const BORDERS: Record<SignBorder, string> = { none: 'None', line: 'Fine line', double: 'Double line', corners: 'Corners', arch: 'Arch', dots: 'Dotted', ornate: 'Ornate', deco: 'Deco' };
 /** Paper sizes in millimetres (portrait). */
 export const PAPER: Record<SignSize, [number, number]> = { A6: [105, 148], A5: [148, 210], A4: [210, 297], A3: [297, 420], A2: [420, 594], A1: [594, 841] };
 export const BLOCK_LABEL: Record<SignBlock['kind'], string> = { small: 'Small heading', heading: 'Big line', text: 'Words', rule: 'Line', list: 'List', qr: 'QR code', space: 'Gap' };
@@ -52,6 +52,11 @@ export const TEMPLATES: Template[] = [
   { id: 'guestbook', name: 'Guest book', hint: 'Beside the book or the photo table.', design: () => ({ look: look({ size: 'A4' }), blocks: [b('small', 'Please sign our'), b('heading', 'Guest book'), b('rule'), b('text', 'Leave us a note, a wish or a little advice', { italic: true })] }) },
   { id: 'reserved', name: 'Reserved', hint: 'For family rows or tables.', design: () => ({ look: look({ size: 'A5', landscape: true }), blocks: [b('small', 'Reserved for'), b('heading', 'Family')] }) },
   { id: 'favours', name: 'Favours', hint: 'A thank-you beside the favours.', design: () => ({ look: look({ size: 'A5' }), blocks: [b('heading', 'Thank you'), b('text', 'Please take one as a small token of our thanks', { italic: true })] }) },
+  // send-24 item 7: more elaborate signs, with the ornate and deco frames.
+  { id: 'welcome-grand', name: 'Grand welcome', hint: 'A fuller welcome: names, date, venue and a line for your guests.', design: () => ({ look: look({ size: 'A2', border: 'ornate' }), blocks: [b('small', 'Welcome to the wedding of'), b('heading', '{name1}'), b('text', '&', { italic: true, size: 1.6 }), b('heading', '{name2}'), b('rule', '', { size: 1.4 }), b('text', '{date}'), b('small', '{venue}', { size: 0.9 }), b('space', '', { size: 0.6 }), b('text', 'Thank you for being part of our day', { italic: true, size: 0.75 })] }) },
+  { id: 'menu-sign', name: 'Dinner menu', hint: 'A tall sign or a card at each table: edit the courses.', design: () => ({ look: look({ size: 'A3', border: 'deco' }), blocks: [b('small', 'Dinner'), b('heading', 'Menu', { size: 0.9 }), b('rule'), b('list', 'Entrée\nSomething to start\n\nMain\nSomething hearty\n\nDessert\nSomething sweet', { size: 1 }), b('text', '{couple} · {date}', { italic: true, size: 0.6 })] }) },
+  { id: 'memory', name: 'In loving memory', hint: 'For those who can’t be with you: beside a photo or an empty chair.', design: () => ({ look: look({ size: 'A4', border: 'arch' }), blocks: [b('small', 'In loving memory'), b('rule'), b('text', 'We know you would be here today if heaven weren’t so far away', { italic: true }), b('space'), b('text', 'Their names here', { size: 0.8 })] }) },
+  { id: 'farewell', name: 'Thank you for coming', hint: 'At the exit or the send-off.', design: () => ({ look: look({ size: 'A3', border: 'ornate' }), blocks: [b('heading', 'Thank you', { size: 0.9 }), b('rule'), b('text', 'for celebrating with us. Safe travels home.', { italic: true }), b('small', '{couple}')] }) },
   { id: 'directions', name: 'This way', hint: 'Point guests to the ceremony, reception or bar.', design: () => ({ look: look({ size: 'A3', landscape: true }), blocks: [b('heading', 'Ceremony'), b('text', '→', { size: 2 }), b('small', 'This way')] }) },
 ];
 export const blankDesign = (): SignDesign => ({ look: look(), blocks: [b('heading', 'Your sign'), b('rule'), b('text', 'Write anything here')] });
@@ -221,6 +226,77 @@ function border(g: CanvasRenderingContext2D, kind: SignBorder, W: number, H: num
       g.fillStyle = pal.accent;
       g.fill();
     }
+  } else if (kind === 'ornate') {
+    // A double frame with a diamond in the middle of each side and a little square at each corner.
+    const gap = short * 0.014;
+    g.strokeRect(inset, inset, W - inset * 2, H - inset * 2);
+    g.lineWidth = lw * 0.6;
+    g.strokeRect(inset + gap, inset + gap, W - (inset + gap) * 2, H - (inset + gap) * 2);
+    g.lineWidth = lw;
+    const dm = short * 0.018;
+    const diamond = (x: number, y: number) => {
+      g.beginPath();
+      g.moveTo(x, y - dm);
+      g.lineTo(x + dm, y);
+      g.lineTo(x, y + dm);
+      g.lineTo(x - dm, y);
+      g.closePath();
+      g.fillStyle = pal.paper;
+      g.fill();
+      g.stroke();
+      g.beginPath();
+      g.arc(x, y, lw * 1.4, 0, Math.PI * 2);
+      g.fillStyle = pal.accent;
+      g.fill();
+    };
+    const m = inset + gap / 2;
+    diamond(W / 2, m);
+    diamond(W / 2, H - m);
+    diamond(m, H / 2);
+    diamond(W - m, H / 2);
+    const sq = short * 0.026;
+    for (const [x, y] of [
+      [m, m],
+      [W - m, m],
+      [m, H - m],
+      [W - m, H - m],
+    ] as const) {
+      g.fillStyle = pal.paper;
+      g.fillRect(x - sq / 2, y - sq / 2, sq, sq);
+      g.strokeRect(x - sq / 2, y - sq / 2, sq, sq);
+      g.strokeRect(x - sq / 4, y - sq / 4, sq / 2, sq / 2);
+    }
+  } else if (kind === 'deco') {
+    // Stepped corners, twice over: a frame with its corners cut in, and a fine one inside it.
+    const path = (i: number, step: number) => {
+      const x0 = i, y0 = i, x1 = W - i, y1 = H - i;
+      g.beginPath();
+      g.moveTo(x0 + step, y0);
+      g.lineTo(x1 - step, y0);
+      g.lineTo(x1 - step, y0 + step / 2);
+      g.lineTo(x1 - step / 2, y0 + step / 2);
+      g.lineTo(x1 - step / 2, y0 + step);
+      g.lineTo(x1, y0 + step);
+      g.lineTo(x1, y1 - step);
+      g.lineTo(x1 - step / 2, y1 - step);
+      g.lineTo(x1 - step / 2, y1 - step / 2);
+      g.lineTo(x1 - step, y1 - step / 2);
+      g.lineTo(x1 - step, y1);
+      g.lineTo(x0 + step, y1);
+      g.lineTo(x0 + step, y1 - step / 2);
+      g.lineTo(x0 + step / 2, y1 - step / 2);
+      g.lineTo(x0 + step / 2, y1 - step);
+      g.lineTo(x0, y1 - step);
+      g.lineTo(x0, y0 + step);
+      g.lineTo(x0 + step / 2, y0 + step);
+      g.lineTo(x0 + step / 2, y0 + step / 2);
+      g.lineTo(x0 + step, y0 + step / 2);
+      g.closePath();
+      g.stroke();
+    };
+    path(inset, short * 0.06);
+    g.lineWidth = lw * 0.6;
+    path(inset + short * 0.016, short * 0.045);
   } else if (kind === 'arch') {
     const x0 = inset * 1.4;
     const x1 = W - inset * 1.4;
