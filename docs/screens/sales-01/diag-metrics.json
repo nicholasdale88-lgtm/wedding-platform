@@ -1,0 +1,59 @@
+{
+  "label": "diag",
+  "at": "2026-12-30T10:01:41.523Z",
+  "lcp": {
+    "home": {
+      "median": 2616,
+      "element": "IMG http://localhost:5173/marketing/sales-hero-phone-390.avif",
+      "runs": [
+        2615,
+        2616,
+        2649
+      ]
+    }
+  },
+  "cls": {
+    "home": {
+      "max": 0.071,
+      "runs": [
+        0.071,
+        0.071,
+        0.071
+      ],
+      "shifts": [
+        {
+          "at": 2897,
+          "value": 0.068,
+          "scrollY": 0,
+          "sources": [
+            "#text. 24,499 342x54 -> 23,496 343x54",
+            "#text. 24,547 342x101 -> 23,496 343x102",
+            "#text. 24,594 342x54 -> 23,592 343x54",
+            "DIV.flex flex-col items-center sm:flex-row sm:items-ce 39,768 312x76 -> 47,768 296x76"
+          ]
+        },
+        {
+          "at": 2944,
+          "value": 0.003,
+          "scrollY": 0,
+          "sources": [
+            "#text. 55,17 99x24 -> 55,16 95x24",
+            "#text. 23,594 343x54 -> 23,591 343x54",
+            "#text. 23,592 343x54 -> 23,591 343x54",
+            "DIV.flex flex-col items-center sm:flex-row sm:items-ce 47,768 296x76 -> 53,768 284x76"
+          ]
+        }
+      ]
+    }
+  },
+  "sideways": {
+    "375": 0,
+    "390": 0,
+    "1280": 0
+  },
+  "smallTaps": {
+    "375": [],
+    "390": [],
+    "1280": []
+  }
+}
