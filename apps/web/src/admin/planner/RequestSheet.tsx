@@ -1,5 +1,6 @@
 import { REQUEST_KIND_LABEL, REQUEST_KINDS, type RequestKind } from '@wp/shared';
 import { useEffect, useRef, useState } from 'react';
+import { JoinMeeting } from '../../lib/Meeting';
 import { requestsApi, type CoupleRequestRow } from '../../lib/api';
 import { H2, inputCls, Pill } from '../ui';
 
@@ -201,6 +202,7 @@ export function RequestsPanel({ wid, refresh }: { wid: string; refresh: number }
                       <li key={m.id} className={`max-w-[85%] py-2 px-3 rounded-[12px] text-[14px] whitespace-pre-line ${m.from === 'couple' ? 'self-end bg-[var(--adm-tint,#f3ecd6)]' : 'self-start bg-[#eef1e6]'}`}>
                         <span className="block text-[12px] text-[var(--adm-muted,#5b6a52)]">{m.from === 'couple' ? 'You' : r.vendor}</span>
                         {m.body}
+                        <JoinMeeting body={m.body} />
                       </li>
                     ))}
                   </ol>
