@@ -1011,15 +1011,35 @@ test('send-15 (3): /try on a phone: one bar along the bottom (Menu and Book your
   const problems = await watch(page);
   await page.goto('/try');
   await expect(page.getByRole('form', { name: 'Book your free trial' })).toBeVisible({ timeout: 20_000 });
-  const vh = page.viewportSize()!.height;
   const bar = page.getByRole('region', { name: 'Book your free trial' });
+  // send-24 item 11 (Sentinel): on the first screen the bar never covers a field (the date, the opt-in): it steps
+  // aside instead, and ← Back is in the header.
+  await page.waitForTimeout(400);
+  const covered = await page.evaluate(() => {
+    const bar = document.querySelector('[role="region"][aria-label="Book your free trial"]');
+    if (!bar) return [];
+    const top = bar.getBoundingClientRect().top;
+    return [...document.querySelectorAll<HTMLElement>('#trial input:not([aria-hidden="true"]), #trial button[type="submit"]')]
+      .map((el) => el.closest('label') ?? el)
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.height > 0 && r.bottom > top && r.top < window.innerHeight;
+      })
+      .map((el) => el.textContent?.trim().slice(0, 30));
+  });
+  expect(covered, 'fields under the bar on the first screen').toEqual([]);
+  await expect(page.getByRole('link', { name: '← Back' })).toBeVisible();
+  // Up at the top of the page, above the form, the bar is there.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 420 });
+  await page.waitForTimeout(400);
   await expect(bar).toBeVisible();
-  expect(Math.round((await bar.boundingBox())!.y + (await bar.boundingBox())!.height)).toBe(vh);
+  expect(Math.round((await bar.boundingBox())!.y + (await bar.boundingBox())!.height)).toBe(page.viewportSize()!.height);
   for (const el of [bar.getByRole('link', { name: 'Book your free trial' }), bar.getByRole('button', { name: 'Menu' })]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await bar.getByRole('button', { name: 'Menu' }).click();
   const sheet = page.getByRole('dialog', { name: 'Menu' });
   await expect(sheet.getByRole('link', { name: 'Start your wedding' })).toBeVisible();
-  expect(Math.round((await sheet.boundingBox())!.y + (await sheet.boundingBox())!.height)).toBe(vh);
+  expect(Math.round((await sheet.boundingBox())!.y + (await sheet.boundingBox())!.height)).toBe(page.viewportSize()!.height);
   await page.keyboard.press('Escape');
   await page.getByRole('form', { name: 'Book your free trial' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await expect(bar).toHaveCount(0);
@@ -1307,11 +1327,11 @@ test('send-21: every page ends clear of the bars along the bottom; the guest chi
   await expect(footer.getByRole('button', { name: 'Done' })).toBeVisible({ timeout: 10_000 });
   await expect(footer.getByRole('button', { name: 'Add another guest' })).toBeDisabled();
   if (mob) await expect(page.getByRole('dialog').getByText('RSVP', { exact: true })).toBeHidden();
-  // /try: on a phone the header is the logo (no Back); the bar steps aside at the form's fields.
+  // /try: on a phone the header has the logo and ← Back; the bar steps aside at the form's fields.
   await page.goto('/try');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
   if (mob) {
-    await expect(page.getByRole('link', { name: '← Back' })).toBeHidden();
+    await expect(page.getByRole('link', { name: '← Back' })).toBeVisible();
     await page.getByRole('checkbox').first().scrollIntoViewIfNeeded();
     await page.evaluate(() => {
       const c = document.querySelector('#trial input[type="checkbox"]') as HTMLElement;
