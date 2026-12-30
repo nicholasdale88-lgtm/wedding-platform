@@ -1949,7 +1949,7 @@ export const HEAD_ROLES = ['Maid of honour', 'Bridesmaid', 'Best man', 'Groomsma
 
 export const SIGN_FONTS = ['pinyon', 'vibes', 'parisienne', 'playfair', 'cormorant', 'cormorant-italic', 'sans'] as const;
 export const SIGN_SIZES = ['A6', 'A5', 'A4', 'A3', 'A2', 'A1'] as const;
-export const SIGN_BORDERS = ['none', 'line', 'double', 'corners', 'arch', 'dots'] as const;
+export const SIGN_BORDERS = ['none', 'line', 'double', 'corners', 'arch', 'dots', 'ornate', 'deco'] as const;
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i).or(z.literal(''));
 /** One piece of a sign, top to bottom: a small heading, a big script line, text, a rule, a list, a QR code, a gap. */
 export const SignBlock = z.object({
