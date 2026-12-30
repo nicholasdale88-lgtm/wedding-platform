@@ -46,6 +46,22 @@ describe('invitation page', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => vi.useRealTimers());
 
+  it('the dress code’s colour swatches (send-24 item 5): shown as the design has them, unless the couple switched them off', async () => {
+    const { unmount } = renderAt(`/w/alex-and-blair?g=${TOKEN}`, payload());
+    await screen.findByText('Dear Robin Hart & Sam Hart');
+    const shown = [...document.querySelectorAll<HTMLElement>('[data-dress-palette]')];
+    expect(shown).toHaveLength(3);
+    for (const el of shown) expect(el.style.display).not.toBe('none');
+    unmount();
+    renderAt(`/w/alex-and-blair?g=${TOKEN}`, payload({ content: { ...payload().content, dressPalette: false } }));
+    await screen.findByText('Dear Robin Hart & Sam Hart');
+    const off = [...document.querySelectorAll<HTMLElement>('[data-dress-palette]')];
+    expect(off).toHaveLength(3);
+    for (const el of off) expect(el.style.display).toBe('none');
+    // The rest of the dress code stays.
+    expect(document.querySelector('[data-screen-label="07 Dress Code"]')).not.toBeNull();
+  });
+
   it('greets the guests by name and shows the envelope until tapped', async () => {
     renderAt(`/w/alex-and-blair?g=${TOKEN}`, payload());
     expect(await screen.findByText('Dear Robin Hart & Sam Hart')).toBeInTheDocument();
