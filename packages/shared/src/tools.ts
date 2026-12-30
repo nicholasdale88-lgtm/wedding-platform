@@ -7,7 +7,7 @@
  * switches (no content.tools: the founders' own wedding among them) keeps everything on. Text messages also
  * need text credits bought: until then they stay hidden even when switched on (founders' weddings excepted).
  */
-export const TOOL_KEYS = ['texts', 'photos', 'party', 'seating', 'extraEvent', 'nightBefore', 'thankYou'] as const;
+export const TOOL_KEYS = ['texts', 'photos', 'party', 'seating', 'extraEvent', 'nightBefore', 'thankYou', 'saveTheDate'] as const;
 export type ToolKey = (typeof TOOL_KEYS)[number];
 export type Tools = Record<ToolKey, boolean>;
 
@@ -20,6 +20,7 @@ export const TOOL_LABEL: Record<ToolKey, string> = {
   extraEvent: 'Another event',
   nightBefore: 'A night-before page',
   thankYou: 'A thank-you page',
+  saveTheDate: 'Save the date cards',
 };
 
 /** One line under each, in plain words. */
@@ -31,10 +32,11 @@ export const TOOL_HINT: Record<ToolKey, string> = {
   extraEvent: 'Welcome drinks or a recovery brunch, on the same invitation.',
   nightBefore: 'A page guests open the night before: times, weather, where to go.',
   thankYou: 'A thank-you page with your photos, after the day.',
+  saveTheDate: 'You’re sending save the date cards: tick each invitation off in your guest list as it arrives.',
 };
 
-export const ALL_TOOLS_OFF: Tools = { texts: false, photos: false, party: false, seating: false, extraEvent: false, nightBefore: false, thankYou: false };
-export const ALL_TOOLS_ON: Tools = { texts: true, photos: true, party: true, seating: true, extraEvent: true, nightBefore: true, thankYou: true };
+export const ALL_TOOLS_OFF: Tools = { texts: false, photos: false, party: false, seating: false, extraEvent: false, nightBefore: false, thankYou: false, saveTheDate: false };
+export const ALL_TOOLS_ON: Tools = { texts: true, photos: true, party: true, seating: true, extraEvent: true, nightBefore: true, thankYou: true, saveTheDate: true };
 
 /** What a wedding has chosen (content.tools). None stored: a wedding from before the switches, everything on. */
 export function chosenTools(content: unknown): Tools {

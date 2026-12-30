@@ -256,6 +256,19 @@ export function Guests() {
     void addGuest();
   }, [adding, data]); // eslint-disable-line
 
+  // Save the date cards (send-24 item 3): switched on in Settings → What you're using, a tick for each invitation.
+  const std = !!overview?.tools?.on?.saveTheDate;
+  async function setSaveTheDate(g: Guest, received: boolean) {
+    setData((d) => d && { ...d, guests: d.guests.map((x) => (x.id === g.id ? { ...x, saveTheDateAt: received ? new Date().toISOString() : null } : x)) });
+    lastJson.current = '';
+    try {
+      await api.saveTheDate(wid, g.id, received);
+    } catch (e) {
+      toast((e as Error).message);
+    }
+    await changed();
+  }
+
   async function setInvited(g: Guest, invited: string[]) {
     // Shown at once; saved behind it (put back by the reload if the save fails).
     setData((d) => d && { ...d, guests: d.guests.map((x) => (x.id === g.id ? { ...x, invited } : x)) });
@@ -275,7 +288,7 @@ export function Guests() {
   // Guests: the places on invitations, at least one for each person named (as every page counts them).
   const seatsHeld = guests.reduce((n, g) => n + placesOf(g), 0);
   const kids = guests.reduce((n, g) => n + g.people.filter((p) => p.child).length, 0);
-  const cols = `minmax(200px,1.5fr) 128px ${events.length === 2 ? '118px ' : ''}${events.map(() => '104px').join(' ')} 84px ${questions.map(() => '82px').join(' ')} minmax(170px,1.4fr) 150px`;
+  const cols = `minmax(200px,1.5fr) 128px ${events.length === 2 ? '118px ' : ''}${events.map(() => '104px').join(' ')} 84px ${std ? '96px ' : ''}${questions.map(() => '82px').join(' ')} minmax(170px,1.4fr) 150px`;
 
   return (
     <div className="flex flex-col gap-[22px]">
@@ -503,6 +516,7 @@ export function Guests() {
                 {events.map((e) => <StatusPill key={e.key} invited={g.invited.includes(e.key)} attending={g.rsvp[e.key]?.attending} />)}
               </span>
               <TieChips g={g} />
+              {std && <span className="text-[12px] text-[var(--adm-muted,#5b6a52)]">{g.saveTheDateAt ? 'Save the date received ✓' : 'Save the date not received yet'}</span>}
               {g.people.some((p) => p.name.trim()) && contactGaps(g).length > 0 && <span className="text-[12px] font-semibold text-[#7a4a37]">{contactGaps(g).map((k) => GAP_LABEL[k]).join(' · ')}</span>}
             </button>
             {!picking && preview(g, 'absolute right-[2px] bottom-[12px] inline-flex')}
@@ -520,6 +534,7 @@ export function Guests() {
               {events.length === 2 && <span role="columnheader">Invited to</span>}
               {events.map((e) => <span role="columnheader" key={e.key}>{shortLabel(e.name)}</span>)}
               <span role="columnheader">Seats</span>
+              {std && <span role="columnheader">Save the date</span>}
               {questions.map((q) => <span role="columnheader" key={q.key}>{answerLabel(q.key)}</span>)}
               <span role="columnheader">Dietary</span>
               <span role="columnheader">Last text</span>
@@ -563,6 +578,18 @@ export function Guests() {
                 )}
                 {events.map((e) => <StatusPill key={e.key} invited={g.invited.includes(e.key)} attending={g.rsvp[e.key]?.attending} />)}
                 <span className="tabular-nums">{seats(g)}</span>
+                {std && (
+                  <label onClick={(e) => e.stopPropagation()} className="relative inline-flex items-center gap-2 min-h-[44px] text-[13px] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      aria-label={`Save the date received: ${g.people[0]?.name || 'New guest'}`}
+                      checked={!!g.saveTheDateAt}
+                      onChange={(e) => void setSaveTheDate(g, e.target.checked)}
+                      className="w-[20px] h-[20px] accent-[#33402f]"
+                    />
+                    {g.saveTheDateAt ? 'Received' : 'Not yet'}
+                  </label>
+                )}
                 {questions.map((q) => (
                   <span key={q.key} className="text-[13px]">{g.rsvp[q.event]?.attending ? shortAnswer(g.rsvp[q.event]?.answers[q.key]) : '–'}</span>
                 ))}

@@ -156,6 +156,8 @@ export interface Guest {
   rsvp: Record<string, Reply>;
   repliedAt: string | null;
   lastSms: { name: string; at: string; status: string } | null;
+  /** When its save the date card was ticked off as received (send-24 item 3), or null. */
+  saveTheDateAt?: string | null;
 }
 
 export interface GuestDetail {
@@ -260,6 +262,8 @@ export const api = {
 
   overview: (wid: string, event?: string) => request<Overview>(`${w(wid)}/overview${event ? `?event=${encodeURIComponent(event)}` : ''}`),
   guests: (wid: string) => request<{ events: EventInfo[]; guests: Guest[]; links?: Record<string, string> }>(`${w(wid)}/guests`),
+  /** Save the date cards (send-24 item 3): an invitation's card ticked off as received, or not. */
+  saveTheDate: (wid: string, id: string, received: boolean) => send<{ saveTheDateAt: string | null }>('PUT', `${w(wid)}/guests/${encodeURIComponent(id)}/save-the-date`, { received }),
   guest: (wid: string, id: string) => request<GuestDetail>(`${w(wid)}/guests/${id}`),
   /** A new guest; `invited` limits them to those events (added from inside an event). */
   addGuest: (wid: string, invited?: string[]) => send<GuestDetail>('POST', `${w(wid)}/guests`, invited ? { invited } : {}),
