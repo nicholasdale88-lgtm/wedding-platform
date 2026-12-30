@@ -2,7 +2,7 @@ import '@fontsource/cormorant-garamond/300.css';
 import '@fontsource/cormorant-garamond/300-italic.css';
 import '@fontsource/cormorant-garamond/400.css';
 import '@fontsource/cormorant-garamond/400-italic.css';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { gstWords, PLAN_PRICE_AUD } from '@wp/shared';
 import { rememberRef, useSite } from '../lib/site';
@@ -220,6 +220,23 @@ export function SalesPage() {
   const site = useSite();
   const fonts = useFirstScreenFonts();
   const words = { visibility: fonts ? 'visible' : 'hidden' } as const;
+  // The hero's still from the HTML (poster.js, the Pages middleware): taken away once this page's own hero photo
+  // has loaded (the same picture), or when the page goes.
+  const hero = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const still = document.querySelector('[data-sales-poster]');
+    if (!still) return;
+    const img = hero.current;
+    const drop = () => still.remove();
+    if (!img || img.complete) drop();
+    else img.addEventListener('load', drop, { once: true });
+    const cap = window.setTimeout(drop, 5000);
+    return () => {
+      window.clearTimeout(cap);
+      img?.removeEventListener('load', drop);
+      drop();
+    };
+  }, []);
   const navigate = useNavigate();
   // Prices name GST only once the business is registered for it (company portal → Money).
   const gst = !!site?.gst;
@@ -277,6 +294,7 @@ export function SalesPage() {
                 srcSet="/marketing/sales-hero-640.webp 640w, /marketing/sales-hero-960.webp 960w, /marketing/sales-hero-1280.webp 1280w"
                 sizes="(max-width: 1280px) 100vw, 1280px"
                 alt="A couple at a valley lookout at golden hour, foreheads together, the bride holding a native bouquet"
+                ref={hero}
                 width={1280}
                 height={720}
                 decoding="async"

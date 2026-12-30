@@ -6,7 +6,7 @@
 import { chromium } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { SALES_HERO_PRELOAD } from '../../web/poster.js';
+import { SALES_HERO_HEAD, SALES_HERO_PRELOAD, SALES_HERO_ROOT } from '../../web/poster.js';
 
 const BASE = process.env.BASE ?? 'http://localhost:5173';
 const LABEL = process.env.LABEL ?? 'after';
@@ -26,7 +26,7 @@ async function likeTheLiveSite(ctx) {
   await ctx.route(`${BASE}/`, async (route) => {
     if (route.request().resourceType() !== 'document') return route.continue();
     const res = await route.fetch();
-    await route.fulfill({ response: res, body: (await res.text()).replace('</head>', `${SALES_HERO_PRELOAD}</head>`) });
+    await route.fulfill({ response: res, body: (await res.text()).replace('</head>', `${SALES_HERO_PRELOAD}${SALES_HERO_HEAD}</head>`).replace('<div id="root">', `${SALES_HERO_ROOT}<div id="root">`) });
   });
 }
 
