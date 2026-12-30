@@ -266,7 +266,9 @@ export function SalesPage() {
             {/* Wider than 1,280 the photo isn't enlarged: its edges fade into the plum. */}
             <span aria-hidden className="absolute inset-y-0 right-0 w-[80px] hidden min-[1281px]:block" style={{ background: `linear-gradient(90deg, rgba(46,29,40,0), ${PLUM_DEEP})` }} />
           </div>
-          <div className="absolute z-[2] inset-x-0 bottom-[72px] sm:bottom-auto sm:top-[218px]">
+          {/* Placed from the top (not the bottom) at every width: when the headline's font arrives after the first paint
+              on a slow phone, the words reflow downwards and nothing above them moves (no layout shift). */}
+          <div className="absolute z-[2] inset-x-0 top-[462px] min-[376px]:top-[466px] sm:top-[218px]">
             <div className="max-w-[1280px] mx-auto px-6 sm:px-[64px] flex flex-col gap-4 sm:gap-6">
               <Eyebrow on="plum">Invitations · RSVPs · Seating</Eyebrow>
               <h1 id="hero-line" className="m-0 max-w-[640px] text-[44px] leading-[1.08] sm:text-[clamp(56px,6.25vw,80px)] sm:leading-[1.04] font-light" style={{ fontFamily: serif, color: IVORY }}>
