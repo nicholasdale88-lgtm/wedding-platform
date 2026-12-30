@@ -597,32 +597,7 @@ function TheCeremony({
         )}
       />
 
-      <section aria-label="Vows" className={card}>
-        <H2>Vows</H2>
-        <span className={small}>Write your own here. Keep yours private and only you will see them (your celebrant gets them from you).</span>
-        <div className="grid gap-4 md:grid-cols-2">
-          {(['p1', 'p2'] as const).map((side) => {
-            const v = doc.vows[side];
-            const hidden = v.private && !!v.by && v.by !== me;
-            return (
-              <div key={side} className="flex flex-col gap-2">
-                <strong className="text-[15px]">{names[side]}’s vows</strong>
-                {hidden ? (
-                  <span className={`${small} italic`}>Kept private by whoever wrote them.</span>
-                ) : (
-                  <>
-                    <textarea value={v.text} rows={6} maxLength={4000} onChange={(e) => put({ vows: { ...doc.vows, [side]: { ...v, text: e.target.value } } })} className={inputCls} />
-                    <label className="flex items-center gap-2 text-[14px]">
-                      <input type="checkbox" className={tick} checked={v.private} onChange={() => put({ vows: { ...doc.vows, [side]: { ...v, private: !v.private } } }, true)} />
-                      Private: only I can see these
-                    </label>
-                  </>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      <Vows doc={doc} names={names} me={me} put={put} />
 
       <Rows
         title="Music"
@@ -651,5 +626,41 @@ function TheCeremony({
         <textarea value={doc.notes} rows={3} maxLength={2000} onChange={(e) => put({ notes: e.target.value })} className={inputCls} placeholder="Anything else: names to say right, people to remember, the plan if it rains" />
       </section>
     </div>
+  );
+}
+
+/**
+ * The vows, each partner's (private vows isolation, send-24 item 1). Private vows are shown only to whoever wrote
+ * them: for anyone else the server sends no words (vowsFor), and here there's no box to type in or untick.
+ */
+export function Vows({ doc, names, me, put }: { doc: CeremonyDoc; names: Record<P, string>; me: string; put: (patch: Partial<CeremonyDoc>, now?: boolean) => void }) {
+  return (
+    <section aria-label="Vows" className={card}>
+      <H2>Vows</H2>
+      <span className={small}>Write your own here. Keep yours private and only you will see them (your celebrant gets them from you).</span>
+      <div className="grid gap-4 md:grid-cols-2">
+        {(['p1', 'p2'] as const).map((side) => {
+          const v = doc.vows[side];
+          // Someone else's private vows (or anyone's, until we know who's signed in): no words, no box, no untick.
+          const hidden = v.private && !!v.by && v.by !== me;
+          return (
+            <div key={side} className="flex flex-col gap-2">
+              <strong className="text-[15px]">{names[side]}’s vows</strong>
+              {hidden ? (
+                <span className={`${small} italic`}>Kept private by whoever wrote them.</span>
+              ) : (
+                <>
+                  <textarea aria-label={`${names[side]}’s vows`} value={v.text} rows={6} maxLength={4000} onChange={(e) => put({ vows: { ...doc.vows, [side]: { ...v, text: e.target.value } } })} className={inputCls} />
+                  <label className="flex items-center gap-2 text-[14px]">
+                    <input type="checkbox" className={tick} checked={v.private} onChange={() => put({ vows: { ...doc.vows, [side]: { ...v, private: !v.private } } }, true)} />
+                    Private: only I can see these
+                  </label>
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }

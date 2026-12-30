@@ -3,6 +3,7 @@ import seedJson from '../../../seed/sophie-nicholas.json';
 import type { Env } from '../src/env';
 import { createApp } from '../src/index';
 import { hashPasscode } from '../src/lib/auth';
+import { weddingBackup } from '../src/lib/backup';
 import { plannerNeedsYou } from '../src/routes/planner';
 import { buildSeed } from '../src/seed/build';
 import { testD1 } from './support/d1';
@@ -38,12 +39,15 @@ describe('planner: ceremony', () => {
       t.db.prepare(`INSERT INTO user (id, email, first_name, last_name, pass_hash, created_at) VALUES ('ucel', 'celebrant@example.com', 'Robin', 'Marsh', ?, ?)`).bind(await hashPasscode('celebrant-pass-1'), now),
       t.db.prepare(`INSERT INTO user (id, email, pass_hash, created_at) VALUES ('uview', 'viewer@example.com', ?, ?)`).bind(await hashPasscode('viewer-pass-1'), now),
       t.db.prepare(`INSERT INTO user (id, email, pass_hash, created_at) VALUES ('uout', 'outsider@example.com', ?, ?)`).bind(await hashPasscode('outsider-pass-1'), now),
+      t.db.prepare(`INSERT INTO user (id, email, pass_hash, created_at) VALUES ('upart', 'partner@example.com', ?, ?)`).bind(await hashPasscode('partner-pass-1'), now),
+      t.db.prepare(`INSERT INTO membership (wedding_id, user_id, role, relation) VALUES (?, 'upart', 'owner', 'partner')`).bind(wid),
       t.db.prepare(`INSERT INTO membership (wedding_id, user_id, role, relation) VALUES (?, 'ucel', 'viewer', 'celebrant')`).bind(wid),
       t.db.prepare(`INSERT INTO membership (wedding_id, user_id, role, relation) VALUES (?, 'uview', 'viewer', 'family')`).bind(wid),
     ]);
     cookies.celebrant = await login('celebrant@example.com', 'celebrant-pass-1');
     cookies.viewer = await login('viewer@example.com', 'viewer-pass-1');
     cookies.outsider = await login('outsider@example.com', 'outsider-pass-1');
+    cookies.partner = await login('partner@example.com', 'partner-pass-1');
   });
   afterEach(() => t.dispose());
 
@@ -85,6 +89,52 @@ describe('planner: ceremony', () => {
     expect(seen.ready).toEqual({ p1: true, p2: false });
     // An old version is refused (no one overwrites anyone).
     expect((await save('celebrant', { questionnaires: [q] }, 1)).status).toBe(409);
+  });
+
+  it('private vows isolation (send-24 item 1): each partner tries to read and change the other’s, by every way in; neither can', async () => {
+    const MINE = 'Owner’s secret words';
+    const THEIRS = 'Partner’s secret words';
+    // The owner writes p1, private; then the partner writes p2, private (each saving what they were shown).
+    expect((await save('owner', { vows: { p1: { text: MINE, private: true }, p2: { text: '' } } }, 0)).status).toBe(200);
+    const p = await read('partner');
+    expect(p.data.vows.p1).toMatchObject({ text: '', private: true });
+    expect((await save('partner', { ...p.data, vows: { ...p.data.vows, p2: { text: THEIRS, private: true } } }, p.version)).status).toBe(200);
+    const leaks = (body: string, who: 'owner' | 'partner') => (who === 'owner' ? body.includes(THEIRS) : body.includes(MINE));
+    for (const who of ['owner', 'partner'] as const) {
+      const other = who === 'owner' ? 'p2' : 'p1';
+      const own = who === 'owner' ? 'p1' : 'p2';
+      // Reading: the ceremony itself, and its copy for an event.
+      const doc = await read(who);
+      expect(doc.data.vows[own].text, `${who} sees their own`).toBe(who === 'owner' ? MINE : THEIRS);
+      expect(doc.data.vows[other].text, `${who} doesn't see the other's`).toBe('');
+      expect(leaks(JSON.stringify(doc), who)).toBe(false);
+      // A save that lost a race ("changed elsewhere"): its reply carries the doc, filtered.
+      const stale = await save(who, { ...doc.data, notes: 'x' }, doc.version - 1);
+      expect(stale.status).toBe(409);
+      expect(leaks(await stale.text(), who), `${who}: the conflict reply`).toBe(false);
+      // The backup download (any owner can download one).
+      const backup = await (await as(who, '/settings/backup')).text();
+      expect(backup.includes(who === 'owner' ? MINE : THEIRS), `${who}: their own vows are in their backup`).toBe(true);
+      expect(leaks(backup, who), `${who}: the backup`).toBe(false);
+      // Changing them: overwriting the words, making them not private, emptying them. All kept as they were.
+      for (const attempt of [{ text: 'Overwritten', private: true }, { text: 'Unhidden', private: false }, { text: '', private: false }]) {
+        const latest = await read(who);
+        const r = await save(who, { ...latest.data, vows: { ...latest.data.vows, [other]: attempt } }, latest.version);
+        expect([200, 409]).toContain(r.status);
+      }
+    }
+    // Every write by the other left both vows exactly as their writers left them.
+    expect((await read('owner')).data.vows.p1).toMatchObject({ text: MINE, private: true });
+    expect((await read('partner')).data.vows.p2).toMatchObject({ text: THEIRS, private: true });
+    // Others: the celebrant and a family viewer see neither; an outsider can't open it at all.
+    for (const who of ['celebrant', 'viewer']) {
+      const body = await (await as(who, '/planner/doc/ceremony')).text();
+      expect(body.includes(MINE) || body.includes(THEIRS), who).toBe(false);
+    }
+    expect((await as('outsider', '/planner/doc/ceremony')).status).toBe(404);
+    // The automatic backup (to the couple's own storage, asked for by no one) holds no private vows at all.
+    const auto = JSON.stringify(await weddingBackup(t.db, wid));
+    expect(auto.includes(MINE) || auto.includes(THEIRS)).toBe(false);
   });
 
   it('private vows are seen only by whoever wrote them, and survive others’ saves', async () => {

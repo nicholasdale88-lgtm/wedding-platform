@@ -191,7 +191,8 @@ export function settingsRoutes(deps: (env: Env) => EngineDeps) {
   app.get('/backup', requireMember('owner'), async (c) => {
     const db = c.env.DB;
     const id = wid(c);
-    const out = await weddingBackup(db, id);
+    // Someone else's private vows are never in it (send-24 item 1): only the person downloading's own.
+    const out = await weddingBackup(db, id, c.get('user').id);
     if (!out) return err(c, 404, 'not_found', 'Wedding not found.');
     const w = { slug: String(out.wedding.slug ?? 'wedding') };
     await db.prepare(`INSERT INTO audit (id, wedding_id, user_id, action, target, at) VALUES (?, ?, ?, 'backup.download', ?, ?)`)

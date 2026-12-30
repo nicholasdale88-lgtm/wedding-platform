@@ -1,5 +1,7 @@
+import { Ceremony, vowsFor } from '@wp/shared';
 import type { Env } from '../env';
 import { activeLinks, fileTo, type LinkRow } from '../photos/store';
+import { safeJson } from './security';
 
 /**
  * Backups. A wedding's backup is one JSON file: every table that belongs to it (found by its wedding_id,
@@ -31,7 +33,21 @@ const KNOWN = ['audit', 'board_post', 'campaign', 'event', 'inbox_email', 'invit
 
 const strip = (rows: Record<string, unknown>[]) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k, v]) => !SKIP_COLUMN.test(k) && !(v instanceof ArrayBuffer) && !ArrayBuffer.isView(v))));
 
-export async function weddingBackup(db: D1Database, weddingId: string) {
+/**
+ * The ceremony's private vows in a backup (send-24 item 1): only the words of whoever asked for it (`viewer`, their
+ * sign-in). An automatic backup (no one asked: it goes to the couple's own storage) holds no private vows at all;
+ * they stay in the app, seen only by whoever wrote them.
+ */
+function withoutOthersVows(rows: Record<string, unknown>[], viewer: string) {
+  return rows.map((r) => {
+    if (r.kind !== 'ceremony' || typeof r.data !== 'string') return r;
+    const parsed = Ceremony.safeParse(safeJson<unknown>(r.data, {}));
+    // A ceremony that doesn't read as one: its vows can't be told apart, so none of it goes out.
+    return { ...r, data: parsed.success ? JSON.stringify(vowsFor(parsed.data, viewer)) : '{}' };
+  });
+}
+
+export async function weddingBackup(db: D1Database, weddingId: string, viewer = '') {
   const w = await db.prepare(`SELECT * FROM wedding WHERE id = ?`).bind(weddingId).first<Record<string, unknown>>();
   if (!w) return null;
   // Every table with a wedding_id (Cloudflare's own tables left out before they're looked at).
@@ -69,7 +85,7 @@ export async function weddingBackup(db: D1Database, weddingId: string) {
     seating: { tables: take('seat_table'), areas: take('seat_area'), plans: take('seat_plan'), seats: take('seat'), published: take('seat_publish'), versions: take('seat_version') },
     sms: { out: take('sms_out'), in: take('sms_in') },
     media: take('media'),
-    planner: take('planner_doc'),
+    planner: withoutOthersVows(take('planner_doc'), viewer),
     more: data,
   };
 }
