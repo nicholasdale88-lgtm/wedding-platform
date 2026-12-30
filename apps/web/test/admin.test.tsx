@@ -339,6 +339,32 @@ describe('Overview', () => {
     expect(screen.getByRole('region', { name: 'Budget' })).toHaveTextContent('$5,000 paid · $12,000 committed · $30,000 budget');
   });
 
+  it('Budget (send-24 item 4): the totals first; the rest folded with a one-line summary; the lines by category, each with its count and total', async () => {
+    const doc = (data: unknown) => () => json(200, { data, version: 1 });
+    const line = (category: string, item: string, quote: number, paid = 0, due = '') => ({ category, item, estimate: 0, quote, paid, due, vendor: '', note: '', payer: '', perHead: 0 });
+    mockApi({
+      '/api/a/w/w1/planner/doc/budget': doc({ total: 30000, guests: 80, lines: [line('Venue', 'Venue hire', 12000, 5000, '2099-01-10'), line('Flowers', 'Bouquets', 900), line('Venue', 'Chairs', 600)] }),
+      '/api/a/w/w1/planner/doc/vendors': doc({ list: [] }),
+      '/api/a/w/w1/overview': () => json(200, { ...overviewFixture, focus: 'wedding' }),
+    });
+    renderAt('/admin/w1/wedding/planner?view=budget');
+    const totals = await screen.findByRole('region', { name: 'Totals' }, { timeout: 8000 });
+    expect(within(totals).getByText('$13,500')).toBeInTheDocument(); // committed
+    // Folded, each with its summary: nothing overdue, so Still owing is folded too.
+    for (const [title, line2] of [['Saving up', /what’s still to pay/], ['Your plan', /\$30,000, split by category/], ['What if', /Priced for 80 guests/], ['Where it’s going', /\$13,500 committed/], ['Still owing', /\$[\d,]+/]] as const) {
+      const summary = screen.getByText(title, { selector: 'summary span' }).closest('summary')!;
+      expect(summary.textContent).toMatch(line2);
+      expect((summary.parentElement as HTMLDetailsElement).open, title).toBe(false);
+    }
+    // The lines, by category: Venue (2 lines) and Flowers, open while there are only a few.
+    const lines = screen.getByRole('region', { name: 'Budget lines' });
+    const venue = within(lines).getByText('Venue', { selector: 'summary span' }).closest('details')!;
+    expect(venue.open).toBe(true);
+    expect(venue.querySelector('summary')!.textContent).toMatch(/2 lines · \$12,600 · \$5,000 paid/);
+    expect(within(venue).getAllByLabelText('Remove line')).toHaveLength(2);
+    expect(within(lines).getByText('Flowers', { selector: 'summary span' }).closest('summary')!.textContent).toMatch(/1 line · \$900/);
+  });
+
   it('Home: the first screen is Next 3 things and Coming up; the rest is folded under More on Home (remembered)', async () => {
     localStorage.clear();
     mockApi({ '/api/a/w/w1/overview': () => json(200, { ...overviewFixture, focus: 'wedding' }) });

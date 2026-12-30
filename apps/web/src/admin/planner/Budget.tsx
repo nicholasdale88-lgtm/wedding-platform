@@ -1,5 +1,5 @@
 import { BUDGET_SPLIT, dateIn, moneyOf, savingsPlan, splitOf, standardLines, withSchedules, type SavingsEntry, type Budget as BudgetDoc, type BudgetLine, type Vendors as VendorsDoc } from '@wp/shared';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError, plannerApi } from '../../lib/api';
 import { useUnsavedChanges } from '../leave';
 import { BudgetImport } from './BudgetImport';
@@ -16,6 +16,25 @@ import { H2, inputCls, Pill, useToast } from '../ui';
 const aud = (n: number) => new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 }).format(n || 0);
 const cost = (l: BudgetLine) => l.quote || l.estimate; // what it will cost: the quote once there is one
 const BLANK: BudgetLine = { category: 'Other', item: '', estimate: 0, quote: 0, paid: 0, due: '', vendor: '', note: '', payer: '', perHead: 0 };
+/**
+ * One part of the budget, folded (send-24 item 4): its name and a one-line summary, the detail inside. The page's
+ * first screen is the totals and the lines; everything else is a tap away.
+ */
+function Fold({ title, line, open = false, children }: { title: string; line?: ReactNode; open?: boolean; children: ReactNode }) {
+  return (
+    <details open={open} className="group">
+      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-baseline justify-between gap-3 flex-wrap min-h-[44px] py-2 border-b border-[var(--adm-line,#e2d7bc)]">
+        <span className="font-display font-medium text-[20px]">{title}</span>
+        <span className="flex items-baseline gap-3 text-[13px] text-[var(--adm-muted,#5b6a52)]">
+          {line}
+          <span aria-hidden className="inline-block transition-transform group-open:rotate-180">▾</span>
+        </span>
+      </summary>
+      <div className="pt-3 flex flex-col gap-3">{children}</div>
+    </details>
+  );
+}
+
 const PALETTE = ['#5d6b47', '#b39563', '#8a9670', '#7a4a37', '#3d5f92', '#c8a46a', '#46543a', '#9aa9c8', '#a06a52', '#6d7a47', '#d3c6a4', '#2f3d5c'];
 
 function Money({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
@@ -38,6 +57,7 @@ export function Budget() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [vendors, setVendors] = useState<VendorsDoc['list']>([]);
+  const grouped = useRef<string[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -136,6 +156,14 @@ export function Budget() {
   const cats = [...new Set([...BUDGET_SPLIT.map((x) => x.category), ...b.lines.map((l) => l.category)])];
   const colour = (cat: string) => PALETTE[Math.max(0, cats.indexOf(cat)) % PALETTE.length]!;
   const today = dateIn(overview?.wedding.timezone);
+  // The lines by category, in the order each category first appears; a line with no category under "Other". Grouped
+  // by the categories as last saved, so a line never jumps to another group while its category is being typed.
+  if (!dirty) grouped.current = b.lines.map((l) => l.category.trim() || 'Other');
+  const lineGroups = [...b.lines.reduce((m, l, i) => {
+    const k = grouped.current[i] ?? (l.category.trim() || 'Other');
+    m.set(k, [...(m.get(k) ?? []), i]);
+    return m;
+  }, new Map<string, number[]>())];
 
   return (
     <div className="flex flex-col gap-6">
@@ -167,6 +195,7 @@ export function Budget() {
         ))}
       </section>
 
+      <Fold title="Saving up" line="For what’s still to pay">
       <SavingUp
         entries={b.savings?.entries ?? []}
         owing={sums.owing.map((l) => ({ label: l.vendor || l.item || l.category, due: l.due, amount: Math.max(0, cost(l) - l.paid) }))}
@@ -176,7 +205,9 @@ export function Budget() {
         busy={saving}
         onChange={(entries, done) => void saveWith({ ...b, savings: { entries } }, done)}
       />
+      </Fold>
 
+      <Fold title="Your plan" line={b.total ? `${aud(b.total)}, split by category` : 'Enter your total first'}>
       <Plan
         b={b}
         guests={headcount}
@@ -190,10 +221,14 @@ export function Budget() {
           toast(`${add.length} standard lines added from your budget${headcount ? ` and ${headcount} guests` : ''}. Change any of them below, then save.`);
         }}
       />
+      </Fold>
 
-      <WhatIf guests={headcount} lines={b.lines} committed={sums.committed} total={b.total} setGuests={setGuests} saved={b.guests} />
+      <Fold title="What if" line={headcount ? `Priced for ${headcount} guests` : 'Guests and per-guest costs'}>
+        <WhatIf guests={headcount} lines={b.lines} committed={sums.committed} total={b.total} setGuests={setGuests} saved={b.guests} />
+      </Fold>
 
       {b.total > 0 && (
+        <Fold title="Where it’s going" line={`${aud(sums.committed)} committed`}>
         <section aria-label="Where the money goes" className="flex flex-col gap-3 p-4 rounded-[16px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)]">
           <div className="flex justify-between items-baseline flex-wrap gap-2">
             <H2>Where it's going</H2>
@@ -224,9 +259,11 @@ export function Budget() {
             ))}
           </div>
         </section>
+        </Fold>
       )}
 
       {payers.length > 1 && (
+        <Fold title="Who’s paying" line={`${payers.length} paying`}>
         <section aria-label="Who's paying" className="flex flex-col gap-2 p-4 rounded-[16px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)]">
           <H2>Who’s paying</H2>
           {payers.map(([who, x]) => (
@@ -239,9 +276,11 @@ export function Budget() {
             </div>
           ))}
         </section>
+        </Fold>
       )}
 
       {commitments.length > 0 && (
+        <Fold title="Commitments" line={`${commitments.length} booked ${commitments.length === 1 ? 'vendor' : 'vendors'}`}>
         <section aria-label="Commitments" className="flex flex-col gap-2">
           <div className="flex justify-between items-baseline gap-2 flex-wrap">
             <H2>Commitments</H2>
@@ -291,9 +330,15 @@ export function Budget() {
             </div>
           ))}
         </section>
+        </Fold>
       )}
 
       {sums.owing.length > 0 && (
+        <Fold
+          title="Still owing"
+          open={sums.owing.some((l) => !!l.due && l.due < today)}
+          line={`${aud(sums.owing.reduce((n, l) => n + Math.max(0, cost(l) - l.paid), 0))}${sums.owing.some((l) => !!l.due && l.due < today) ? ' · some overdue' : ''}`}
+        >
         <section aria-label="Still owing" className="flex flex-col gap-2">
           <H2>Still owing</H2>
           {sums.owing.map((l, i) => (
@@ -309,6 +354,7 @@ export function Budget() {
             </div>
           ))}
         </section>
+        </Fold>
       )}
 
       <section aria-label="Budget lines" className="flex flex-col gap-3">
@@ -335,81 +381,102 @@ export function Budget() {
             <option key={c} value={c} />
           ))}
         </datalist>
-        {b.lines.map((l, i) => (
-          <div key={i} className="grid gap-2 p-3 rounded-[12px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)] grid-cols-2 md:grid-cols-[1fr_1.2fr_.8fr_.7fr_.8fr_.8fr_1fr_1fr_.8fr_auto] items-end">
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
-              Category
-              <input list="budget-cats" value={l.category} onChange={(e) => setLine(i, { category: e.target.value })} className={inputCls} />
-            </label>
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
-              What
-              <input value={l.item} onChange={(e) => setLine(i, { item: e.target.value })} className={inputCls} />
-            </label>
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
-              {l.perHead > 0 ? `Estimate (${aud(l.perHead)} × ${headcount})` : 'Estimate'}
-              {l.perHead > 0 ? (
-                <span className={`${inputCls} text-right tabular-nums bg-[var(--adm-tint,#f3ecd6)]`}>{aud(l.estimate)}</span>
-              ) : (
-                <Money label="Estimate" value={l.estimate} onChange={(estimate) => setLine(i, { estimate })} />
-              )}
-            </label>
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
-              Per guest
-              <Money label="Per guest" value={l.perHead} onChange={(perHead) => setLine(i, { perHead })} />
-            </label>
-            {scheduled(l) ? (
-              <>
-                <span className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
-                  Quote
-                  <span className={`${inputCls} text-right tabular-nums bg-[var(--adm-tint,#f3ecd6)]`}>{aud(shown[i]?.quote ?? l.quote)}</span>
-                </span>
-                <span className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
-                  Paid
-                  <span className={`${inputCls} text-right tabular-nums bg-[var(--adm-tint,#f3ecd6)]`}>{aud(shown[i]?.paid ?? l.paid)}</span>
-                </span>
-                <span className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
-                  Next due (from Payments)
-                  <span className={`${inputCls} bg-[var(--adm-tint,#f3ecd6)]`}>{shown[i]?.due ? new Date(`${shown[i]!.due}T00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: '2-digit' }) : '—'}</span>
-                </span>
-              </>
-            ) : (
-              <>
-                <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
-                  Quote
-                  <Money label="Quote" value={l.quote} onChange={(quote) => setLine(i, { quote })} />
-                </label>
-                <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
-                  Paid
-                  <Money label="Paid" value={l.paid} onChange={(paid) => setLine(i, { paid })} />
-                </label>
-                <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
-                  Rest due
-                  <input type="date" value={l.due} onChange={(e) => setLine(i, { due: e.target.value })} className={inputCls} />
-                </label>
-              </>
-            )}
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
-              Vendor
-              <select value={vendors.find((v) => v.name.trim().toLowerCase() === l.vendor.trim().toLowerCase())?.name ?? ''} onChange={(e) => setLine(i, { vendor: e.target.value })} className={inputCls}>
-                <option value="">None yet</option>
-                {vendors
-                  .filter((v) => v.status !== 'declined')
-                  .map((v) => (
-                    <option key={v.id} value={v.name}>
-                      {v.name}
-                      {v.status === 'booked' ? ' (booked)' : ''}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
-              Paid by
-              <input list="budget-payers" placeholder="Us" value={l.payer} onChange={(e) => setLine(i, { payer: e.target.value })} className={inputCls} />
-            </label>
-            <button type="button" aria-label="Remove line" onClick={() => edit({ ...b, lines: b.lines.filter((_, j) => j !== i) })} className="w-9 h-9 mb-[2px] rounded-full border border-[var(--adm-line,#c6b794)] bg-transparent cursor-pointer text-[#7a4a37] justify-self-end">
-              ×
-            </button>
-          </div>
+        {/* The lines by category (send-24 item 4), each folded to its count and total; all open while there are only a few. */}
+        {lineGroups.map(([cat, idx]) => (
+          <details key={cat} open={b.lines.length <= 6 || idx.some((i) => !b.lines[i]!.item.trim() && !cost(b.lines[i]!))} className="group rounded-[14px] border border-[var(--adm-line,#e2d7bc)]">
+            <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-baseline justify-between gap-3 flex-wrap min-h-[44px] px-3 py-2">
+              <span className="font-medium text-[15px]">{cat}</span>
+              <span className="flex items-baseline gap-3 text-[13px] text-[var(--adm-muted,#5b6a52)] tabular-nums">
+                {idx.length} {idx.length === 1 ? 'line' : 'lines'} · {aud(idx.reduce((n, i) => n + cost(b.lines[i]!), 0))}
+                {idx.some((i) => b.lines[i]!.paid) ? ` · ${aud(idx.reduce((n, i) => n + b.lines[i]!.paid, 0))} paid` : ''}
+                <span aria-hidden className="inline-block transition-transform group-open:rotate-180">▾</span>
+              </span>
+            </summary>
+            <div className="flex flex-col gap-2 px-2 pb-2">
+              {idx.map((i) => {
+                const l = b.lines[i]!;
+                return (
+                <div key={i} className="grid gap-2 p-3 rounded-[12px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)] grid-cols-2 md:grid-cols-[1fr_1.2fr_.8fr_.7fr_.8fr_.8fr_1fr_1fr_.8fr_auto] items-end">
+                  <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
+                    Category
+                    <input list="budget-cats" value={l.category} onChange={(e) => setLine(i, { category: e.target.value })} className={inputCls} />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
+                    What
+                    <input value={l.item} onChange={(e) => setLine(i, { item: e.target.value })} className={inputCls} />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
+                    {l.perHead > 0 ? `Estimate (${aud(l.perHead)} × ${headcount})` : 'Estimate'}
+                    {l.perHead > 0 ? (
+                      <span className={`${inputCls} text-right tabular-nums bg-[var(--adm-tint,#f3ecd6)]`}>{aud(l.estimate)}</span>
+                    ) : (
+                      <Money label="Estimate" value={l.estimate} onChange={(estimate) => setLine(i, { estimate })} />
+                    )}
+                  </label>
+                  <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
+                    Per guest
+                    <Money label="Per guest" value={l.perHead} onChange={(perHead) => setLine(i, { perHead })} />
+                  </label>
+                  {scheduled(l) ? (
+                    <>
+                      <span className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
+                        Quote
+                        <span className={`${inputCls} text-right tabular-nums bg-[var(--adm-tint,#f3ecd6)]`}>{aud(shown[i]?.quote ?? l.quote)}</span>
+                      </span>
+                      <span className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
+                        Paid
+                        <span className={`${inputCls} text-right tabular-nums bg-[var(--adm-tint,#f3ecd6)]`}>{aud(shown[i]?.paid ?? l.paid)}</span>
+                      </span>
+                      <span className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
+                        Next due (from Payments)
+                        <span className={`${inputCls} bg-[var(--adm-tint,#f3ecd6)]`}>{shown[i]?.due ? new Date(`${shown[i]!.due}T00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: '2-digit' }) : '—'}</span>
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
+                        Quote
+                        <Money label="Quote" value={l.quote} onChange={(quote) => setLine(i, { quote })} />
+                      </label>
+                      <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
+                        Paid
+                        <Money label="Paid" value={l.paid} onChange={(paid) => setLine(i, { paid })} />
+                      </label>
+                      <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
+                        Rest due
+                        <input type="date" value={l.due} onChange={(e) => setLine(i, { due: e.target.value })} className={inputCls} />
+                      </label>
+                    </>
+                  )}
+                  <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
+                    Vendor
+                    <select value={vendors.find((v) => v.name.trim().toLowerCase() === l.vendor.trim().toLowerCase())?.name ?? ''} onChange={(e) => setLine(i, { vendor: e.target.value })} className={inputCls}>
+                      <option value="">None yet</option>
+                      {vendors
+                        .filter((v) => v.status !== 'declined')
+                        .map((v) => (
+                          <option key={v.id} value={v.name}>
+                            {v.name}
+                            {v.status === 'booked' ? ' (booked)' : ''}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-[12px] text-[var(--adm-muted,#5b6a52)]">
+                    Paid by
+                    <input list="budget-payers" placeholder="Us" value={l.payer} onChange={(e) => setLine(i, { payer: e.target.value })} className={inputCls} />
+                  </label>
+                  <button type="button" aria-label="Remove line" onClick={() => {
+                      grouped.current = grouped.current.filter((_, j) => j !== i);
+                      edit({ ...b, lines: b.lines.filter((_, j) => j !== i) });
+                    }} className="w-9 h-9 mb-[2px] rounded-full border border-[var(--adm-line,#c6b794)] bg-transparent cursor-pointer text-[#7a4a37] justify-self-end">
+                    ×
+                  </button>
+                </div>
+                );
+              })}
+            </div>
+          </details>
         ))}
         <Pill kind="dashed" className="self-start" onClick={() => edit({ ...b, lines: [...b.lines, { ...BLANK }] })}>
           + Add a line
