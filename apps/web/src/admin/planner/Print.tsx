@@ -33,6 +33,8 @@ export function Print() {
   const [pages, setPages] = useState<PagesData | null>(null);
   const [seating, setSeating] = useState<SeatingData | null>(null);
   const [kind, setKind] = useState<Kind | null>(null);
+  // send-24 item 7: a look for the cards (a double frame with a little diamond, an arch, or plain), in the invitation's colours.
+  const [look, setLook] = useState<Look>('framed');
   const [party, setParty] = useState<PartyData | null>(null);
   const [vendors, setVendors] = useState<VendorsDoc['list']>([]);
   const [budgetLines, setBudgetLines] = useState<BudgetDoc['lines']>([]);
@@ -170,7 +172,7 @@ export function Print() {
         })}
       </div>
       {kind && (
-        <PrintSheet onClose={() => setKind(null)}>
+        <PrintSheet onClose={() => setKind(null)} look={look} onLook={setLook} palette={palette}>
           {kind === 'welcome' && (
             <section className="pp pp-a3 flex flex-col items-center justify-center text-center gap-[10mm]">
               <div className="pp-small">Welcome to the wedding of</div>
@@ -390,8 +392,27 @@ const CHART_PER_PAGE = 135;
 const aud0 = (n: number) => new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 }).format(n || 0);
 const chunk = <T,>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
+type Look = 'framed' | 'arch' | 'simple';
+const LOOKS: [Look, string][] = [
+  ['framed', 'Framed'],
+  ['arch', 'Arch'],
+  ['simple', 'Simple'],
+];
+
 /** A full-screen preview of the pages; Print sends only the pages to the printer. */
-function PrintSheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+function PrintSheet({
+  onClose,
+  children,
+  look,
+  onLook,
+  palette,
+}: {
+  onClose: () => void;
+  children: ReactNode;
+  look: Look;
+  onLook: (l: Look) => void;
+  palette: { paper: string; ink: string; accent: string; soft: string };
+}) {
   useEffect(() => {
     document.documentElement.classList.add('printing');
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -406,6 +427,19 @@ function PrintSheet({ onClose, children }: { onClose: () => void; children: Reac
       <style>{PRINT_CSS}</style>
       <div className="pp-bar sticky top-0 z-10 flex justify-between items-center gap-3 py-3 px-5 bg-[#33402f] text-[#f3ecd6]">
         <span className="text-[14px]">Preview. Print, or choose “Save as PDF” in the print dialog.</span>
+        <span role="group" aria-label="Look" className="flex gap-1">
+          {LOOKS.map(([l, label]) => (
+            <button
+              key={l}
+              type="button"
+              aria-pressed={look === l}
+              onClick={() => onLook(l)}
+              className={`min-h-[44px] px-4 rounded-full text-[14px] cursor-pointer border ${look === l ? 'bg-[#f3ecd6] text-[#33402f] border-[#f3ecd6]' : 'bg-transparent text-[#f3ecd6] border-[#8d9a83]'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </span>
         <span className="flex gap-2">
           <button type="button" onClick={() => window.print()} className="py-2 px-4 rounded-full border-0 bg-[var(--adm-tint,#f3ecd6)] text-[var(--adm-ink,#33402f)] text-[14px] font-medium cursor-pointer">
             Print
@@ -415,24 +449,43 @@ function PrintSheet({ onClose, children }: { onClose: () => void; children: Reac
           </button>
         </span>
       </div>
-      <div className="pp-pages flex flex-col items-center gap-6 py-6">{children}</div>
+      <div
+        data-look={look}
+        className={`pp-pages pp-look-${look} flex flex-col items-center gap-6 py-6`}
+        style={{ ['--pp-paper' as string]: palette.paper, ['--pp-ink' as string]: palette.ink, ['--pp-accent' as string]: palette.accent, ['--pp-soft' as string]: palette.soft }}
+      >
+        {children}
+      </div>
     </div>
   );
 }
 
 // Page sizes, fonts and print rules (only the pages print; the admin and the bar don't).
 const PRINT_CSS = `
-.pp { background: #fffdf8; color: #33402f; box-shadow: 0 6px 24px rgba(0,0,0,.25); padding: 16mm; box-sizing: border-box; overflow: hidden; break-after: page; position: relative; }
-.pp::before { content: ''; position: absolute; inset: 7mm; border: 0.5mm solid #c8a46a; pointer-events: none; }
+.pp { background: var(--pp-paper, #fffdf8); color: var(--pp-ink, #33402f); box-shadow: 0 6px 24px rgba(0,0,0,.25); padding: 16mm; box-sizing: border-box; overflow: hidden; break-after: page; position: relative; }
+.pp::before { content: ''; position: absolute; inset: 7mm; border: 0.5mm solid var(--pp-accent, #c8a46a); pointer-events: none; }
 .pp-a3 { width: 297mm; height: 420mm; page: a3; }
 .pp-a4 { width: 210mm; height: 297mm; padding: 0; page: a4; }
 .pp-a4::before { display: none; }
 .pp-a5 { width: 148mm; height: 210mm; page: a5; }
-.pp-script { font-family: 'Pinyon Script', cursive; color: #33402f; }
+.pp-script { font-family: 'Pinyon Script', cursive; color: var(--pp-ink, #33402f); }
 .pp-serif { font-family: 'Cormorant Garamond', Georgia, serif; }
 .pp-small { font-family: 'DM Sans', system-ui, sans-serif; font-size: 3.4mm; letter-spacing: .3em; text-transform: uppercase; font-weight: 600; color: #6b6558; }
-.pp-rule { width: 30mm; height: 0.5mm; background: #c8a46a; }
-.pp-place { border: 0.2mm dashed #d8cfb8; }
+.pp-rule { width: 30mm; height: 0.5mm; background: var(--pp-accent, #c8a46a); }
+.pp-place { border: 0.2mm dashed #d8cfb8; position: relative; }
+/* Looks (send-24 item 7). Framed: a double frame, and a rule with a diamond in the middle. */
+.pp-look-framed .pp-a3::before, .pp-look-framed .pp-a5::before { border: 1.4mm double var(--pp-accent, #c8a46a); }
+.pp-look-framed .pp-place::before, .pp-look-arch .pp-place::before { content: ''; position: absolute; inset: 4mm; pointer-events: none; }
+.pp-look-framed .pp-place::before { border: 1mm double var(--pp-accent, #c8a46a); }
+.pp-look-framed .pp-rule, .pp-look-arch .pp-rule { width: 44mm; height: 3mm; background: linear-gradient(var(--pp-accent, #c8a46a), var(--pp-accent, #c8a46a)) center / 100% 0.3mm no-repeat; position: relative; }
+.pp-look-framed .pp-rule::after, .pp-look-arch .pp-rule::after { content: ''; position: absolute; left: 50%; top: 50%; width: 2.2mm; height: 2.2mm; background: var(--pp-paper, #fffdf8); border: 0.3mm solid var(--pp-accent, #c8a46a); transform: translate(-50%, -50%) rotate(45deg); }
+/* Arch: the frame rises to a rounded top, like a window. */
+.pp-look-arch .pp-a3::before, .pp-look-arch .pp-a5::before { border-radius: 50% 50% 2mm 2mm / 24% 24% 2mm 2mm; }
+.pp-look-arch .pp-place::before { border: 0.4mm solid var(--pp-accent, #c8a46a); border-radius: 50% 50% 1.5mm 1.5mm / 28% 28% 1.5mm 1.5mm; }
+/* A folded escort card: the frame is on the front half only. */
+.pp-look-framed .pp-tent::before, .pp-look-arch .pp-tent::before { top: calc(50% + 3mm); }
+/* Simple: one fine line, no ornaments. */
+.pp-look-simple .pp-place { border-style: dashed; }
 /* Escort cards: a dotted fold line across the middle; the name and table sit on the front half. */
 .pp-tent { position: relative; }
 .pp-tent::after { content: ''; position: absolute; left: 4mm; right: 4mm; top: 50%; border-top: 0.2mm dotted #d8cfb8; }
