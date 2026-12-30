@@ -44,7 +44,7 @@ test('a vendor’s partner code: a bad code and a reused code are refused, the v
   expect(res.status(), await res.text()).toBe(200);
   const wid = ((await res.json()) as { weddingId: string }).weddingId;
   await page.goto(`/admin/${wid}/settings?view=plan`);
-  const card = page.getByRole('region', { name: 'Upgrade' }).first();
+  const card = page.getByRole('region', { name: 'Go live' }).first();
   await expect(card).toBeVisible({ timeout: 20_000 });
   await card.getByRole('button', { name: 'Have a promo code?' }).click();
   const box = card.getByLabel('Promo code');

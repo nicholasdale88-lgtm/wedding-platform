@@ -238,19 +238,36 @@ export function GoLive({ compact = false }: { compact?: boolean }) {
   const [busy, setBusy] = useState('');
   const [card, setCard] = useState<boolean | null>(null);
   const [textsOk, setTextsOk] = useState(false);
+  // A discount code (send-22: a vendor's partner code, or one of ours), checked by the server before paying; a
+  // vendor's code they arrived with (their link) is filled in and checked straight away.
+  const [codeOpen, setCodeOpen] = useState(() => !!savedCode());
+  const [code, setCode] = useState(() => savedCode());
+  const [deal, setDeal] = useState<{ cents: number; off: number; code: string } | null>(null);
+  const [codeProblem, setCodeProblem] = useState('');
+  const applyCode = async () => {
+    setCodeProblem('');
+    if (!code.trim()) return;
+    try {
+      setDeal(await api.promo(wid, 'complete', code.trim()));
+    } catch (e) {
+      setDeal(null);
+      setCodeProblem((e as Error).message);
+    }
+  };
   useEffect(() => {
     let live = true;
     void cardStatus(wid).then((on) => live && setCard(on));
+    if (savedCode() && !paid) void applyCode();
     return () => {
       live = false;
     };
-  }, [wid]);
+  }, [wid]); // eslint-disable-line
   if (paid) return null;
   const choose = async (what: 'basic' | 'essentials' | 'complete') => {
     setBusy(what);
     try {
       if (card) {
-        const { url } = await api.checkout(wid, what, '', true);
+        const { url } = await api.checkout(wid, what, deal?.code ?? '', true);
         window.location.assign(url);
         return;
       }
@@ -282,10 +299,39 @@ export function GoLive({ compact = false }: { compact?: boolean }) {
               {info.name} · {info.price}
             </span>
             <span className="text-[12px] text-[var(--adm-muted,#5b6a52)]">{what}</span>
-            <span className="text-[12px] underline">{busy === k ? 'Opening…' : card ? `Pay ${dollars(PRICE_CENTS.complete)}` : 'Ask for a payment link'}</span>
+            <span className="text-[12px] underline">{busy === k ? 'Opening…' : card ? `Pay ${dollars(deal ? deal.cents : PRICE_CENTS.complete)}` : 'Ask for a payment link'}</span>
           </button>
         ))}
       </div>
+      {deal ? (
+        <span className="text-[14px] text-[#3d4a2f] font-semibold">
+          Code {deal.code}: {dollars(deal.off)} off{deal.cents === 0 ? ', so it’s free' : ''}.
+        </span>
+      ) : codeOpen ? (
+        <span className="flex gap-2 items-center flex-wrap">
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            onKeyDown={(e) => e.key === 'Enter' && void applyCode()}
+            placeholder="Promo code"
+            aria-label="Promo code"
+            maxLength={24}
+            className="min-h-[44px] px-3 rounded-[10px] border border-[var(--adm-line,#d3c6a4)] bg-white text-[15px] w-[180px] uppercase"
+          />
+          <button type="button" onClick={() => void applyCode()} className="min-h-[44px] px-5 rounded-full border border-[#33402f] bg-white text-[15px] font-semibold cursor-pointer">
+            Apply
+          </button>
+        </span>
+      ) : (
+        <button type="button" onClick={() => setCodeOpen(true)} className="self-start min-h-[44px] p-0 border-0 bg-transparent underline cursor-pointer text-[14px] text-[var(--adm-ink,#33402f)]">
+          Have a promo code?
+        </button>
+      )}
+      {codeProblem && (
+        <span role="alert" className="text-[14px] text-[#7a4a37]">
+          {codeProblem}
+        </span>
+      )}
     </section>
   );
 }
