@@ -12,7 +12,7 @@ import { isVendorDemo } from '../try/vendorDemo';
 import { RecommendButton } from '../admin/planner/Recs';
 import { VendorKit } from './VendorKit';
 import { VendorProposals } from './FeeProposal';
-import { VendorShell, type VendorPlace } from './VendorShell';
+import { coloursOf, VendorShell, type VendorPlace } from './VendorShell';
 import { VendorLookPanel } from './VendorLookPanel';
 
 /**
@@ -249,12 +249,21 @@ export function ListingPage() {
         </div>
       </Frame>
     );
+  // send-24 item 9: their page in their colours, with the layout and the cover photo they chose.
+  const profile = v.look?.profile ?? { layout: 'classic' as const, cover: 0, brand: true };
+  const accent = v.look && profile.brand ? coloursOf({ ...DEFAULT_VENDOR_LOOK, palette: v.look.palette, colour: v.look.colour }).accent : INK;
+  const cover = Math.min(profile.cover, Math.max(0, v.photos.length - 1));
+  const photos = v.photos.length ? [v.photos[cover]!, ...v.photos.filter((_, i) => i !== cover)] : [];
+  const shown = profile.layout === 'minimal' ? photos.slice(0, 1) : photos;
   return (
     <Frame title={v.name}>
+      {profile.layout === 'gallery' && photos[0] && (
+        <img data-testid="profile-cover" src={photos[0]} alt={`${v.name}, photo 1`} className="block w-full mt-4 aspect-[21/9] object-cover rounded-[18px] bg-[#efe6d3]" />
+      )}
       <Link to={`/vendors?category=${v.category}&region=${v.region}`} className="inline-block pt-2 text-[14px]" style={{ color: SOFT }}>
         ‹ More {VENDOR_SEARCH[v.category]?.label.toLowerCase() ?? 'vendors'} in {where(v.region)}
       </Link>
-      <div className="grid gap-8 md:grid-cols-[1.4fr_1fr] pt-4">
+      <div data-layout={profile.layout} className="grid gap-8 md:grid-cols-[1.4fr_1fr] pt-4">
         <section className="flex flex-col gap-4 min-w-0">
           <div>
             {v.logo && (
@@ -265,9 +274,14 @@ export function ListingPage() {
             <span className="block text-[13px] tracking-[.14em] uppercase" style={{ color: SOFT }}>
               {what(v.category)} · {where(v.region)}
             </span>
-            <h1 className="m-0 text-[clamp(34px,6vw,52px)] leading-[1.05] font-normal" style={{ fontFamily: serif }}>
+            <h1 className="m-0 text-[clamp(34px,6vw,52px)] leading-[1.05] font-normal" style={{ fontFamily: serif, color: accent }}>
               {v.name}
             </h1>
+            {v.look?.tagline && (
+              <p className="m-0 mt-1 text-[18px] italic" style={{ fontFamily: serif, color: SOFT }}>
+                {v.look.tagline}
+              </p>
+            )}
             <div className="flex gap-4 flex-wrap text-[15px] mt-2">
               {v.priceFrom > 0 && <strong className="font-semibold">From {aud(v.priceFrom)}</strong>}
               {v.booked > 0 && <span style={{ color: SOFT }}>Booked by {v.booked} {v.booked === 1 ? 'couple' : 'couples'} planning with {BRAND}</span>}
@@ -278,11 +292,12 @@ export function ListingPage() {
               )}
             </div>
           </div>
-          {v.photos.length > 0 && (
-            <div className="grid gap-2 grid-cols-2">
-              {v.photos.map((p, i) => (
-                <img key={p} src={p} alt={`${v.name}, photo ${i + 1}`} loading="lazy" className={`w-full object-cover rounded-[12px] bg-[#efe6d3] ${i === 0 ? 'col-span-2 aspect-[16/9]' : 'aspect-square'}`} />
-              ))}
+          {(profile.layout === 'gallery' ? shown.slice(1) : shown).length > 0 && (
+            <div className={`grid gap-2 ${profile.layout === 'gallery' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
+              {(profile.layout === 'gallery' ? shown.slice(1) : shown).map((p, i) => {
+                const n = profile.layout === 'gallery' ? i + 2 : i + 1;
+                return <img key={p} src={p} alt={`${v.name}, photo ${n}`} loading="lazy" className={`w-full object-cover rounded-[12px] bg-[#efe6d3] ${profile.layout !== 'gallery' && i === 0 ? 'col-span-2 aspect-[16/9]' : 'aspect-square'}`} />;
+              })}
             </div>
           )}
           {v.about && <p className="m-0 text-[16px] leading-[1.6] whitespace-pre-line">{v.about}</p>}
@@ -301,17 +316,17 @@ export function ListingPage() {
           <Packages list={v.packages ?? []} />
           <div className="flex gap-3 flex-wrap">
             {v.phone && (
-              <a href={`tel:${v.phone.replace(/[^\d+]/g, '')}`} className="py-[10px] px-5 rounded-full border no-underline" style={{ borderColor: INK, color: INK }}>
+              <a href={`tel:${v.phone.replace(/[^\d+]/g, '')}`} className="py-[10px] px-5 rounded-full border-0 no-underline text-[#fbf8f2]" style={{ background: accent }}>
                 Call {v.contactName ? v.contactName.split(' ')[0] : 'them'}
               </a>
             )}
             {v.website && (
-              <a href={v.website} target="_blank" rel="noopener noreferrer" className="py-[10px] px-5 rounded-full border no-underline" style={{ borderColor: INK, color: INK }}>
+              <a href={v.website} target="_blank" rel="noopener noreferrer" className="py-[10px] px-5 rounded-full border no-underline" style={{ borderColor: accent, color: accent }}>
                 Website
               </a>
             )}
             {v.instagram && (
-              <a href={`https://instagram.com/${encodeURIComponent(v.instagram)}`} target="_blank" rel="noopener noreferrer" className="py-[10px] px-5 rounded-full border no-underline" style={{ borderColor: INK, color: INK }}>
+              <a href={`https://instagram.com/${encodeURIComponent(v.instagram)}`} target="_blank" rel="noopener noreferrer" className="py-[10px] px-5 rounded-full border no-underline" style={{ borderColor: accent, color: accent }}>
                 Instagram
               </a>
             )}
@@ -1573,6 +1588,7 @@ export function VendorHomePage() {
       {tab === 'look' && (
         <VendorLookPanel
           name={l.name}
+          photos={l.photos}
           logo={logo}
           saved={look}
           onPreview={setPreview}

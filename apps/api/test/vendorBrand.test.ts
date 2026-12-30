@@ -78,4 +78,20 @@ describe('vendor brand: logo and look', () => {
     await t.db.prepare(`UPDATE vendor_listing SET look = 'not json'`).run();
     expect(((await (await call('/a/vendor')).json()) as { listing: { look: { palette: string } } }).listing.look.palette).toBe('forest');
   });
+
+  it('their public page (send-24 item 9): layout, cover photo and colours show to visitors; their menu choices never do', async () => {
+    const look = { palette: 'plum', tagline: 'Garden flowers', hidden: ['proposals'], bar: ['home', 'quotes'], profile: { layout: 'gallery', cover: 2, brand: true } };
+    expect((await call('/a/vendor/look', { method: 'PUT', body: JSON.stringify(look) })).status).toBe(200);
+    for (const profile of [{ layout: 'poster' }, { cover: 6 }, { brand: 'yes' }, { css: 'x' }])
+      expect((await call('/a/vendor/look', { method: 'PUT', body: JSON.stringify({ profile }) })).status, JSON.stringify(profile)).toBe(400);
+    await t.db.prepare(`UPDATE vendor_listing SET approved_at = '2026-11-20T00:00:00.000Z'`).run();
+    const slug = ((await (await call('/a/vendor')).json()) as { listing: { slug: string } }).listing.slug;
+    const page = (await (await call(`/directory/v/${slug}`, {}, '')).json()) as { look: Record<string, unknown> };
+    expect(page.look).toEqual({ palette: 'plum', tagline: 'Garden flowers', logoShape: 'square', profile: { layout: 'gallery', cover: 2, brand: true } });
+    // An older saved look (before item 9) gets the standard page.
+    await t.db.prepare(`UPDATE vendor_listing SET look = '{"palette":"ocean"}'`).run();
+    const old = (await (await call(`/directory/v/${slug}`, {}, '')).json()) as { look: { palette: string; profile: unknown } };
+    expect(old.look.palette).toBe('ocean');
+    expect(old.look.profile).toEqual({ layout: 'classic', cover: 0, brand: true });
+  });
 });

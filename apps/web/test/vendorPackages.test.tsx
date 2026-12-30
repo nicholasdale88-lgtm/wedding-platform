@@ -75,4 +75,25 @@ describe('a vendor’s packages', () => {
     expect(await screen.findByRole('heading', { name: 'Wildflower Studio' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Packages' })).toBeNull();
   });
+
+  it('their page wears their look (send-24 item 9): the gallery cover first, their tagline, their colour', async () => {
+    const photos = ['https://example.com/a.jpg', 'https://example.com/b.jpg', 'https://example.com/c.jpg'];
+    serve({ ...listing, slug: 'looked', photos, look: { palette: 'plum', tagline: 'Garden flowers', logoShape: 'square', profile: { layout: 'gallery', cover: 2, brand: true } } });
+    show('looked');
+    const cover = await screen.findByTestId('profile-cover');
+    expect(cover).toHaveAttribute('src', 'https://example.com/c.jpg');
+    expect(screen.getByText('Garden flowers')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Wildflower Studio' })).toHaveStyle({ color: '#7a3b4f' });
+    expect(screen.getAllByRole('img', { name: /Wildflower Studio, photo/ }).map((i) => i.getAttribute('src'))).toEqual(['https://example.com/c.jpg', 'https://example.com/a.jpg', 'https://example.com/b.jpg']);
+  });
+
+  it('Simple shows only the cover photo; without their colours the name stays in ink', async () => {
+    const photos = ['https://example.com/a.jpg', 'https://example.com/b.jpg'];
+    serve({ ...listing, slug: 'simple', photos, look: { palette: 'plum', tagline: '', logoShape: 'square', profile: { layout: 'minimal', cover: 1, brand: false } } });
+    show('simple');
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByTestId('profile-cover')).toBeNull();
+    expect(screen.getAllByRole('img', { name: /Wildflower Studio, photo/ }).map((i) => i.getAttribute('src'))).toEqual(['https://example.com/b.jpg']);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveStyle({ color: '#33402f' });
+  });
 });
