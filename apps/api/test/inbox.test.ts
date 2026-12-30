@@ -78,6 +78,24 @@ ${pdf}
     expect(vendors.data.list[0]!.status).toBe('quoted');
   });
 
+  it('a guest writing from the email on their invitation is them, even when a vendor shares their email’s domain (stress step 12q)', async () => {
+    await call('/inbox/settings/address', { method: 'PUT', body: JSON.stringify({ address: 'hello@ourwedding.example' }) });
+    await call('/planner/doc/vendors', { method: 'PUT', headers: { 'If-Match': '0' }, body: JSON.stringify({ list: [{ id: 'v1', name: 'Valley Blooms', category: 'Florist', email: 'blooms@workplace.example' }] }) });
+    const inv = await t.db.prepare(`SELECT id FROM invitation WHERE wedding_id = ? AND deleted_at IS NULL LIMIT 1`).bind(wid).first<{ id: string }>();
+    await t.db.prepare(`UPDATE invitation SET email = 'sam@workplace.example' WHERE id = ?`).bind(inv!.id).run();
+    await mail('From: Sam <sam@workplace.example>\nSubject: Parking?\n\nIs there parking?');
+    // Someone else at the vendor's domain is still the vendor; an internet provider's address isn't a domain match.
+    await mail('From: Jo <jo@workplace.example>\nSubject: Flowers\n\nHello from the shop');
+    await call('/planner/doc/vendors', { method: 'PUT', headers: { 'If-Match': '1' }, body: JSON.stringify({ list: [{ id: 'v1', name: 'Valley Blooms', category: 'Florist', email: 'blooms@iinet.net.au' }] }) });
+    await mail('From: Kim <kim@iinet.net.au>\nSubject: Hi there\n\nHello');
+    type List = { emails: { subject: string; kind: string; invitationId: string | null; vendor: string | null }[] };
+    const list = (await (await call('/inbox')).json()) as List;
+    const by = (s: string) => list.emails.find((e) => e.subject === s)!;
+    expect(by('Parking?')).toMatchObject({ kind: 'guest', invitationId: inv!.id, vendor: null });
+    expect(by('Flowers')).toMatchObject({ kind: 'vendor', vendor: 'Valley Blooms' });
+    expect(by('Hi there').kind).toBe('other');
+  });
+
   it('insights: replies per event (adding up), groups, and what guests are doing', async () => {
     const r = await call('/insights');
     expect(r.status).toBe(200);

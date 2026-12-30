@@ -22,7 +22,7 @@ import { changeDoc, readDoc } from './planner';
  * and copies to the couple's own inbox whose replies come back here and go out from the wedding's address.
  */
 
-const FREE_MAIL = /@(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|bigpond|optusnet|aol|proton|protonmail)\./i;
+const FREE_MAIL = /@(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|bigpond|optusnet|aol|proton|protonmail|iinet|internode|westnet|tpg|ozemail|dodo)\./i;
 const QUOTEY = /quote|quotation|proposal|invoice|estimate|pricing|package|price list/i;
 const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic'];
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -33,15 +33,16 @@ export async function sortEmail(db: D1Database, weddingId: string, from: string,
   const vendors = (await readDoc(db, weddingId, 'vendors', '')).data.list;
   const addr = from.trim().toLowerCase();
   const dom = domainOf(addr);
-  const vendor =
-    vendors.find((v) => v.email.trim().toLowerCase() === addr) ??
-    (dom && !FREE_MAIL.test(addr) ? vendors.find((v) => (v.email && domainOf(v.email) === dom) || (v.website && domainOf(v.website) === dom)) : undefined);
-  if (vendor) return { kind: 'vendor' as const, vendor };
-  // A guest whose email is on their invitation.
+  // Their exact email first (a vendor's, then the one on a guest's invitation); only then a vendor's own web
+  // domain, so a guest who shares a domain with a vendor (a work address, an internet provider's) is still them.
+  const exact = vendors.find((v) => v.email.trim().toLowerCase() === addr);
+  if (exact) return { kind: 'vendor' as const, vendor: exact };
   const byEmail = addr
     ? await db.prepare(`SELECT id FROM invitation WHERE wedding_id = ? AND deleted_at IS NULL AND lower(email) = ? LIMIT 1`).bind(weddingId, addr).first<{ id: string }>()
     : null;
   if (byEmail) return { kind: 'guest' as const, invitationId: byEmail.id };
+  const vendor = dom && !FREE_MAIL.test(addr) ? vendors.find((v) => (v.email && domainOf(v.email) === dom) || (v.website && domainOf(v.website) === dom)) : undefined;
+  if (vendor) return { kind: 'vendor' as const, vendor };
   const n = norm(name);
   if (n) {
     const guest = await db

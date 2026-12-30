@@ -178,7 +178,7 @@ describe('wedding email: sending', () => {
     const ready = ((await (await call('/inbox/invitations')).json()) as { ready: number }).ready;
     expect(ready).toBeGreaterThan(2);
     const n = Math.min(ready, 40); // the day's allowance
-    const rs = (await Promise.all([1, 2, 3].map(() => post('/inbox/invitations', {}).then((r) => r.json())))) as { sent: number; left: number }[];
+    const rs = (await Promise.all([1, 2, 3].map(async () => (await post('/inbox/invitations', {})).json()))) as { sent: number; left: number }[];
     expect(rs.reduce((a, r) => a + r.sent, 0)).toBe(n);
     const to = sent.map((s) => s.to[0]!);
     expect(new Set(to).size).toBe(to.length);
