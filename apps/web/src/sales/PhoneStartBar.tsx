@@ -22,6 +22,8 @@ export function PhoneStartBar({ cta, formId, price, menu, title, ink, paper }: {
   }, [formId]);
   // send-21: it also steps aside whenever it would cover one of the form's fields (one in the bottom 96px of the
   // screen, where the bar sits) or while a field has the focus, so it never covers a field or the opt-in.
+  // Sentinel (send-24 item 11): on the first screen too (it used to stay there, over /try's date and opt-in);
+  // the page's header keeps a way back.
   const [overField, setOverField] = useState(false);
   useEffect(() => {
     const form = document.getElementById(formId);
@@ -38,14 +40,14 @@ export function PhoneStartBar({ cta, formId, price, menu, title, ink, paper }: {
             if (e.isIntersecting) under.add(e.target);
             else under.delete(e.target);
           }
-          setOverField((under.size > 0 && window.scrollY > 0) || form.contains(document.activeElement));
+          setOverField(under.size > 0 || form.contains(document.activeElement));
         },
         { rootMargin: `-${Math.max(0, window.innerHeight - 96)}px 0px 0px 0px` },
       );
       for (const f of fields) io.observe(f);
     };
     watch();
-    const focus = () => setOverField((under.size > 0 && window.scrollY > 0) || form.contains(document.activeElement));
+    const focus = () => setOverField(under.size > 0 || form.contains(document.activeElement));
     window.addEventListener('resize', watch);
     window.addEventListener('scroll', focus, { passive: true });
     form.addEventListener('focusin', focus);

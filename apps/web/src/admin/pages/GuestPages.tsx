@@ -324,6 +324,9 @@ export function GuestPages() {
       </div>
 
       <div className="flex gap-2 flex-wrap items-center">
+        {/* Sentinel (send-24 item 11): with one page there's nothing to switch to, and the row pushed "3 Extras" under
+            the Preview bar on a phone's first screen. It shows once there's a night-before or thank-you page too. */}
+        {pages.length > 1 && (
         <nav aria-label="Setup" className={subNavCls}>
           {pages.map((p) => (
             <button
@@ -337,6 +340,7 @@ export function GuestPages() {
             </button>
           ))}
         </nav>
+        )}
         <Label text="Preview as" className="!flex-row items-center gap-2 ml-auto">
           <select value={sample?.token ?? (asEvents ? pv : '')} onChange={(e) => setParam('as', e.target.value || (laterEvent ? 'none' : ''))} className={`${inputCls} !py-2 min-h-[44px] sm:min-h-0`}>
             <option value="">{page === 'invitation' ? 'Someone without their link' : 'A sample guest'}</option>
