@@ -15,12 +15,24 @@ const SOFT = '#5b6a52';
 const serif = "'Cormorant Garamond', Georgia, serif";
 const input = 'w-full py-2 px-3 rounded-[10px] border border-[#d3c6a4] bg-white text-[16px]';
 const aud = (n: number) => `$${Math.round(n).toLocaleString('en-AU')}`;
-/** A typed amount as whole dollars ("$1,200" → 1200); blank or nonsense → null. */
-const dollars = (s: string): number | null => {
+/**
+ * A typed amount, read the same way in the box, the live total and what's sent (send-24 item 6): whole dollars
+ * ("$1,200" or "1200.00" → 1200). Cents, a minus sign or anything that isn't a number is a problem to fix, never
+ * quietly rounded, made positive or counted as $0. Blank → null.
+ */
+type Amount = { ok: true; n: number } | { ok: false; why: string } | null;
+export function amountOf(s: string): Amount {
   const t = s.replace(/[$,\s]/g, '');
   if (!t) return null;
+  if (t.startsWith('-')) return { ok: false, why: 'Amounts can’t be below $0.' };
+  if (!/^\d+(\.\d+)?$/.test(t)) return { ok: false, why: 'Numbers only, like 1200.' };
+  if (/\.\d*[1-9]/.test(t)) return { ok: false, why: 'Whole dollars only (no cents).' };
   const n = Number(t);
-  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+  return n > 1_000_000 ? { ok: false, why: 'That amount is too big.' } : { ok: true, n };
+}
+const dollars = (s: string): number | null => {
+  const a = amountOf(s);
+  return a && a.ok ? a.n : null;
 };
 
 type Line = { key: number; what: string; amount: string };
@@ -61,16 +73,27 @@ export function FeeProposalBuilder({
   const [copied, setCopied] = useState(false);
 
   const total = lines.reduce((a, l) => a + (dollars(l.amount) ?? 0), 0);
+  // What's wrong with an amount, shown as it's typed (and the total says so, rather than counting it as $0).
+  const lineProblem = (l: Line) => {
+    const a = amountOf(l.amount);
+    return a && !a.ok ? a.why : '';
+  };
+  const badLines = lines.some((l) => lineProblem(l));
+  const depAmount = amountOf(deposit);
+  const depositProblem = depAmount && !depAmount.ok ? depAmount.why : depAmount && depAmount.n > total ? 'The deposit can’t be more than the total.' : '';
+  // Start from: a package fills in the line, the title and its note; "A blank proposal" clears all three.
   const fromPackage = (name: string) => {
     setStart(name);
     const p = packages.find((x) => x.name === name);
     if (!p) {
       setLines([line()]);
+      setTitle('');
+      setNote('');
       return;
     }
     setLines([line(`${p.name}${unitNote(p)}`, p.price ? String(p.price) : '')]);
-    if (!title.trim()) setTitle(p.name);
-    if (p.includes.length) setNote(`Includes: ${p.includes.join(', ')}.`);
+    setTitle(p.name);
+    setNote(p.includes.length ? `Includes: ${p.includes.join(', ')}.` : '');
   };
   const change = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
@@ -80,7 +103,10 @@ export function FeeProposalBuilder({
     if (!title.trim()) return setProblem('Give the proposal a title.');
     if (!ready.length) return setProblem('Add at least one line.');
     if (ready.some((l) => !l.what.trim())) return setProblem('Say what each line is for.');
+    const wrong = ready.find((l) => lineProblem(l));
+    if (wrong) return setProblem(`Line ${lines.indexOf(wrong) + 1}: ${lineProblem(wrong)}`);
     if (ready.some((l) => dollars(l.amount) === null)) return setProblem('Add an amount to each line (whole dollars).');
+    if (depositProblem) return setProblem(depositProblem);
     const dep = deposit.trim() ? dollars(deposit) : 0;
     if (dep === null) return setProblem('Check the deposit (whole dollars).');
     const body = { title: title.trim(), lines: ready.map((l) => ({ what: l.what.trim(), amount: dollars(l.amount)! })), deposit: dep, validUntil, note: note.trim() };
@@ -123,7 +149,7 @@ export function FeeProposalBuilder({
             onClick={() => {
               void navigator.clipboard?.writeText(sent.link).then(() => setCopied(true), () => setCopied(false));
             }}
-            className="py-2 px-4 min-h-[40px] rounded-full border-0 bg-[#33402f] text-[#fbf8f2] text-[14px] font-semibold cursor-pointer"
+            className="py-2 px-4 min-h-[44px] rounded-full border-0 bg-[#33402f] text-[#fbf8f2] text-[14px] font-semibold cursor-pointer"
           >
             {copied ? 'Copied' : 'Copy link'}
           </button>
@@ -131,7 +157,7 @@ export function FeeProposalBuilder({
             See it as they will
           </a>
         </div>
-        <button type="button" onClick={onClose} className="self-start p-0 border-0 bg-transparent underline cursor-pointer text-[14px] min-h-[40px]" style={{ color: INK }}>
+        <button type="button" onClick={onClose} className="self-start px-1 border-0 bg-transparent underline cursor-pointer text-[14px] min-h-[44px]" style={{ color: INK }}>
           Done
         </button>
       </section>
@@ -150,7 +176,7 @@ export function FeeProposalBuilder({
         <h3 className="m-0 text-[22px] font-normal" style={{ fontFamily: serif, color: INK }}>
           {revise ? `Revision ${revise.revision + 1} for ${toName}` : `A fee proposal for ${toName}`}
         </h3>
-        <button type="button" onClick={onClose} className="p-0 border-0 bg-transparent underline cursor-pointer text-[14px]" style={{ color: INK }}>
+        <button type="button" onClick={onClose} className="inline-flex items-center min-h-[44px] min-w-[44px] px-2 border-0 bg-transparent underline cursor-pointer text-[14px]" style={{ color: INK }}>
           Cancel
         </button>
       </div>
@@ -182,23 +208,31 @@ export function FeeProposalBuilder({
           What’s included, and what each costs
         </legend>
         {lines.map((l, i) => (
-          <div key={l.key} className="flex gap-2 items-center">
-            <input aria-label={`Line ${i + 1}`} value={l.what} maxLength={200} onChange={(e) => change(l.key, { what: e.target.value })} placeholder="Bridal bouquet" className={`${input} flex-[3_1_0]`} style={{ color: INK }} />
-            <input aria-label={`Line ${i + 1} amount`} value={l.amount} inputMode="numeric" onChange={(e) => change(l.key, { amount: e.target.value })} placeholder="$0" className={`${input} flex-[1_1_0] min-w-[84px] text-right`} style={{ color: INK }} />
+          <div key={l.key} className="flex flex-col gap-1">
+          {/* A line's name has room to read (about 25 characters) in a narrow enquiry panel too: the amount wraps under it. */}
+          <div className="flex gap-2 items-center flex-wrap">
+            <input aria-label={`Line ${i + 1}`} value={l.what} maxLength={200} onChange={(e) => change(l.key, { what: e.target.value })} placeholder="Bridal bouquet" className={`${input} flex-[3_1_15rem] min-w-0`} style={{ color: INK }} />
+            <input aria-label={`Line ${i + 1} amount`} aria-invalid={!!lineProblem(l)} value={l.amount} inputMode="numeric" onChange={(e) => change(l.key, { amount: e.target.value })} placeholder="$0" className={`${input} flex-[1_1_6rem] min-w-[84px] text-right`} style={{ color: INK, borderColor: lineProblem(l) ? '#a3472f' : undefined }} />
             <button
               type="button"
               aria-label={`Remove line ${i + 1}`}
               disabled={lines.length === 1}
               onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
-              className="flex-none w-10 h-10 rounded-full border border-[#c6b794] bg-white text-[18px] leading-none cursor-pointer disabled:opacity-40"
+              className="flex-none w-11 h-11 rounded-full border border-[#c6b794] bg-white text-[18px] leading-none cursor-pointer disabled:opacity-40"
               style={{ color: INK }}
             >
               ×
             </button>
           </div>
+          {lineProblem(l) && (
+            <span role="alert" className="text-[13px] text-[#7a4a37]">
+              {lineProblem(l)}
+            </span>
+          )}
+          </div>
         ))}
         {lines.length < 30 && (
-          <button type="button" onClick={() => setLines((ls) => [...ls, line()])} className="self-start py-2 px-4 min-h-[40px] rounded-full border border-[#c6b794] bg-white text-[14px] cursor-pointer" style={{ color: INK }}>
+          <button type="button" onClick={() => setLines((ls) => [...ls, line()])} className="self-start py-2 px-4 min-h-[44px] rounded-full border border-[#c6b794] bg-white text-[14px] cursor-pointer" style={{ color: INK }}>
             Add a line
           </button>
         )}
@@ -208,13 +242,18 @@ export function FeeProposalBuilder({
           Total{revise && revise.total !== total ? ` (was ${aud(revise.total)})` : ''}
         </span>
         <span data-testid="proposal-total" className="text-[28px]" style={{ fontFamily: serif, color: INK }}>
-          {aud(total)}
+          {badLines ? <span className="text-[15px] text-[#7a4a37]" style={{ fontFamily: 'inherit' }}>Check the amounts</span> : aud(total)}
         </span>
       </p>
       <div className="flex gap-3 flex-wrap">
         <label className="flex flex-col gap-1 text-[13px] flex-[1_1_140px]" style={{ color: SOFT }}>
           Deposit
-          <input value={deposit} inputMode="numeric" onChange={(e) => setDeposit(e.target.value)} placeholder="$0" className={input} style={{ color: INK }} />
+          <input value={deposit} inputMode="numeric" aria-invalid={!!depositProblem} onChange={(e) => setDeposit(e.target.value)} placeholder="$0" className={input} style={{ color: INK, borderColor: depositProblem ? '#a3472f' : undefined }} />
+          {depositProblem && (
+            <span role="alert" className="text-[13px] text-[#7a4a37]">
+              {depositProblem}
+            </span>
+          )}
         </label>
         <label className="flex flex-col gap-1 text-[13px] flex-[1_1_160px]" style={{ color: SOFT }}>
           Valid until
@@ -230,7 +269,7 @@ export function FeeProposalBuilder({
           {problem}
         </p>
       )}
-      <button type="submit" disabled={busy} className="self-start py-[10px] px-6 min-h-[44px] rounded-full border-0 bg-[#33402f] text-[#fbf8f2] text-[15px] font-semibold cursor-pointer disabled:opacity-60">
+      <button type="submit" disabled={busy || badLines || !!depositProblem} className="self-start py-[10px] px-6 min-h-[44px] rounded-full border-0 bg-[#33402f] text-[#fbf8f2] text-[15px] font-semibold cursor-pointer disabled:opacity-60">
         {busy ? 'Sending…' : `${revise ? 'Send the revision' : 'Send the proposal'} (${aud(total)})`}
       </button>
     </form>
@@ -313,19 +352,19 @@ export function VendorProposals({ packages = [] }: { packages?: ListingPackage[]
                   <button
                     type="button"
                     onClick={() => setRevising(p.id)}
-                    className={p.status === 'changes' ? 'py-2 px-4 min-h-[40px] rounded-full border-0 bg-[#33402f] text-[#fbf8f2] text-[14px] font-semibold cursor-pointer' : 'p-0 border-0 bg-transparent underline cursor-pointer text-[14px] min-h-[40px]'}
+                    className={p.status === 'changes' ? 'py-2 px-4 min-h-[44px] rounded-full border-0 bg-[#33402f] text-[#fbf8f2] text-[14px] font-semibold cursor-pointer' : 'px-1 border-0 bg-transparent underline cursor-pointer text-[14px] min-h-[44px]'}
                     style={p.status === 'changes' ? undefined : { color: INK }}
                   >
                     Send a revision
                   </button>
                 )}
-                <a href={p.link} target="_blank" rel="noreferrer" className="inline-flex items-center min-h-[40px]" style={{ color: INK }}>
+                <a href={p.link} target="_blank" rel="noreferrer" className="inline-flex items-center min-h-[44px]" style={{ color: INK }}>
                   Open it
                 </a>
                 <button
                   type="button"
                   onClick={() => void navigator.clipboard?.writeText(p.link).then(() => setCopied(p.id), () => setCopied(''))}
-                  className="p-0 border-0 bg-transparent underline cursor-pointer text-[14px] min-h-[40px]"
+                  className="p-0 border-0 bg-transparent underline cursor-pointer text-[14px] min-h-[44px]"
                   style={{ color: INK }}
                 >
                   {copied === p.id ? 'Copied' : 'Copy the link'}
