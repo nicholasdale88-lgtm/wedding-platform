@@ -64,6 +64,21 @@ describe('own phone', () => {
     expect((await ready()).ready).toHaveLength(18);
   });
 
+  it('a "Sent, next" retried after a busy answer that came once it had landed is told it\u2019s done (stress seed 20261230, wedding 332)', async () => {
+    await call('/own-phone/send-via', { method: 'PUT', body: JSON.stringify({ sendVia: 'phone' }) });
+    await runEmailCampaigns(env, deps(env));
+    const first = (await ready()).ready;
+    // The page's retry, with the same Idempotency-Key, is told it's done; a separate tap is still told it was already done.
+    const tap = { 'Idempotency-Key': 'tap-key-0001' };
+    expect((await call(`/own-phone/${first[2]!.id}/sent`, { method: 'POST', body: '{}', headers: tap })).status).toBe(200);
+    await t.db.prepare(`DELETE FROM idempotency`).run(); // a 5xx answer frees the key for the retry
+    const retried = await call(`/own-phone/${first[2]!.id}/sent`, { method: 'POST', body: '{}', headers: tap });
+    expect(retried.status).toBe(200);
+    expect((await call(`/own-phone/${first[2]!.id}/sent`, { method: 'POST', body: '{}', headers: { 'Idempotency-Key': 'tap-key-0002' } })).status).toBe(404);
+    expect((await call(`/own-phone/${first[2]!.id}/skip`, { method: 'POST', body: '{}', headers: tap })).status).not.toBe(200);
+    expect((await ready()).sent).toBe(1);
+  });
+
   it('"Sent, next" marks each one sent (counts and later reminders follow); skip takes it off; viewers can’t', async () => {
     await call('/own-phone/send-via', { method: 'PUT', body: JSON.stringify({ sendVia: 'phone' }) });
     await runEmailCampaigns(env, deps(env));

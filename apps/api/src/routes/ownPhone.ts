@@ -86,10 +86,20 @@ export function ownPhoneRoutes() {
   /** "Sent, next": the couple sent it from their phone (or skipped it: not sent, gone from the list). */
   app.post('/:id/:what{sent|skip}', writer, async (c) => {
     const status = c.req.param('what') === 'sent' ? 'sent' : 'skipped';
-    const r = await c.env.DB.prepare(`UPDATE email_out AS o SET status = ?, sent_at = ? WHERE o.id = ? AND o.wedding_id = ? AND o.kind = 'phone' AND o.status = 'ready' AND ${LIVE_GUEST}`)
-      .bind(status, status === 'sent' ? new Date().toISOString() : null, c.req.param('id'), wid(c))
+    // The tap's own Idempotency-Key is noted on the message, so the page's retry of this same tap (after a "busy"
+    // answer that came once the mark had landed) is told it's done, while a second, separate tap is still told
+    // it was already done.
+    const key = (c.req.header('Idempotency-Key') ?? '').slice(0, 100);
+    const mark = key ? `Marked ${status} (${key})` : null;
+    const r = await c.env.DB.prepare(
+      `UPDATE email_out AS o SET status = ?, sent_at = ?, error = ? WHERE o.id = ? AND o.wedding_id = ? AND o.kind = 'phone' AND o.status = 'ready' AND ${LIVE_GUEST}`,
+    )
+      .bind(status, status === 'sent' ? new Date().toISOString() : null, mark, c.req.param('id'), wid(c))
       .run();
-    if (!r.meta.changes) return err(c, 404, 'not_found', 'That message has already been done.');
+    if (!r.meta.changes) {
+      const mine = mark && (await c.env.DB.prepare(`SELECT 1 FROM email_out WHERE id = ? AND wedding_id = ? AND kind = 'phone' AND status = ? AND error = ?`).bind(c.req.param('id'), wid(c), status, mark).first());
+      if (!mine) return err(c, 404, 'not_found', 'That message has already been done.');
+    }
     return c.json({ ok: true, status });
   });
 
