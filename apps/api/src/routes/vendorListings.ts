@@ -1,4 +1,4 @@
-import { CoupleRequest, inclusionLabel, SiteSettings, MAX_LIVE_SPECIALS, SpecialFields, ENQUIRY_STAGES, isBookedStage, LeadUpdate, Vendor as VendorShape, DEFAULT_VENDOR_LOOK, Enquiry, REQUEST_KIND_LABEL, RFQ_LINES, ThreadReply, VENDOR_SEARCH, ListingFields, ListingJoin, ListingPackage, MAX_INTEREST_VENUES, MAX_WORKED_VENUES, Promos, regionOf, REGIONS, VENUE_CATEGORY, VendorLook, VenueTag, type Listing, type ListingCard } from '@wp/shared';
+import { publicLook, CoupleRequest, inclusionLabel, SiteSettings, MAX_LIVE_SPECIALS, SpecialFields, ENQUIRY_STAGES, isBookedStage, LeadUpdate, Vendor as VendorShape, DEFAULT_VENDOR_LOOK, Enquiry, REQUEST_KIND_LABEL, RFQ_LINES, ThreadReply, VENDOR_SEARCH, ListingFields, ListingJoin, ListingPackage, MAX_INTEREST_VENUES, MAX_WORKED_VENUES, Promos, regionOf, REGIONS, VENUE_CATEGORY, VendorLook, VenueTag, type Listing, type ListingCard } from '@wp/shared';
 import { recordEmailSource } from '../lib/emailSource';
 import { Hono, type Context } from 'hono';
 import type { Env } from '../env';
@@ -442,6 +442,7 @@ export function directoryRoutes() {
     const r = await c.env.DB.prepare(`SELECT l.*, ${BOOKED} AS booked FROM vendor_listing l WHERE l.slug = ? AND l.hidden = 0 AND l.approved_at IS NOT NULL`).bind(c.req.param('slug')).first<Row>();
     if (!r) return err(c, 404, 'not_found', 'That vendor isn’t listed any more.');
     const page = full(r);
+    page.look = publicLook(lookOf(r.look));
     // Its specials showing today (Job 20): the title, what's included, the dates, when it applies, the terms.
     if (await portfolioOn(c.env.DB)) {
       page.specials = (await currentSpecials(c.env.DB, [r.id])).get(r.id) ?? [];

@@ -334,6 +334,8 @@ export interface Listing extends ListingCard {
   expos?: Expo[];
   /** Job 24: booked couples who recommend them (shown only when 1 or more). */
   recommends?: number;
+  /** send-24 item 9: how their page looks. */
+  look?: PublicVendorLook;
 }
 
 /** The places in a vendor's account menu, in order. */
@@ -342,6 +344,8 @@ export type VendorMenuKey = (typeof VENDOR_MENU)[number];
 /** Colour sets for a vendor's account (or their own brand colour). */
 export const VENDOR_PALETTES = ['forest', 'midnight', 'plum', 'clay', 'ocean', 'charcoal', 'blush', 'custom'] as const;
 const MenuKey = z.enum(VENDOR_MENU);
+/** A vendor's public page (send-24 item 9): Classic (a photo grid), Gallery (a wide cover, then the rest) or Simple (the cover only). */
+export const PROFILE_LAYOUTS = ['classic', 'gallery', 'minimal'] as const;
 /**
  * How a vendor's account looks: colours (a set, or their own brand colour), a dark or light menu, roomy or
  * compact, their logo's shape, a line under their name, which places show in the menu (Overview and Your
@@ -364,9 +368,21 @@ export const VendorLook = z
       .default([])
       .refine((h) => !h.includes('home') && !h.includes('listing'), 'Overview and Your listing always show.'),
     bar: z.array(MenuKey).max(4).default(['home', 'couples', 'quotes', 'calendar']),
+    /** send-24 item 9: their public page: its layout, which photo leads, and whether it wears their colours. */
+    profile: z
+      .object({
+        layout: z.enum(PROFILE_LAYOUTS).default('classic'),
+        cover: z.number().int().min(0).max(5).default(0),
+        brand: z.boolean().default(true),
+      })
+      .strict()
+      .default({}),
   })
   .strict();
 export type VendorLook = z.infer<typeof VendorLook>;
+/** What a visitor's page needs of a vendor's look (never their menu choices). */
+export type PublicVendorLook = Pick<VendorLook, 'palette' | 'colour' | 'tagline' | 'logoShape' | 'profile'>;
+export const publicLook = (l: VendorLook): PublicVendorLook => ({ palette: l.palette, ...(l.colour ? { colour: l.colour } : {}), tagline: l.tagline, logoShape: l.logoShape, profile: l.profile });
 export const DEFAULT_VENDOR_LOOK: VendorLook = VendorLook.parse({});
 
 /** One line of a fee proposal: what it is and what it costs (whole dollars). */
