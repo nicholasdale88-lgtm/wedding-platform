@@ -188,6 +188,37 @@ describe('wedding email: sending', () => {
     expect(((await (await call('/inbox/settings')).json()) as { left: number }).left).toBe(40 - n);
   });
 
+  it('“Email everyone” busy part-way says how many went, and pressing again sends the rest, each once (stress step 12q)', async () => {
+    await t.db.prepare(`UPDATE invitation SET email = 'g' || substr(id, 1, 8) || '@example.com' WHERE wedding_id = ?`).bind(wid).run();
+    await call('/inbox');
+    const ready = Math.min(40, ((await (await call('/inbox/invitations')).json()) as { ready: number }).ready);
+    const real = env.DB;
+    let takes = 0;
+    env.DB = new Proxy(real, {
+      get(target, prop) {
+        if (prop === 'prepare')
+          return (sql: string) => {
+            const st = target.prepare(sql);
+            if (!/INSERT INTO rate_limit/.test(sql) || ++takes !== 3) return st;
+            return { bind: () => ({ first: async () => Promise.reject(new Error('D1_ERROR: database is locked: SQLITE_BUSY')) }) } as unknown as D1PreparedStatement;
+          };
+        const v = Reflect.get(target, prop) as unknown;
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+      },
+    });
+    const first = await post('/inbox/invitations', {});
+    env.DB = real;
+    expect(first.status).toBe(200);
+    const fj = (await first.json()) as { sent: number; message: string };
+    expect(fj.sent).toBeGreaterThan(0); // the ones before the busy moment
+    expect(fj.message).toMatch(/busy for a moment/i);
+    const second = (await (await post('/inbox/invitations', {})).json()) as { sent: number };
+    expect(fj.sent + second.sent).toBe(ready);
+    const to = sent.map((x) => x.to[0]!);
+    expect(new Set(to).size).toBe(ready);
+    expect(to).toHaveLength(ready);
+  });
+
   it('two weddings choosing the same address at the same moment: one gets it (stress step 12q)', async () => {
     const r = await app.request('/api/a/signup', { method: 'POST', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '9.9.9.8' }, body: JSON.stringify({ firstName: 'Alex', partnerName: 'Sam', email: 'alex@example.com', passcode: 'long-enough-1', website: '' }) }, env, ctx);
     const other = (await r.json()) as { weddingId: string };

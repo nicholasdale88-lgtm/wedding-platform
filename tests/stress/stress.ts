@@ -297,6 +297,8 @@ interface ServerError {
 const lat = new Map<string, number[]>();
 /** Miniflare's Node-to-workerd proxy losing track of a message: "AssertionError ... (message?.id === id)". */
 const TRANSPORT = /message\?\.id === id/;
+/** The local database bridge dropping (a direct database call, outside Batch.call). */
+const BRIDGE = /fetch failed|other side closed|UND_ERR_SOCKET|ECONNRESET/;
 let rerunBatches = 0;
 /** Local databases made again because Miniflare's bridge dropped while making one. */
 let reopened = 0;
@@ -451,7 +453,6 @@ function fakeFetch(outbound: string[]) {
       try {
         const m = JSON.parse(String(init?.body ?? '{}')) as Mail;
         MAILS.push({ to: ([] as string[]).concat(m.to ?? []), subject: m.subject ?? '', reply_to: m.reply_to });
-        if (MAILS.length > 50_000) MAILS.splice(0, 10_000);
       } catch {
         /* not an email */
       }
@@ -2227,7 +2228,7 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
       try {
         return await receiveEmail({ from, to, raw: new Blob([enc.encode(raw)]).stream(), headers: new Headers() }, b.env);
       } catch (e) {
-        if (/fetch failed|other side closed|UND_ERR_SOCKET|ECONNRESET/.test(`${String(e)} ${String((e as { cause?: unknown })?.cause ?? '')}`)) b.transport = true;
+        if (BRIDGE.test(`${String(e)} ${String((e as { cause?: unknown })?.cause ?? '')}`) || TRANSPORT.test(String((e as Error)?.stack ?? e))) b.transport = true;
         throw e;
       }
     };
@@ -2263,10 +2264,20 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     const inv0 = (await must(admin('/inbox/invitations', 'GET', '/inbox/invitations'), 200, 'email everyone')).json<Inv>();
     const left0 = (await settings()).left;
     check(inv0.ready + inv0.already === emailed.length && inv0.without.length === gl.length - emailed.length, 'Email everyone counts who has an email and who hasn’t', () => `${JSON.stringify({ ...inv0, without: inv0.without.length })} vs ${emailed.length}/${gl.length}`);
-    const mine = () => MAILS.filter((m) => (m.reply_to ?? []).includes(addr) && /you’re invited/.test(m.subject)).map((m) => m.to[0]!);
+    // Only emails sent from here on (a batch run again after a database bridge break sends from the same address).
+    const m0 = MAILS.length;
+    const mine = () => MAILS.slice(m0).filter((m) => (m.reply_to ?? []).includes(addr) && /you’re invited/.test(m.subject)).map((m) => m.to[0]!);
     const presses = rng.chance(0.5) ? rng.int(2, 3) : 1;
     const ps = await Promise.all(Array.from({ length: presses }, () => admin('/inbox/invitations', 'POST', '/inbox/invitations', {})));
     check(ps.every((r) => r.status === 200), 'Email everyone sends', () => ps.map((r) => `${r.status} ${r.text.slice(0, 100)}`).join(' | '));
+    // Busy for a moment part-way: it says how many went and to press again, as the couple would.
+    const busy = (r: Res) => /busy for a moment/i.test(r.text);
+    if (ps.some(busy))
+      for (let k = 0; k < 4; k++) {
+        const r = await admin('/inbox/invitations', 'POST', '/inbox/invitations', {});
+        ps.push(r);
+        if (!busy(r)) break;
+      }
     const want = Math.min(inv0.ready, left0);
     const to = mine();
     check(to.length === want && new Set(to).size === to.length, presses > 1 ? `Email everyone pressed ${presses} times at once: each guest one invitation, never two` : 'each guest with an email gets one invitation', () => `${to.length} sent (${new Set(to).size} people), wanted ${want}`);
@@ -2618,7 +2629,8 @@ async function crossProbes(b: Batch, ws: Wed[], check: (i: number) => Check) {
         try {
           landed = (await receiveEmail({ from: `probe${a.i}@example.org`, to: o.inboxAddr, raw: new Blob([enc.encode(raw)]).stream(), headers: new Headers() }, b.env)).stored;
         } catch (e) {
-          if (/fetch failed|other side closed|UND_ERR_SOCKET|ECONNRESET/.test(`${String(e)} ${String((e as { cause?: unknown })?.cause ?? '')}`)) b.transport = true;
+          // The test's local database bridge breaking (Miniflare), not the app: the batch is run again.
+          if (BRIDGE.test(`${String(e)} ${String((e as { cause?: unknown })?.cause ?? '')}`) || TRANSPORT.test(String((e as Error)?.stack ?? e))) b.transport = true;
           else throw e;
         }
         const mine = await count(a);

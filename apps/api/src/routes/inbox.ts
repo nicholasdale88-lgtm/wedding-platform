@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { engineDeps, type Env } from '../env';
 import { answerGuestEmail } from '../mail/campaigns';
 import { buttonEmail, emailReady, plainHtml, sendEmail } from '../lib/email';
-import { MAX_PLANNER_FILE, readJson, safeJson } from '../lib/security';
+import { isBusy, MAX_PLANNER_FILE, readJson, safeJson } from '../lib/security';
 import {
   addressFree, capMessage, copyRecipients, ensureAddress, inboxDomain, mailLeft, mailPerDay, readInbox, readReplyAddress, replyAddress, saveInbox, sendCopies, senderOf, stripQuoted, takeMail,
 } from '../lib/weddingMail';
@@ -114,14 +114,20 @@ async function sendOut(env: Env, weddingId: string, address: string, o: Outgoing
   if (o.messageId) {
     if (!(await keep('')).meta.changes) return { sent: 0, failed, capped, duplicate: true };
   }
-  for (const to of o.to) {
-    if (capped || !(await takeMail(env, weddingId))) {
-      capped = true;
-      failed.push(to);
-      continue;
+  try {
+    for (const to of o.to) {
+      if (capped || !(await takeMail(env, weddingId))) {
+        capped = true;
+        failed.push(to);
+        continue;
+      }
+      const ok = await sendEmail(env, { to, from: me.from, replyTo: me.replyTo, subject: o.subject, text: o.text, html: o.html ?? plainHtml(o.text), headers });
+      (ok ? sent : failed).push(to);
     }
-    const ok = await sendEmail(env, { to, from: me.from, replyTo: me.replyTo, subject: o.subject, text: o.text, html: o.html ?? plainHtml(o.text), headers });
-    (ok ? sent : failed).push(to);
+  } catch (e) {
+    // The database busy part-way: a claim for something that didn't go is let go, so pressing again sends it.
+    if (o.messageId && !sent.length) await env.DB.prepare(`DELETE FROM inbox_email WHERE id = ?`).bind(row).run().catch(() => undefined);
+    throw e;
   }
   const to = sent.join(', ').slice(0, 2000);
   if (o.messageId) {
@@ -371,6 +377,7 @@ export function inboxRoutes() {
     let sent = 0;
     let failed = 0;
     let capped = false;
+    let busy = false;
     let already = list.already;
     for (const g of list.ready) {
       const email = g.email!.trim().toLowerCase();
@@ -382,7 +389,15 @@ export function inboxRoutes() {
         link: `${base}/w/${w.slug}/?g=${g.token}`,
         footer: `Questions? Just reply to this email to reach ${couple}.`,
       });
-      const r = await sendOut(c.env, wid(c), addr, { to: [email], subject: `${couple}: you’re invited`, text: m.text, html: m.html, kind: 'guest', invitationId: g.id, messageId: `invitation:${g.id}:${email}` });
+      let r: Awaited<ReturnType<typeof sendOut>>;
+      try {
+        r = await sendOut(c.env, wid(c), addr, { to: [email], subject: `${couple}: you’re invited`, text: m.text, html: m.html, kind: 'guest', invitationId: g.id, messageId: `invitation:${g.id}:${email}` });
+      } catch (e) {
+        // Busy for a moment part-way: what went is said (a retry would only count the rest), and pressing again sends the rest.
+        if (!isBusy(e) || (!sent && !failed)) throw e;
+        busy = true;
+        break;
+      }
       sent += r.sent;
       if (r.capped) {
         capped = true;
@@ -398,7 +413,11 @@ export function inboxRoutes() {
       left,
       without: list.without,
       already,
-      ...(capped ? { message: `Sent ${sent}. ${capMessage(c.env)} Press “Email everyone” again tomorrow to send the other ${left}.` } : {}),
+      ...(capped
+        ? { message: `Sent ${sent}. ${capMessage(c.env)} Press “Email everyone” again tomorrow to send the other ${left}.` }
+        : busy
+          ? { message: `Sent ${sent}. We were busy for a moment: press “Email everyone” again to send the other ${left}.` }
+          : {}),
     });
   });
 
