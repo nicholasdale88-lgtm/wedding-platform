@@ -208,6 +208,8 @@ export function VendorLookPanel({
             </div>
           </>
         )}
+        <span className="text-[14px] font-semibold">Your name in</span>
+        {choice(look.profile.font, [['serif', 'Elegant'], ['script', 'Script'], ['sans', 'Modern']], (v) => put({ profile: { ...look.profile, font: v } }), 'Your name in')}
         <label className="flex items-center gap-3 min-h-[44px] text-[14px] cursor-pointer">
           <input type="checkbox" checked={look.profile.brand} onChange={(e) => put({ profile: { ...look.profile, brand: e.target.checked } })} className="w-5 h-5" />
           Use your colours on your page (your name and buttons)
