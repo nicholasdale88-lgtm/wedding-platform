@@ -12,7 +12,7 @@ export function cell(v: unknown): string {
 
 export const toCsv = (rows: unknown[][]) => rows.map((r) => r.map(cell).join(',')).join('\r\n');
 
-/** "sophie-and-nicholas-dietary-2026-10-19.csv" */
+/** "ava-and-sam-dietary-2026-10-19.csv" */
 export const fileName = (slug: string, what: string, ext: 'csv' | 'xlsx' = 'csv') => `${slug}-${what}-${new Date().toISOString().slice(0, 10)}.${ext}`;
 
 /**
