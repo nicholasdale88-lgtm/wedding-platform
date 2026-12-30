@@ -19,6 +19,7 @@ const ALWAYS: VendorMenuKey[] = ['home', 'listing'];
 export function VendorLookPanel({
   name,
   logo,
+  photos = [],
   saved,
   onPreview,
   onSaved,
@@ -26,6 +27,7 @@ export function VendorLookPanel({
 }: {
   name: string;
   logo?: string;
+  photos?: string[];
   saved: VendorLook;
   onPreview: (look: VendorLook) => void;
   onSaved: (look: VendorLook) => void;
@@ -176,6 +178,39 @@ export function VendorLookPanel({
             placeholder="Garden-style flowers, Sydney and the Blue Mountains"
             className="w-full py-[11px] px-3 rounded-[10px] border border-[#d3c6a4] bg-white text-[16px] font-normal"
           />
+        </label>
+      </Section>
+
+      <Section title="Your public page" note="How couples see your page in the directory.">
+        <span className="text-[14px] font-semibold">Layout</span>
+        {choice(look.profile.layout, [['classic', 'Classic'], ['gallery', 'Gallery'], ['minimal', 'Simple']], (v) => put({ profile: { ...look.profile, layout: v } }), 'Layout')}
+        <span className="text-[13px]" style={{ color: SOFT }}>
+          {look.profile.layout === 'gallery' ? 'Your cover photo wide across the top, then the rest in a grid.' : look.profile.layout === 'minimal' ? 'Just your cover photo, so your words and prices lead.' : 'Your cover photo, then the rest two by two.'}
+        </span>
+        {photos.length > 1 && (
+          <>
+            <span className="text-[14px] font-semibold">Cover photo</span>
+            <div role="radiogroup" aria-label="Cover photo" className="flex gap-2 flex-wrap">
+              {photos.map((src, i) => (
+                <button
+                  key={src}
+                  type="button"
+                  role="radio"
+                  aria-checked={look.profile.cover === i}
+                  aria-label={`Photo ${i + 1}`}
+                  onClick={() => put({ profile: { ...look.profile, cover: i } })}
+                  className="p-0 w-[72px] h-[72px] rounded-[12px] overflow-hidden cursor-pointer bg-[#efe6d3]"
+                  style={{ border: look.profile.cover === i ? `3px solid ${INK}` : '1px solid #e2d7bc' }}
+                >
+                  <img src={src} alt="" className="block w-full h-full object-cover" />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <label className="flex items-center gap-3 min-h-[44px] text-[14px] cursor-pointer">
+          <input type="checkbox" checked={look.profile.brand} onChange={(e) => put({ profile: { ...look.profile, brand: e.target.checked } })} className="w-5 h-5" />
+          Use your colours on your page (your name and buttons)
         </label>
       </Section>
 
