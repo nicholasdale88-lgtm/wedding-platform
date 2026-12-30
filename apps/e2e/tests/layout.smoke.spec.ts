@@ -1362,3 +1362,38 @@ test('send-21: every page ends clear of the bars along the bottom; the guest chi
   await expect(page.getByRole('combobox', { name: 'What you do' })).toHaveValue('venue', { timeout: 20_000 });
   expect(problems).toEqual([]);
 });
+
+test('Family friend (Forge, 14 Dec): a guest category on the guest sheet and in the guest list’s filter; the filter finds them', async ({ page }, info) => {
+  const problems = await watch(page);
+  const n = Date.now() % 1_000_000;
+  const res = await page.request.post('/api/a/signup', {
+    headers: { 'CF-Connecting-IP': `10.81.${n % 250}.${(n >> 8) % 250}` },
+    data: { firstName: 'Harriet', partnerName: 'Theo', email: `ff-${n}@example.com`, passcode: 'ff-passcode-123', date: '2027-03-20', guests: 80 },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+  const wid = ((await res.json()) as { weddingId: string }).weddingId;
+  await page.goto(`/admin/${wid}/wedding/guests`);
+  await page.getByRole('button', { name: 'Add guest' }).first().click();
+  const sheet = page.getByRole('dialog', { name: /^Guest: / });
+  const first = sheet.getByLabel("Main contact's first name");
+  await expect(first).toBeFocused({ timeout: 20_000 });
+  await first.fill('Fran');
+  await first.press('Tab');
+  const how = sheet.getByRole('combobox', { name: 'How they know you' });
+  // Phones: the field is folded under More details (closed for a new guest).
+  const more = sheet.locator('details', { hasText: 'More details' }).first();
+  if ((await more.count()) && !(await more.evaluate((el) => (el as HTMLDetailsElement).open))) await more.locator('summary').first().click();
+  await expect(how.locator('option', { hasText: 'Family friend' })).toHaveCount(1);
+  await how.selectOption('family_friend');
+  await expect(how).toHaveValue('family_friend');
+  await page.waitForTimeout(800);
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(sheet).toBeHidden({ timeout: 10_000 });
+  if (phone(info.project.name)) await page.getByRole('button', { name: /^Filters/ }).click();
+  const filter = page.getByLabel('Knows you as');
+  await expect(filter.locator('option', { hasText: 'Family friend' })).toHaveCount(1);
+  await filter.selectOption('family_friend');
+  await expect(page.getByText('Fran', { exact: false }).first()).toBeVisible();
+  expect(await sideways(page)).toBeLessThanOrEqual(1);
+  expect(problems).toEqual([]);
+});

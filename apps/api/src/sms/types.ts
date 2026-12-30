@@ -34,6 +34,8 @@ export interface WeddingCtx {
   quietEnd: number;
   /** "Pause all texts" kill switch. */
   paused: boolean;
+  /** A QA test wedding (YL-09): no text is ever sent. */
+  qaTest?: boolean;
   sender: string | null;
   adminMobile: string | null;
   dailyCap: number;

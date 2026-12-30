@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { loadWedding } from '../admin/data';
 import { buildOverview } from '../admin/overview';
 import { weddingFlags } from '../lib/flags';
+import { isTestWedding } from '../lib/qaTest';
 import { homeBannerOf } from './homeBanner';
 import type { Env } from '../env';
 import { estimate, sendNow, type EngineDeps } from '../sms/engine';
@@ -231,6 +232,8 @@ export function adminRoutes(deps: (env: Env) => EngineDeps) {
         rsvpClose: ((w.content.invitation as { rsvpClose?: unknown } | undefined)?.rsvpClose as string | undefined) ?? '',
         // Their wax seal as chosen in Setup → Invitation (the admin's header wears it).
         seal: sealOf(w.content.invitation),
+        // YL-09: a QA test wedding (its owner signs in with an .invalid address): nothing is ever sent for it.
+        qaTest: await isTestWedding(c.env.DB, w.id),
       },
       ...ov,
       partySides: { p1: setup.p1, p2: setup.p2 },

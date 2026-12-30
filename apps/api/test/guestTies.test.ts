@@ -47,6 +47,25 @@ describe('guest ties and the who-knows-who plan', () => {
     expect(await byName('Fay Fam')).toMatchObject({ side: '', party: 'Family', circles: [] });
   });
 
+  it('Family friend (Forge, 14 Dec): imported from a spreadsheet in their own words, saved on a guest, set in bulk; a friend, not family', async () => {
+    const rows = [
+      { people: ['Fran Friend'], relation: 'Family friend' },
+      { people: ['Gil Mate'], relation: 'Friend of the family' },
+      { people: ['Hal Cousin'], relation: 'Cousin' },
+    ];
+    expect((await post('/guests/import', { rows })).status).toBe(200);
+    expect(await byName('Fran Friend')).toMatchObject({ relation: 'family_friend' });
+    expect(await byName('Gil Mate')).toMatchObject({ relation: 'family_friend' });
+    expect(await byName('Hal Cousin')).toMatchObject({ relation: 'family_extended' });
+    const g = (await guests())[0]!;
+    const res = await call(`/guests/${g.id}`, { method: 'PATCH', headers: { 'If-Match': String(g.version) }, body: JSON.stringify({ relation: 'family_friend' }) });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { guest: G }).guest.relation).toBe('family_friend');
+    const [, b, c] = await guests();
+    expect((await post('/guests/bulk', { ids: [b!.id, c!.id], relation: 'family_friend' })).status).toBe(200);
+    expect((await guests()).filter((x) => x.relation === 'family_friend').length).toBeGreaterThanOrEqual(3);
+  });
+
   it('saves them on one guest, tidying the circles', async () => {
     const g = (await guests())[0]!;
     const res = await call(`/guests/${g.id}`, { method: 'PATCH', headers: { 'If-Match': String(g.version) }, body: JSON.stringify({ side: 'p2', relation: 'family_extended', circles: [' Lee  cousins ', 'lee cousins', 'Golf'] }) });
