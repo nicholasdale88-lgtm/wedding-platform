@@ -90,6 +90,19 @@ type Outgoing = {
   messageId?: string | null;
 };
 
+/** Writes that must land, together, tried again for a moment while the database is busy (then the error). */
+async function settle(db: D1Database, stmts: D1PreparedStatement[]) {
+  for (let k = 0; stmts.length; k++) {
+    try {
+      await db.batch(stmts);
+      return;
+    } catch (e) {
+      if (k >= 5 || !isBusy(e)) throw e;
+      await new Promise((r) => setTimeout(r, 30 * (k + 1)));
+    }
+  }
+}
+
 /**
  * Sends from the wedding's address, one email per person (nobody sees anyone else's address), each counted
  * against the day's allowance; what went is kept in Sent. Stops when the day's emails are used up.
@@ -114,10 +127,9 @@ async function sendOut(env: Env, weddingId: string, address: string, o: Outgoing
   // Something that must only go once (an invitation, a reply that arrived twice): its row is claimed before
   // sending, so "Email everyone" pressed twice at the same moment sends each guest one, not two. Nothing went:
   // the claim is let go, so pressing again sends it.
-  if (o.messageId) {
-    if (!(await keep('')).meta.changes) return { sent: 0, failed, capped, duplicate: true };
-  }
   try {
+    // (Inside the try: a claim that went in though the database answered busy is let go below.)
+    if (o.messageId && !(await keep('')).meta.changes) return { sent: 0, failed, capped, duplicate: true };
     for (const to of o.to) {
       if (capped || !(await takeMail(env, weddingId))) {
         capped = true;
@@ -130,15 +142,18 @@ async function sendOut(env: Env, weddingId: string, address: string, o: Outgoing
       (ok ? sent : failed).push(to);
     }
   } catch (e) {
-    if (took) await giveMail(env, weddingId);
-    // The database busy part-way: a claim for something that didn't go is let go, so pressing again sends it.
-    if (o.messageId && !sent.length) await env.DB.prepare(`DELETE FROM inbox_email WHERE id = ?`).bind(row).run().catch(() => undefined);
+    // The database busy part-way: the one taken from the allowance that didn't go is given back, and a claim for
+    // something that didn't go is let go, so pressing again sends it (once, counted once). Both at once, tried
+    // again for a moment while the database is still busy: a claim left behind would keep that guest from ever
+    // getting their invitation.
+    await settle(env.DB, [...(took ? [giveMail(env, weddingId)] : []), ...(o.messageId && !sent.length ? [env.DB.prepare(`DELETE FROM inbox_email WHERE id = ?`).bind(row)] : [])]).catch(() => undefined);
     throw e;
   }
   const to = sent.join(', ').slice(0, 2000);
   if (o.messageId) {
-    if (sent.length) await env.DB.prepare(`UPDATE inbox_email SET to_addr = ? WHERE id = ?`).bind(to, row).run();
-    else await env.DB.prepare(`DELETE FROM inbox_email WHERE id = ?`).bind(row).run();
+    // Who it went to (Sent shows it), or the claim let go when nothing went: through a busy moment too.
+    if (sent.length) await settle(env.DB, [env.DB.prepare(`UPDATE inbox_email SET to_addr = ? WHERE id = ?`).bind(to, row)]);
+    else await settle(env.DB, [env.DB.prepare(`DELETE FROM inbox_email WHERE id = ?`).bind(row)]);
   } else if (sent.length) await keep(to);
   return { sent: sent.length, failed, capped, duplicate: false };
 }
