@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Env } from '../env';
 import { SESSION_COOKIE, sessionId } from '../lib/auth';
 import { seal } from '../lib/seal';
-import { readJson } from '../lib/security';
+import { isBusy, readJson } from '../lib/security';
 import { COUPLE_PROVIDERS, encPath, PROVIDER, PROVIDER_NAME, providerReady, ProviderError, type ProviderKey } from '../photos/providers';
 import { linkRow, primeAccess, runCopies, SEAL_LABEL, setUpFolders, topOf, verifyLink } from '../photos/store';
 import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './auth';
@@ -236,7 +236,9 @@ export function oauthRoutes() {
         const l = await linkRow(c.env.DB, row.wedding_id, id);
         if (l) {
           primeAccess(l, t.access, t.expires);
-          try {
+          // The database busy for a moment part-way (not the storage refusing): tried again, twice, before the
+          // link is marked as needing a reconnect (the 31 Dec stress run, wedding 606: "fetch failed").
+          const setUp = async () => {
             try {
               await setUpFolders(c.env, l);
               await verifyLink(c.env, l);
@@ -248,6 +250,17 @@ export function oauthRoutes() {
               await c.env.DB.prepare(`UPDATE photo_link SET folders = ? WHERE id = ?`).bind(l.folders, id).run();
               await setUpFolders(c.env, l);
               await verifyLink(c.env, l);
+            }
+          };
+          try {
+            for (let k = 0; ; k++) {
+              try {
+                await setUp();
+                break;
+              } catch (e) {
+                if (k >= 2 || e instanceof ProviderError || !isBusy(e)) throw e;
+                await new Promise((r) => setTimeout(r, 200 * (k + 1)));
+              }
             }
           } catch (e) {
             console.error('link setup', e instanceof Error ? e.message : e);
