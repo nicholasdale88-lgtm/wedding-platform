@@ -136,10 +136,11 @@ export async function manifestOf(db, at) {
   for (const name of tablesOf(db)) tables.push({ name, rows: Number(sqlite(db, `SELECT COUNT(*) FROM ${q(name)}`).trim()), sha256: await checksumOf(db, name) });
   return { format: 'yes-list-platform-backup', version: 1, at, tables };
 }
-/** The weddings deleted so far (lib/retention.ts notes each as audit 'wedding.erased'): ids and dates only. */
-function ledgerOf(db) {
+/** The weddings or vendors deleted so far (lib/retention.ts notes each as audit 'wedding.erased' / 'vendor.erased'): ids and dates only. */
+function ledgerOf(db, action = 'wedding.erased') {
   if (!tablesOf(db).includes('audit')) return [];
-  return sqlite(db, '-json', `SELECT target AS id, at FROM audit WHERE action = 'wedding.erased' ORDER BY at`).trim() ? JSON.parse(sqlite(db, '-json', `SELECT target AS id, at FROM audit WHERE action = 'wedding.erased' ORDER BY at`)) : [];
+  const out = sqlite(db, '-json', `SELECT target AS id, at FROM audit WHERE action = '${action}' ORDER BY at`).trim();
+  return out ? JSON.parse(out) : [];
 }
 
 // ---- backup ---------------------------------------------------------------------------------------------
@@ -186,7 +187,7 @@ export async function backup(outDir, opts = {}) {
   const db = join(work, 'snapshot.db');
   loadSql(sqlFile, db);
   const manifest = { ...(await manifestOf(db, at.toISOString())), restorePoint, sqlSha256: createHash('sha256').update(readFileSync(sqlFile)).digest('hex'), sqlBytes: statSync(sqlFile).size };
-  const ledger = { format: 'yes-list-deletion-ledger', at: at.toISOString(), weddings: ledgerOf(db) };
+  const ledger = { format: 'yes-list-deletion-ledger', at: at.toISOString(), weddings: ledgerOf(db), vendors: ledgerOf(db, 'vendor.erased') };
   mkdirSync(outDir, { recursive: true });
   const gz = join(work, 'db.sql.gz');
   await gzip(sqlFile, gz);
@@ -203,17 +204,40 @@ export async function backup(outDir, opts = {}) {
 }
 
 // ---- restore --------------------------------------------------------------------------------------------
-/** Every row of one wedding, in a scratch database: the same walk as lib/retention.ts (wedding_id, then what points at it). */
-function eraseIn(db, wid) {
+/** What a deletion starts from, as in lib/retention.ts: a wedding (wedding_id) or a vendor's listing (listing_id). */
+const ROOTS = {
+  wedding: { col: 'wedding_id', skip: ['wedding', 'audit', 'user'] },
+  vendor: { col: 'listing_id', skip: ['vendor_listing', 'audit', 'user', 'venues', 'wedding'] },
+};
+/** Rows joined through another table with no foreign key declared (lib/retention.ts CHILDREN). */
+const CHILDREN = [
+  ['person', 'invitation_id', 'invitation', 'id'],
+  ['invite_event', 'invitation_id', 'invitation', 'id'],
+  ['rsvp', 'invitation_id', 'invitation', 'id'],
+  ['campaign_slot', 'campaign_id', 'campaign', 'id'],
+  ['seat', 'event_id', 'event', 'id'],
+  ['seat_plan', 'event_id', 'event', 'id'],
+  ['seat_publish', 'event_id', 'event', 'id'],
+  ['meal_choice', 'person_id', 'person', 'id'],
+  ['vendor_enquiry_messages', 'enquiry_id', 'vendor_enquiry', 'id'],
+  ['tender_reply_token', 'enquiry_id', 'vendor_enquiry', 'id'],
+  ['vendor_special_audit', 'special_id', 'vendor_specials', 'id'],
+  ['vendor_suggestion_sightings', 'suggestion_id', 'vendor_suggestions', 'id'],
+];
+/** Every row of one wedding (or vendor), in a scratch database: the same walk as lib/retention.ts. */
+function eraseIn(db, wid, kind = 'wedding') {
+  const root = ROOTS[kind];
+  const lit = `'${wid.replace(/'/g, "''")}'`;
   const tables = tablesOf(db);
   const cols = Object.fromEntries(tables.map((t) => [t, sqlite(db, `SELECT name FROM pragma_table_info('${t}')`).split('\n').map((s) => s.trim()).filter(Boolean)]));
   const fks = Object.fromEntries(tables.map((t) => [t, JSON.parse(sqlite(db, '-json', `SELECT "table" AS parent, "from" AS col, "to" AS ref FROM pragma_foreign_key_list('${t}')`).trim() || '[]')]));
+  for (const [t, col, parent, ref] of CHILDREN) if (cols[t]?.includes(col) && cols[parent]?.includes(ref) && !fks[t].some((f) => f.col === col)) fks[t].push({ parent, col, ref });
   const owned = new Map();
-  for (const t of tables) if (t !== 'wedding' && t !== 'audit' && cols[t].includes('wedding_id')) owned.set(t, { where: `wedding_id = '${wid.replace(/'/g, "''")}'`, depth: 1 });
+  for (const t of tables) if (!root.skip.includes(t) && cols[t].includes(root.col)) owned.set(t, { where: `${root.col} = ${lit}`, depth: 1 });
   for (let grew = true; grew; ) {
     grew = false;
     for (const t of tables) {
-      if (owned.has(t) || t === 'wedding' || t === 'audit' || t === 'user') continue;
+      if (owned.has(t) || root.skip.includes(t)) continue;
       const f = fks[t].find((k) => owned.has(k.parent));
       if (!f) continue;
       const p = owned.get(f.parent);
@@ -222,8 +246,19 @@ function eraseIn(db, wid) {
     }
   }
   const order = [...owned.entries()].sort((a, b) => b[1].depth - a[1].depth);
-  sqlite(db, ['PRAGMA defer_foreign_keys = ON;', 'BEGIN;', ...order.map(([t, s]) => `DELETE FROM ${q(t)} WHERE ${s.where};`), `DELETE FROM audit WHERE wedding_id = '${wid.replace(/'/g, "''")}' AND action NOT IN ('plan.paid','plan.refund','texts.paid','texts.refund','wedding.erased');`, 'COMMIT;'].join('\n'));
-  return order.map(([t, s]) => Number(sqlite(db, `SELECT COUNT(*) FROM ${q(t)} WHERE ${s.where}`).trim())).reduce((a, b) => a + b, 0);
+  const has = (t) => tables.includes(t);
+  const extra =
+    kind === 'wedding'
+      ? [has('audit') ? `DELETE FROM audit WHERE wedding_id = ${lit} AND action NOT IN ('plan.paid','plan.refund','texts.paid','texts.refund','wedding.erased');` : '']
+      : [
+          has('vendor_use') ? `DELETE FROM vendor_use WHERE dir_id = 'v:' || ${lit};` : '',
+          has('vendor_directory') ? `DELETE FROM vendor_directory WHERE id = 'v:' || ${lit};` : '',
+          has('venues') ? `UPDATE venues SET listing_id = NULL, claimed_at = NULL, claimed_by = '' WHERE listing_id = ${lit};` : '',
+          has('vendor_listing') ? `DELETE FROM vendor_listing WHERE id = ${lit};` : '',
+        ];
+  sqlite(db, ['PRAGMA defer_foreign_keys = ON;', 'BEGIN;', ...order.map(([t, s]) => `DELETE FROM ${q(t)} WHERE ${s.where};`), ...extra.filter(Boolean), 'COMMIT;'].join('\n'));
+  const left = order.map(([t, s]) => Number(sqlite(db, `SELECT COUNT(*) FROM ${q(t)} WHERE ${s.where}`).trim())).reduce((a, b) => a + b, 0);
+  return left + (kind === 'vendor' && has('vendor_listing') ? Number(sqlite(db, `SELECT COUNT(*) FROM vendor_listing WHERE id = ${lit}`).trim()) : 0);
 }
 const newest = (dir, re) =>
   readdirSync(dir)
@@ -268,14 +303,17 @@ export async function restore(dir, ledgerFile, opts = {}) {
   if (ledgerFile) {
     const l = join(work, 'ledger.json');
     await decryptFile(ledgerFile, l, pass);
-    for (const w of JSON.parse(readFileSync(l, 'utf8')).weddings) {
-      const left = eraseIn(db, w.id);
-      if (left) problems.push(`a deleted wedding still has ${left} rows after the restore`);
-      erased++;
+    const led = JSON.parse(readFileSync(l, 'utf8'));
+    for (const [kind, list] of [['wedding', led.weddings ?? []], ['vendor', led.vendors ?? []]]) {
+      for (const w of list) {
+        const left = eraseIn(db, w.id, kind);
+        if (left) problems.push(`a deleted ${kind} still has ${left} rows after the restore`);
+        erased++;
+      }
     }
   }
   const rows = have.tables.reduce((n, t) => n + t.rows, 0);
-  console.log(`Restored ${have.tables.length} tables, ${rows} rows into a scratch database; ${erased} deleted wedding(s) taken out again.`);
+  console.log(`Restored ${have.tables.length} tables, ${rows} rows into a scratch database; ${erased} deleted wedding(s) and vendor(s) taken out again.`);
   console.log('Photos (R2): not copied off Cloudflare yet (Keeper’s fix 3 waits for Nick), so not checked here.');
   if (!opts.keep) drop(work);
   if (problems.length) {
@@ -305,6 +343,14 @@ CREATE TABLE planner_doc (wedding_id TEXT NOT NULL, kind TEXT NOT NULL, scope TE
 CREATE TABLE planner_file (id TEXT PRIMARY KEY, wedding_id TEXT NOT NULL, data BLOB NOT NULL);
 CREATE TABLE audit (id TEXT PRIMARY KEY, wedding_id TEXT, action TEXT, target TEXT, at TEXT);
 CREATE TABLE newly_added_table (id INTEGER PRIMARY KEY, note TEXT);
+CREATE TABLE vendor_listing (id TEXT PRIMARY KEY, name TEXT);
+CREATE TABLE vendor_enquiry (id TEXT PRIMARY KEY, listing_id TEXT, wedding_id TEXT);
+CREATE TABLE vendor_enquiry_messages (id TEXT PRIMARY KEY, enquiry_id TEXT, body TEXT);
+CREATE TABLE venues (id TEXT PRIMARY KEY, name TEXT, listing_id TEXT, claimed_at TEXT, claimed_by TEXT);
+INSERT INTO vendor_listing VALUES ('l1', 'Gone Florals'), ('l2', 'Staying Florals');
+INSERT INTO vendor_enquiry VALUES ('e1', 'l1', 'w1'), ('e2', 'l2', 'w1');
+INSERT INTO vendor_enquiry_messages VALUES ('m1', 'e1', 'hello'), ('m2', 'e2', 'hi');
+INSERT INTO venues VALUES ('v1', 'Larkwood', 'l1', '2026-01-01', 'x');
 INSERT INTO wedding VALUES ('w1', 'a-and-b', 'A'), ('w2', 'c-and-d', 'C');
 INSERT INTO invitation VALUES ('i1', 'w1', 't1'), ('i2', 'w2', 't2');
 INSERT INTO person VALUES ('p1', 'i1', 'Robin'), ('p2', 'i2', 'Sam');
@@ -317,7 +363,7 @@ INSERT INTO newly_added_table VALUES (1, 'a table no list knows');
   const out = join(home, 'out');
   process.env.BACKUP_PASSPHRASE = 'self-test passphrase, not a real one';
   const first = await backup(out, { sqlFile: sql });
-  assert(first.manifest.tables.length === 7, 'every table found from sqlite_master, a new one included');
+  assert(first.manifest.tables.length === 11, 'every table found from sqlite_master, a new one included');
   assert(first.manifest.tables.find((t) => t.name === 'planner_file')?.rows === 1, 'the BLOB table is counted');
   const files = readdirSync(out);
   assert(files.length === 3 && files.every((f) => f.endsWith('.enc')), 'only encrypted files are written');
@@ -333,12 +379,16 @@ INSERT INTO newly_added_table VALUES (1, 'a table no list knows');
   const later = join(home, 'later');
   mkdirSync(later);
   const ledgerPlain = join(later, 'ledger.json');
-  writeFileSync(ledgerPlain, JSON.stringify({ format: 'yes-list-deletion-ledger', weddings: [{ id: 'w2', at: '2026-12-31' }] }));
+  writeFileSync(ledgerPlain, JSON.stringify({ format: 'yes-list-deletion-ledger', weddings: [{ id: 'w2', at: '2026-12-31' }], vendors: [{ id: 'l1', at: '2026-12-31' }] }));
   await encryptFile(ledgerPlain, join(later, 'deletion-ledger.json.enc'), process.env.BACKUP_PASSPHRASE);
   const r2 = await restore(out, join(later, 'deletion-ledger.json.enc'), { keep: true, soft: true });
   assert(r2.problems.length === 0, 'the deletion ledger is applied cleanly');
   assert(sqlite(r2.db, `SELECT (SELECT COUNT(*) FROM invitation WHERE wedding_id = 'w2') + (SELECT COUNT(*) FROM person WHERE id = 'p2') + (SELECT COUNT(*) FROM planner_doc WHERE wedding_id = 'w2') + (SELECT COUNT(*) FROM audit WHERE id = 'a2')`).trim() === '0', 'a restored old backup doesn’t bring a deleted wedding back');
   assert(sqlite(r2.db, `SELECT COUNT(*) FROM person WHERE id = 'p1'`).trim() === '1', 'the other wedding is untouched');
+  // A deleted vendor (Keeper's fix 5) stays deleted too: its listing, threads and messages; its venue stays, unclaimed.
+  assert(sqlite(r2.db, `SELECT (SELECT COUNT(*) FROM vendor_listing WHERE id = 'l1') + (SELECT COUNT(*) FROM vendor_enquiry WHERE listing_id = 'l1') + (SELECT COUNT(*) FROM vendor_enquiry_messages WHERE id = 'm1')`).trim() === '0', 'a restored old backup doesn’t bring a deleted vendor back');
+  assert(sqlite(r2.db, `SELECT COUNT(*) FROM venues WHERE id = 'v1' AND listing_id IS NULL`).trim() === '1', 'a venue the vendor claimed stays on the list, unclaimed');
+  assert(sqlite(r2.db, `SELECT COUNT(*) FROM vendor_enquiry_messages WHERE id = 'm2'`).trim() === '1', 'the other vendor is untouched');
   drop(r2.work);
   // Tampering is caught; a wrong passphrase is caught.
   const tampered = join(home, 'tampered');

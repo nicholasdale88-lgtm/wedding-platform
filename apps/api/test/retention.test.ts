@@ -3,7 +3,8 @@ import seedJson from '../../../seed/sophie-nicholas.json';
 import type { Env } from '../src/env';
 import { createApp, scheduled } from '../src/index';
 import { hashPasscode } from '../src/lib/auth';
-import { dueBefore, dueWeddings, eraseWedding, runRetention } from '../src/lib/retention';
+import { BACKUP_DAYS, dueBefore, dueVendors, dueWeddings, eraseWedding, LIVE_DAYS, PROMISE_DAYS, runRetention } from '../src/lib/retention';
+import { suppress } from '../src/lib/venues';
 import { buildSeed } from '../src/seed/build';
 import { testD1 } from './support/d1';
 import { FakeProvider, fakeClock } from './support/fakes';
@@ -24,8 +25,11 @@ class Bucket {
   }
 }
 
-/** Pre-launch privacy (Forge, after send-24): a wedding's data is deleted 90 days after the couple's access ends. */
-describe('retention: a wedding deleted 90 days after access ends', () => {
+/**
+ * Pre-launch privacy (Forge, after send-24) with Keeper's fix 5: a wedding's data is gone, backups included, within
+ * 90 days after the couple's access ends: the live data at 60 days, the backups holding it 30 days later.
+ */
+describe('retention: a wedding deleted 60 days after access ends (backups 30 more: 90 in all)', () => {
   let t: Awaited<ReturnType<typeof testD1>>;
   let env: Env;
   let bucket: Bucket;
@@ -64,7 +68,7 @@ describe('retention: a wedding deleted 90 days after access ends', () => {
     env = { DB: t.db, MEDIA: bucket as unknown as R2Bucket, PUBLIC_BASE_URL: 'https://example.com', SESSION_SECRET: 'test-secret-for-sessions-000000' };
     const at = NOW.toISOString();
     for (const [k, wid] of Object.entries(ids)) {
-      // The old wedding was on 1 Oct 2025: access ended 1 Oct 2026; due from 31 Dec 2026. The live one: next year.
+      // The old wedding was on 1 Oct 2025: access ended 1 Oct 2026; due from 1 Dec 2026. The live one: next year.
       await t.db.prepare(`UPDATE event SET starts_at = ? WHERE wedding_id = ?`).bind(k === 'old' ? '2025-10-01T05:00:00.000Z' : '2027-03-20T05:00:00.000Z', wid).run();
       await t.db.batch([
         t.db.prepare(`INSERT INTO planner_doc (wedding_id, kind, scope, data, version, updated_at) VALUES (?, 'ceremony', '', '{"vows":{"p1":{"text":"My words"}}}', 1, ?)`).bind(wid, at),
@@ -79,11 +83,17 @@ describe('retention: a wedding deleted 90 days after access ends', () => {
   });
   afterEach(() => t.dispose());
 
-  it('due: the last event more than 12 months and 90 days ago; never one with its date to be set', async () => {
-    expect(dueBefore(NOW)).toBe('2025-10-02');
+  it('the policy’s 90 days: live data at 60, the backups holding it 30 days after (the nightly artifacts)', () => {
+    expect(LIVE_DAYS + BACKUP_DAYS).toBeLessThanOrEqual(PROMISE_DAYS);
+    expect([LIVE_DAYS, BACKUP_DAYS, PROMISE_DAYS]).toEqual([60, 30, 90]);
+  });
+
+  it('due: the last event more than 12 months and 60 days ago; never one with its date to be set', async () => {
+    expect(dueBefore(NOW)).toBe('2025-11-01');
     expect(await dueWeddings(t.db, NOW)).toEqual([ids.old]);
-    // A day earlier, not yet.
-    expect(await dueWeddings(t.db, new Date('2026-12-29T03:00:00Z'))).toEqual([]);
+    // Its access ended 1 Oct 2026: due from 1 Dec (60 days on), not on 30 Nov.
+    expect(await dueWeddings(t.db, new Date('2026-12-01T03:00:00Z'))).toEqual([ids.old]);
+    expect(await dueWeddings(t.db, new Date('2026-11-30T03:00:00Z'))).toEqual([]);
     // A later event (the 30th, a year on) keeps the whole wedding.
     await t.db.prepare(`UPDATE event SET starts_at = '2026-06-01T05:00:00.000Z' WHERE wedding_id = ? AND sort = 1`).bind(ids.old).run();
     expect(await dueWeddings(t.db, NOW)).toEqual([]);
@@ -99,7 +109,7 @@ describe('retention: a wedding deleted 90 days after access ends', () => {
     expect(oldBefore.invitation).toBeGreaterThan(0);
     expect((await underneath(ids.old)).person).toBeGreaterThan(0);
 
-    expect(await runRetention(env, NOW)).toEqual({ erased: 1, failed: [] });
+    expect(await runRetention(env, NOW)).toEqual({ erased: 1, vendors: 0, failed: [] });
 
     const after = await rowsOf(ids.old);
     for (const [table, n] of Object.entries(after)) expect(n, table).toBe(table === 'audit' ? 2 : 0);
@@ -126,7 +136,7 @@ describe('retention: a wedding deleted 90 days after access ends', () => {
     expect(await rowsOf(ids.live)).toEqual(liveBefore);
     expect(await underneath(ids.live)).toEqual(liveUnder);
     // Again: nothing more to do.
-    expect(await runRetention(env, NOW)).toEqual({ erased: 0, failed: [] });
+    expect(await runRetention(env, NOW)).toEqual({ erased: 0, vendors: 0, failed: [] });
   });
 
   it('afterwards no one can open it: the owner’s sign-in doesn’t list it, its page is gone, its old address finds nothing', async () => {
@@ -177,5 +187,64 @@ describe('retention: a wedding deleted 90 days after access ends', () => {
     // Whatever else the run did, the due wedding went.
     const w = await t.db.prepare(`SELECT deleted_at FROM wedding WHERE id = ?`).bind(ids.old).first<{ deleted_at: string | null }>();
     expect(w?.deleted_at).toBeTruthy();
+  });
+
+  /** A row with only the columns given; every other required column gets an empty value. */
+  const put = async (table: string, row: Record<string, string | number | null>) => {
+    const cols = (await t.db.prepare(`SELECT name, type, "notnull" AS nn, dflt_value AS d FROM pragma_table_info(?)`).bind(table).all<{ name: string; type: string; nn: number; d: string | null }>()).results;
+    const all = { ...Object.fromEntries(cols.filter((c) => c.nn && c.d === null && !(c.name in row)).map((c) => [c.name, /INT|REAL/i.test(c.type) ? 0 : ''])), ...row };
+    await t.db.prepare(`INSERT INTO "${table}" (${Object.keys(all).map((k) => `"${k}"`).join(', ')}) VALUES (${Object.keys(all).map(() => '?').join(', ')})`).bind(...Object.values(all)).run();
+  };
+  const count = async (sql: string, ...args: string[]) => (await t.db.prepare(sql).bind(...args).first<{ n: number }>())!.n;
+
+  it('a vendor who asked to be removed: 60 days on, the listing and everything of theirs goes; a claimed venue stays, unclaimed; couples keep their planner', async () => {
+    const at = NOW.toISOString();
+    for (const id of ['lst_gone', 'lst_stay']) {
+      await put('vendor_listing', { id, user_id: `u_${id}`, slug: id, name: `Vendor ${id}`, category: 'florist', region: 'Hunter', email: `${id}@example.com`, created_at: at, updated_at: at });
+      await put('vendor_directory', { id: `v:${id}`, source: 'listing', category: 'florist', name: `Vendor ${id}`, lat: 0, lon: 0, cell: 'x', address: '', phone: '', email: `${id}@example.com`, website: '', hidden: 0, first_seen: at, updated_at: at });
+      await put('vendor_enquiry', { id: `enq_${id}`, listing_id: id, wedding_id: ids.live, created_at: at, quote_file_key: `tender-quotes/${ids.live}/enq_${id}/q.pdf` });
+      await put('vendor_enquiry_messages', { id: `msg_${id}`, enquiry_id: `enq_${id}`, created_at: at });
+      await put('vendor_couple', { listing_id: id, wedding_id: ids.live, created_at: at });
+      await put('vendor_venue_photos', { id: `vvp_${id}`, listing_id: id, venue_id: 'ven_1', r2_key: `venue-photos/${id}/ven_1/a.jpg`, width: 1, height: 1, created_at: at });
+      await put('vendor_use', { wedding_id: ids.live, dir_id: `v:${id}`, booked: 1, amount: 100, updated_at: at });
+      await bucket.put(`venue-photos/${id}/ven_1/a.jpg`, new Uint8Array([1]));
+      await bucket.put(`tender-quotes/${ids.live}/enq_${id}/q.pdf`, new Uint8Array([1]));
+    }
+    await put('venues', { id: 'ven_claimed', name: 'Larkwood', name_key: 'larkwood', listing_id: 'lst_gone', claimed_at: at, claimed_by: 'x', visibility: 'public', created_at: at, updated_at: at });
+    const planner = await count(`SELECT COUNT(*) AS n FROM planner_doc WHERE wedding_id = ?`, ids.live);
+
+    // Hidden by the company: no clock. Asked to be removed (the remove-me list): the clock starts.
+    await suppress(t.db, 'lst_stay@example.com', { reason: 'bounce' });
+    await suppress(t.db, 'lst_gone@example.com', { reason: 'remove_me' });
+    const asked = (await t.db.prepare(`SELECT removal_at FROM vendor_listing WHERE id = 'lst_gone'`).first<{ removal_at: string }>())!.removal_at;
+    expect(asked).toBeTruthy();
+    expect(await t.db.prepare(`SELECT removal_at FROM vendor_listing WHERE id = 'lst_stay'`).first()).toEqual({ removal_at: null });
+    const day = (n: number) => new Date(new Date(asked).getTime() + n * 86_400_000);
+    expect(await dueVendors(t.db, day(59))).toEqual([]);
+    expect(await dueVendors(t.db, day(61))).toEqual(['lst_gone']);
+
+    const r = await runRetention(env, day(61));
+    expect(r.vendors).toBe(1);
+    expect(r.failed).toEqual([]);
+    // Nothing with its id is left in any table, but the note that it was deleted and the remove-me list (kept, so
+    // we never email them again, as the Privacy Policy says).
+    const tables = (await t.db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'`).all<{ name: string }>()).results.map((x) => x.name);
+    for (const tb of tables) {
+      const cols = (await t.db.prepare(`SELECT name, type FROM pragma_table_info(?)`).bind(tb).all<{ name: string; type: string }>()).results.filter((c) => /TEXT/i.test(c.type));
+      if (!cols.length) continue;
+      const hits = (await t.db.prepare(`SELECT * FROM "${tb}" WHERE ${cols.map((c) => `instr("${c.name}", ?1) > 0`).join(' OR ')}`).bind('lst_gone').all()).results;
+      if (tb === 'email_suppression') continue;
+      expect(hits, `the vendor in ${tb}`).toEqual(tb === 'audit' ? [expect.objectContaining({ action: 'vendor.erased', target: 'lst_gone' })] : []);
+    }
+    expect(await count(`SELECT COUNT(*) AS n FROM vendor_enquiry_messages WHERE id = 'msg_lst_gone'`)).toBe(0);
+    expect([...bucket.files.keys()].filter((k) => k.includes('lst_gone'))).toEqual([]);
+    // The shared venue stays, unclaimed; the other vendor, and the couple's planner, exactly as they were.
+    expect(await t.db.prepare(`SELECT listing_id, claimed_at FROM venues WHERE id = 'ven_claimed'`).first()).toEqual({ listing_id: null, claimed_at: null });
+    expect(await count(`SELECT COUNT(*) AS n FROM vendor_listing WHERE id = 'lst_stay'`)).toBe(1);
+    expect(await count(`SELECT COUNT(*) AS n FROM vendor_enquiry_messages WHERE id = 'msg_lst_stay'`)).toBe(1);
+    expect([...bucket.files.keys()].filter((k) => k.includes('lst_stay'))).toHaveLength(2);
+    expect(await count(`SELECT COUNT(*) AS n FROM planner_doc WHERE wedding_id = ?`, ids.live)).toBe(planner);
+    // Again: nothing more to do.
+    expect((await runRetention(env, day(62))).vendors).toBe(0);
   });
 });

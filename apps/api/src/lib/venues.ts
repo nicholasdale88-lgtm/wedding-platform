@@ -192,7 +192,8 @@ export const claimStatement = (db: D1Database, venueId: string, listingId: strin
 
 /**
  * Add an address to the remove-me list: it is never emailed by us again, and the listings and venues that
- * carry it are hidden (reversibly: Show brings a listing back; the address stays on the list).
+ * carry it are hidden (reversibly: Show brings a listing back; the address stays on the list). Asked to be
+ * removed (remove_me): the listing is deleted 60 days on, unless it's shown again first (lib/retention.ts).
  */
 export async function suppress(db: D1Database, email: string, o: { scope?: string; reason?: string; source?: string; note?: string; by?: string }) {
   const e = email.trim().toLowerCase();
@@ -206,7 +207,8 @@ export async function suppress(db: D1Database, email: string, o: { scope?: strin
       )
       .bind(e, hash, o.scope ?? 'all', o.reason ?? 'remove_me', o.source ?? '', o.note ?? '', o.by ?? '', now),
     db.prepare(`UPDATE venues SET hidden_at = COALESCE(hidden_at, ?1), hidden_reason = 'Asked to be removed', updated_at = ?1 WHERE email_hash = ?2`).bind(now, hash),
-    db.prepare(`UPDATE vendor_listing SET hidden = 1, updated_at = ? WHERE LOWER(email) = ?`).bind(now, e),
+    // Asked to be removed: the listing's deletion clock starts too (lib/retention.ts: 60 days, then backups 30).
+    db.prepare(`UPDATE vendor_listing SET hidden = 1, removal_at = CASE WHEN ?3 = 'remove_me' THEN COALESCE(removal_at, ?1) ELSE removal_at END, updated_at = ?1 WHERE LOWER(email) = ?2`).bind(now, e, o.reason ?? 'remove_me'),
     db.prepare(`UPDATE vendor_directory SET hidden = 1, updated_at = ? WHERE id IN (SELECT 'v:' || id FROM vendor_listing WHERE LOWER(email) = ?)`).bind(now, e),
   ]);
   return { venuesHidden: venues!.meta.changes ?? 0, listingsHidden: listings!.meta.changes ?? 0 };

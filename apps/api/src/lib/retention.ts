@@ -4,20 +4,32 @@ import type { Env } from '../env';
 /**
  * Deleting a wedding's data (pre-launch privacy, Forge after send-24; the Privacy Policy, "How long we keep it").
  *
- * A couple has access until 12 months after their wedding (its last event). 90 days after that, the wedding's data
- * is deleted: every row that belongs to it (any table with its wedding_id, and the rows under those, found from the
+ * A couple has access until 12 months after their wedding (its last event). The policy promises it's gone within 90
+ * days after that, backups included (Legal.tsx, "How long we keep it"). So the live data goes at 60 days (LIVE_DAYS),
+ * and the backups that still hold it are kept 30 days (BACKUP_DAYS: the nightly backup's artifacts), which makes 90
+ * (Keeper's backup brief, fix 5). Each deletion is also noted in the deletion ledger, so restoring an older backup
+ * takes it out again (scripts/backup-platform.mjs). The wedding's data: every row that belongs to it (any table with its wedding_id, and the rows under those, found from the
  * database's own foreign keys, so a new table is covered without a list to keep up), and its stored files (photos,
  * the Home banner, vendors' quote files for it). Two things stay, as the policy says:
  *  - payment and refund records (audit rows: plan.paid, plan.refund, texts.paid), 5 years for tax;
  *  - the wedding's own row, emptied (no names, wording, design, keys or numbers; a slug no one can guess), marked
  *    deleted, so those payment records still point somewhere. Pages, texts and sign-ins all skip a deleted wedding.
  * A wedding whose date isn't set, or with no events, is never deleted this way.
+ *
+ * A vendor's listing: kept while it's listed. Once they ask us to remove them (the remove-me list, lib/venues.ts
+ * suppress), its clock starts (vendor_listing.removal_at), and 60 days on, the same way, its rows go (anything with
+ * its listing_id and what's under those), its directory entry, its photos and quote files, then the listing itself.
+ * A venue it had claimed stays on the shared list, unclaimed. Showing the listing again stops the clock.
  */
 
 /** Audit rows that are kept: payments and refunds (tax records), and the note that the wedding was deleted. */
-export const KEEP_AUDIT = ['plan.paid', 'plan.refund', 'texts.paid', 'texts.refund', 'wedding.erased'] as const;
-/** How long after access ends (12 months after the wedding) its data is deleted. */
-export const GRACE_DAYS = 90;
+export const KEEP_AUDIT = ['plan.paid', 'plan.refund', 'texts.paid', 'texts.refund', 'wedding.erased', 'vendor.erased'] as const;
+/** The policy's promise: everything gone, backups included, within this many days. */
+export const PROMISE_DAYS = 90;
+/** How long the nightly backup keeps a copy (its artifacts' retention-days in .github/workflows/nightly.yml). */
+export const BACKUP_DAYS = 30;
+/** How long after access ends (12 months after the wedding), or a vendor asks to be removed, the live data goes. */
+export const LIVE_DAYS = PROMISE_DAYS - BACKUP_DAYS;
 /** At most this many weddings deleted per scheduled run (every 15 minutes), so one run stays short. */
 const PER_RUN = 3;
 
@@ -37,12 +49,23 @@ const CHILDREN: [table: string, col: string, parent: string, ref: string][] = [
   ['seat_plan', 'event_id', 'event', 'id'],
   ['seat_publish', 'event_id', 'event', 'id'],
   ['meal_choice', 'person_id', 'person', 'id'],
+  // A vendor's threads and the things under them (no foreign keys declared there).
+  ['vendor_enquiry_messages', 'enquiry_id', 'vendor_enquiry', 'id'],
+  ['tender_reply_token', 'enquiry_id', 'vendor_enquiry', 'id'],
+  ['vendor_special_audit', 'special_id', 'vendor_specials', 'id'],
+  ['vendor_suggestion_sightings', 'suggestion_id', 'vendor_suggestions', 'id'],
 ];
+
+/** What one deletion starts from: a wedding (wedding_id) or a vendor's listing (listing_id). */
+type Root = { col: 'wedding_id' | 'listing_id'; skip: string[] };
+const WEDDING: Root = { col: 'wedding_id', skip: ['wedding', 'audit', 'user'] };
+// The shared venue list is never deleted from: a claimed venue is let go instead (see eraseVendor).
+const VENDOR: Root = { col: 'listing_id', skip: ['vendor_listing', 'audit', 'user', 'venues', 'wedding'] };
 
 type Step = { table: string; where: string; depth: number };
 
-/** Every table's rows that belong to one wedding (`?1`), each table before any table it points at. */
-async function ownedRows(db: D1Database): Promise<Step[]> {
+/** Every table's rows that belong to one wedding or listing (`?1`), each table before any table it points at. */
+async function ownedRows(db: D1Database, root: Root = WEDDING): Promise<Step[]> {
   const tables = (
     await db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all<{ name: string }>()
   ).results
@@ -65,12 +88,12 @@ async function ownedRows(db: D1Database): Promise<Step[]> {
   }
   const owned = new Map<string, Step>();
   // The wedding's own tables (audit is handled on its own: its payment rows stay; the wedding row is emptied).
-  for (const t of tables) if (t !== 'wedding' && t !== 'audit' && cols.get(t)!.has('wedding_id')) owned.set(t, { table: t, where: `wedding_id = ?1`, depth: 1 });
+  for (const t of tables) if (!root.skip.includes(t) && cols.get(t)!.has(root.col)) owned.set(t, { table: t, where: `${root.col} = ?1`, depth: 1 });
   // Then whatever points at those, however deep (a row under a row under the wedding).
   for (let grew = true; grew; ) {
     grew = false;
     for (const t of tables) {
-      if (owned.has(t) || t === 'wedding' || t === 'audit' || t === 'user') continue;
+      if (owned.has(t) || root.skip.includes(t)) continue;
       const f = fks.get(t)!.find((k) => owned.has(k.parent));
       if (!f) continue;
       const p = owned.get(f.parent)!;
@@ -115,7 +138,7 @@ async function filesOf(env: Env, weddingId: string): Promise<string[]> {
 }
 
 /**
- * Deletes one wedding's data now (see the top). `why`: 'expired' (90 days after access ended) or 'asked' (the
+ * Deletes one wedding's data now (see the top). `why`: 'expired' (60 days after access ended) or 'asked' (the
  * couple deleted it). Safe to run twice. Returns what went.
  */
 export async function eraseWedding(env: Env, weddingId: string, why: 'expired' | 'asked', now = new Date()) {
@@ -144,12 +167,12 @@ export async function eraseWedding(env: Env, weddingId: string, why: 'expired' |
   return { rows, files: files.length };
 }
 
-/** The last day of an event of the wedding before which a wedding is due (its access ended 90 days ago or more). */
+/** The last day of an event of the wedding before which a wedding is due (its access ended 60 days ago or more). */
 export function dueBefore(now: Date): string {
-  return addMonths(new Date(now.getTime() - GRACE_DAYS * DAY).toISOString().slice(0, 10), -12);
+  return addMonths(new Date(now.getTime() - LIVE_DAYS * DAY).toISOString().slice(0, 10), -12);
 }
 
-/** Weddings due now: not deleted yet, a date set, and their last event more than 12 months and 90 days ago. */
+/** Weddings due now: not deleted yet, a date set, and their last event more than 12 months and 60 days ago. */
 export async function dueWeddings(db: D1Database, now: Date, limit = PER_RUN): Promise<string[]> {
   const { results } = await db
     .prepare(
@@ -164,12 +187,62 @@ export async function dueWeddings(db: D1Database, now: Date, limit = PER_RUN): P
   return results.map((r) => r.id);
 }
 
-/** The scheduled run's part: a few due weddings deleted (the rest next time). A failure is kept for the log. */
+/** A vendor's stored files: its venue photos and the quote files on its threads. */
+async function vendorFiles(env: Env, listingId: string): Promise<string[]> {
+  if (!env.MEDIA) return [];
+  const keys = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const page = await env.MEDIA.list({ prefix: `venue-photos/${listingId}/`, cursor });
+    for (const o of page.objects) keys.add(o.key);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  const named = await env.DB.batch([
+    env.DB.prepare(`SELECT r2_key AS k FROM vendor_venue_photos WHERE listing_id = ?`).bind(listingId),
+    env.DB.prepare(`SELECT quote_file_key AS k FROM vendor_enquiry WHERE listing_id = ? AND quote_file_key IS NOT NULL`).bind(listingId),
+  ]);
+  for (const r of named.flatMap((x) => (x.results ?? []) as { k: string | null }[])) if (typeof r.k === 'string' && !r.k.startsWith('link:')) keys.add(r.k);
+  return [...keys];
+}
+
+/**
+ * Deletes one vendor's listing and everything of theirs (see the top). Safe to run twice. Couples keep their own
+ * planner (what they noted about the vendor is theirs); the threads with the vendor go.
+ */
+export async function eraseVendor(env: Env, listingId: string, now = new Date()) {
+  const db = env.DB;
+  const files = await vendorFiles(env, listingId);
+  const steps = await ownedRows(db, VENDOR);
+  const at = now.toISOString();
+  const dir = `v:${listingId}`;
+  const res = await db.batch([
+    db.prepare(`PRAGMA defer_foreign_keys = ON`),
+    ...steps.map((s) => db.prepare(`DELETE FROM "${s.table}" WHERE ${s.where}`).bind(listingId)),
+    db.prepare(`DELETE FROM vendor_use WHERE dir_id = ?`).bind(dir),
+    db.prepare(`DELETE FROM vendor_directory WHERE id = ?`).bind(dir),
+    db.prepare(`UPDATE venues SET listing_id = NULL, claimed_at = NULL, claimed_by = '', updated_at = ?2 WHERE listing_id = ?1`).bind(listingId, at),
+    db.prepare(`DELETE FROM vendor_listing WHERE id = ?`).bind(listingId),
+    db.prepare(`INSERT INTO audit (id, wedding_id, user_id, action, target, detail, at) VALUES (?, NULL, NULL, 'vendor.erased', ?, '{"why":"asked"}', ?)`).bind(crypto.randomUUID(), listingId, at),
+  ]);
+  const rows = res.slice(1, -1).reduce((n, r) => n + (r.meta?.changes ?? 0), 0);
+  for (let i = 0; i < files.length; i += 1000) await env.MEDIA!.delete(files.slice(i, i + 1000));
+  return { rows, files: files.length };
+}
+
+/** Vendors due now: they asked to be removed 60 days ago or more. */
+export async function dueVendors(db: D1Database, now: Date, limit = PER_RUN): Promise<string[]> {
+  const { results } = await db
+    .prepare(`SELECT id FROM vendor_listing WHERE removal_at IS NOT NULL AND removal_at < ?1 LIMIT ?2`)
+    .bind(new Date(now.getTime() - LIVE_DAYS * DAY).toISOString(), limit)
+    .all<{ id: string }>();
+  return results.map((r) => r.id);
+}
+
+/** The scheduled run's part: a few due weddings and vendors deleted (the rest next time). A failure is kept for the log. */
 export async function runRetention(env: Env, now = new Date()) {
-  const ids = await dueWeddings(env.DB, now);
   const done: string[] = [];
   const failed: string[] = [];
-  for (const id of ids) {
+  for (const id of await dueWeddings(env.DB, now)) {
     try {
       await eraseWedding(env, id, 'expired', now);
       done.push(id);
@@ -177,5 +250,14 @@ export async function runRetention(env: Env, now = new Date()) {
       failed.push(`${id}: ${String(e).slice(0, 200)}`);
     }
   }
-  return { erased: done.length, failed };
+  let vendors = 0;
+  for (const id of await dueVendors(env.DB, now)) {
+    try {
+      await eraseVendor(env, id, now);
+      vendors++;
+    } catch (e) {
+      failed.push(`${id}: ${String(e).slice(0, 200)}`);
+    }
+  }
+  return { erased: done.length, vendors, failed };
 }

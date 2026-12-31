@@ -21,6 +21,13 @@ A couple's backup includes every part of their wedding, every column: guests, re
 - **Nothing half-done:** if `BACKUP_PASSPHRASE`, `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID` is missing, it stops before exporting, uploads nothing and the run goes red. Plaintext copies are removed on every exit.
 - **The database's id:** `apps/api/wrangler.toml` carries a placeholder (the deploy fills it in), so the backup looks the real one up first. Before 31 Dec it didn't, which is why the nightly said "Couldn't read the restore point".
 - **Alerts:** a failed backup or drill, or no backup kept for 26 hours (`.github/workflows/backup-watch.yml`, every 6 hours), opens or comments on one GitHub issue, **Backups need attention**; GitHub emails the owner. No secret or customer data is ever logged: table names, counts and checksums only.
+- **Deleted means deleted, backups included, within 90 days (fix 5; `apps/api/src/lib/retention.ts`):**
+  - A wedding's live data and files go 60 days after the couple's access ends (12 months after the wedding). A couple's own **Delete wedding** (Settings) does it at once.
+  - A vendor's clock starts when they ask to be removed (the remove-me list, reason "Asked to be removed"). 60 days on, their listing and everything of theirs goes; a venue they'd claimed stays on the shared list, unclaimed. Showing the listing again stops the clock. Hiding it alone doesn't start one.
+  - Backup copies are kept 30 days (the nightly artifacts' `retention-days`), so the last copy holding deleted data expires by day 90. D1 Time Travel keeps at most 30 days too.
+  - Each deletion is noted (audit `wedding.erased` / `vendor.erased`: ids and dates only) and goes into every deletion ledger, kept 90 days; a restore takes those weddings and vendors out again before anything is used.
+  - Payment and refund records stay 5 years (tax law), as the Privacy Policy says.
+  - Not yet: the daily backups the app writes to a couple's own Drive, Dropbox or OneDrive aren't pruned at 30 days (they're in the couple's own storage); that needs a delete call per provider.
 - **Not yet:** photos and videos (R2) aren't copied off Cloudflare. That's the brief's fix 3 (Backblaze B2), waiting for Nick's OK, and the Privacy Policy's section 11 would name it.
 - **Keep `SESSION_SECRET` in your password manager too:** a restored database's linked-storage keys are sealed with it.
 

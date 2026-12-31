@@ -209,7 +209,8 @@ export async function scheduled(env: Env, deps: (env: Env) => EngineDeps = engin
   // The Ads bot's daily check (once a Sydney day, after 8am; only when Meta is connected and an ad has run).
   const ads = await runAdsDaily(env).catch((e) => `error: ${String(e)}`);
   await purgeExpired(env.DB, d.now()).catch(() => undefined);
-  // A wedding's data, 90 days after the couple's access ended (12 months after the wedding): a few per run.
+  // A wedding's data, 60 days after the couple's access ended (12 months after the wedding), and a vendor's, 60 days
+  // after they asked to be removed; the backups holding it expire 30 days later (90 in all): a few per run.
   const retention = await runRetention(env, d.now()).catch((e) => ({ error: String(e) }));
   console.log(JSON.stringify({ cron: 'sms', swept, ...report, photos, payReminders, backups, digests, quoteFollowUps, specials, expos, emails, ads, retention }));
   await noteCronRun(env.DB, d.now(), report).catch(() => undefined);
