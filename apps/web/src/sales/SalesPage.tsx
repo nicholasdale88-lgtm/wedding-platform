@@ -113,6 +113,90 @@ function Steps({ w, numeral, line, className }: { w: string; numeral: string; li
   );
 }
 
+/**
+ * The privacy summary (Forge, after send-24): what we collect and why, where it's kept, who sees it, never sold, how
+ * long we keep it, and how to ask, in plain words, with the full policy one tap away. Only what's live on main, and in
+ * step with /privacy (Legal.tsx): change one, change the other.
+ */
+const PRIVACY: { title: string; body: ReactNode }[] = [
+  {
+    title: 'What we collect, and why',
+    body: (
+      <>
+        <span className="block">Couples: your names, email and the wedding you build (guests, events, seating, budget, plans).</span>
+        <span className="block">Guests: names, contact details and replies, including meals and dietary needs.</span>
+        <span className="block">Vendors: business details, your listing, and your enquiries and quotes.</span>
+        <span className="block mt-2">Only to run your wedding: invitations, replies, planning, and messages with the vendors you choose.</span>
+      </>
+    ),
+  },
+  {
+    title: 'Where it’s kept',
+    body: 'With Cloudflare, which hosts the site, the database and your files, in its data centres in Australia and overseas, including the United States. Email and text providers get only what they need to deliver your messages.',
+  },
+  {
+    title: 'Who can see it',
+    body: 'You, and the people you invite to help, each limited by their role. Each guest opens only their own invitation, by a private link. Vendors see only what you send them. Private vows stay private to the partner who wrote them.',
+  },
+  {
+    title: 'Never sold',
+    body: 'We never sell your information or your guests’, and never share it for marketing or advertising, ours or anyone else’s.',
+  },
+  {
+    title: 'How long we keep it',
+    body: 'Your wedding stays while you have access, until 12 months after the wedding. After that, or sooner if you ask, we delete it within 90 days. Payment records are kept for 5 years, as tax law requires.',
+  },
+  {
+    title: 'Seeing, fixing or deleting it',
+    body: (
+      <>
+        Ask us any time, free: to see what we hold, correct it, or delete it. For now we do this by hand when you ask, through our{' '}
+        <Link to="/contact" className="underline underline-offset-2" style={{ color: INK }}>
+          Contact page
+        </Link>
+        , and we reply within 30 days.
+      </>
+    ),
+  },
+];
+
+function PrivacySummary() {
+  return (
+    <section id="privacy" aria-labelledby="your-privacy" className="px-4 py-12 sm:px-[64px] sm:py-[72px]" style={{ background: IVORY }}>
+      <div className="max-w-[1152px] mx-auto flex flex-col items-center gap-8 sm:gap-10">
+        <div className="flex flex-col items-center gap-3 text-center max-w-[640px]">
+          <Eyebrow both>Your privacy</Eyebrow>
+          <h2 id="your-privacy" className="m-0 text-[34px] sm:text-[44px] leading-[1.1] font-light" style={{ fontFamily: serif, color: INK }}>
+            Your wedding, kept <em className="italic" style={{ color: WINE }}>private.</em>
+          </h2>
+          <p className="m-0 text-[15px] leading-[1.6]" style={{ color: SOFT }}>
+            The short version, in plain English. Our Privacy Policy has the details.
+          </p>
+        </div>
+        <ul className="m-0 p-0 list-none w-full grid gap-4 sm:grid-cols-2 lg:grid-cols-3 sm:gap-5">
+          {PRIVACY.map((x) => (
+            <li key={x.title} className="rounded-[16px] border px-5 py-5 sm:px-6 sm:py-6 flex flex-col gap-2 min-w-0" style={{ background: PAPER, borderColor: '#ecdcd3' }}>
+              <h3 className="m-0 text-[22px] leading-[1.2] font-normal" style={{ fontFamily: serif, color: INK }}>
+                {x.title}
+              </h3>
+              <p className="m-0 text-[14.5px] leading-[1.6]" style={{ color: INK }}>
+                {x.body}
+              </p>
+            </li>
+          ))}
+        </ul>
+        <Link
+          to="/privacy"
+          className="inline-flex items-center justify-center w-full sm:w-auto min-h-[52px] px-8 rounded-full no-underline text-[16px] font-semibold border-2"
+          style={{ borderColor: PLUM, color: PLUM }}
+        >
+          Read our full Privacy Policy
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 function SoonTag() {
   return (
     <span className="inline-block px-2 py-[1px] rounded-full text-[11px] font-semibold tracking-[.08em] uppercase whitespace-nowrap" style={{ background: GOLD_ON_PLUM, color: PLUM_DEEP }}>
@@ -438,9 +522,12 @@ export function SalesPage() {
             </div>
           </div>
         </section>
+
+        {/* 8. The privacy summary (Forge, after send-24). */}
+        <PrivacySummary />
       </main>
 
-      {/* 8. The footer: the sample wedding and the Privacy Policy (send-22), Terms and Contact. */}
+      {/* 9. The footer: the sample wedding and the Privacy Policy (send-22), Terms and Contact. */}
       <footer className="px-4 pt-6 pb-8 flex flex-wrap justify-center items-center gap-x-6 gap-y-0 text-[13px] border-t border-[#ecdcd3]" style={{ color: SOFT }}>
         <span>
           © {new Date().getFullYear()} {BRAND} · Australian owned.
