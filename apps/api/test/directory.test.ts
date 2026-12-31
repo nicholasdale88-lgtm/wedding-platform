@@ -180,6 +180,19 @@ describe('vendor directory', () => {
     expect((await call('/a/vendor/super/hidden', { method: 'PUT', body: JSON.stringify({ slug, hidden: true }) }, owner)).status).toBe(200);
     expect((await call(`/directory/v/${slug}`)).status).toBe(404);
     expect(((await (await call('/directory')).json()) as { results: unknown[] }).results).toEqual([]);
+    // Showing it again stops a removal clock (Keeper's fix 5: asked to be removed, deleted 60 days on).
+    const clock = () => t.db.prepare(`SELECT removal_at FROM vendor_listing WHERE slug = ?`).bind(slug).first<{ removal_at: string | null }>();
+    await t.db.prepare(`UPDATE vendor_listing SET removal_at = '2027-01-01T00:00:00.000Z' WHERE slug = ?`).bind(slug).run();
+    expect((await call('/a/vendor/super/hidden', { method: 'PUT', body: JSON.stringify({ slug, hidden: true }) }, owner)).status).toBe(200);
+    expect((await clock())!.removal_at).toBe('2027-01-01T00:00:00.000Z');
+    expect((await call('/a/vendor/super/hidden', { method: 'PUT', body: JSON.stringify({ slug, hidden: false }) }, owner)).status).toBe(200);
+    expect((await clock())!.removal_at).toBeNull();
+    const id = (await t.db.prepare(`SELECT id FROM vendor_listing WHERE slug = ?`).bind(slug).first<{ id: string }>())!.id;
+    await t.db.prepare(`UPDATE vendor_listing SET removal_at = '2027-01-01T00:00:00.000Z' WHERE id = ?`).bind(id).run();
+    expect((await call(`/a/company/listings/${id}`, { method: 'PUT', body: JSON.stringify({ hidden: true }) }, owner)).status).toBe(200);
+    expect((await clock())!.removal_at).toBe('2027-01-01T00:00:00.000Z');
+    expect((await call(`/a/company/listings/${id}`, { method: 'PUT', body: JSON.stringify({ hidden: false }) }, owner)).status).toBe(200);
+    expect((await clock())!.removal_at).toBeNull();
   });
 
   it('a vendor moves enquiries along their pipeline with a note, and keeps the dates they are busy (only their own)', async () => {

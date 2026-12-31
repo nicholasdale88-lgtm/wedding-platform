@@ -209,7 +209,7 @@ export function settingsRoutes(deps: (env: Env) => EngineDeps) {
 
   /**
    * Delete the wedding (owners; Forge after send-24): typed "DELETE" to confirm. Everything of it goes now, the
-   * same as 90 days after access ends (lib/retention.ts): its guests, replies, plans, messages, photos and files,
+   * same as 60 days after access ends (lib/retention.ts): its guests, replies, plans, messages, photos and files,
    * every event in it. Its payment records stay (tax law), with nothing else. It can't be undone.
    */
   app.post('/delete', requireMember('owner'), async (c) => {

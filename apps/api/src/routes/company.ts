@@ -1042,7 +1042,7 @@ export function companyRoutes() {
     const now = new Date().toISOString();
     const id = c.req.param('id');
     const [r] = await c.env.DB.batch([
-      c.env.DB.prepare(`UPDATE vendor_listing SET hidden = ?, approved_at = CASE WHEN ? THEN approved_at ELSE COALESCE(approved_at, ?) END, updated_at = ? WHERE id = ?`).bind(hidden ? 1 : 0, hidden ? 1 : 0, now, now, id),
+      c.env.DB.prepare(`UPDATE vendor_listing SET hidden = ?, approved_at = CASE WHEN ? THEN approved_at ELSE COALESCE(approved_at, ?) END, removal_at = CASE WHEN ? THEN removal_at ELSE NULL END, updated_at = ? WHERE id = ?`).bind(hidden ? 1 : 0, hidden ? 1 : 0, now, hidden ? 1 : 0, now, id),
       // The planner's finder follows: shown once approved and not hidden.
       c.env.DB.prepare(`UPDATE vendor_directory SET hidden = (SELECT CASE WHEN l.hidden = 1 OR l.approved_at IS NULL THEN 1 ELSE 0 END FROM vendor_listing l WHERE l.id = ?), updated_at = ? WHERE id = ?`).bind(id, now, `v:${id}`),
     ]);

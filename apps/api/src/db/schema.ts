@@ -611,6 +611,8 @@ export const vendorListing = sqliteTable('vendor_listing', {
   suburb: text('suburb').notNull().default(''),
   capacityCeremony: integer('capacity_ceremony').notNull().default(0),
   capacityReception: integer('capacity_reception').notNull().default(0),
+  /** migration 0071: when they asked us to remove them (the remove-me list); 60 days on it's deleted (lib/retention.ts). */
+  removalAt: text('removal_at'),
 });
 
 /** The shared venue list (migrations/0060, lib/venues.ts): public venues (the seed, vendor-added, joined) and couples' private ones. */

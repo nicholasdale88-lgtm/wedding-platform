@@ -1048,7 +1048,8 @@ export function vendorAccountRoutes() {
     const l = await c.env.DB.prepare(`SELECT id FROM vendor_listing WHERE slug = ?`).bind(b.slug).first<{ id: string }>();
     if (!l) return err(c, 404, 'not_found', 'No such listing.');
     await c.env.DB.batch([
-      c.env.DB.prepare(`UPDATE vendor_listing SET hidden = ? WHERE id = ?`).bind(b.hidden ? 1 : 0, l.id),
+      // Shown again: a removal clock stops (lib/retention.ts).
+      c.env.DB.prepare(`UPDATE vendor_listing SET hidden = ?1, removal_at = CASE WHEN ?1 THEN removal_at ELSE NULL END WHERE id = ?2`).bind(b.hidden ? 1 : 0, l.id),
       c.env.DB.prepare(`UPDATE vendor_directory SET hidden = ? WHERE id = ?`).bind(b.hidden ? 1 : 0, `v:${l.id}`),
     ]);
     return c.json({ ok: true });
