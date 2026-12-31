@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { photoData } from '../src/guest/invitation/LiveEdit';
 import { decodePhoto, HEIC_UNREADABLE, isHeic, NOT_A_PHOTO, PhotoProblem } from '../src/lib/photoFile';
 import { bannerPhoto, logoImage } from '../src/lib/shrinkFile';
+import { VendorLookPanel } from '../src/sales/VendorLookPanel';
+import { DEFAULT_VENDOR_LOOK } from '@wp/shared';
 
 /**
  * QA on a8e7ce3c (31 Dec): iPhone photos (HEIC, often with an empty type) at every upload point, a 10 MB phone
@@ -78,6 +80,21 @@ describe('photos as phones make them', () => {
     await expect(bannerPhoto(heic)).rejects.toThrow(HEIC_UNREADABLE);
     await expect(logoImage(heic)).rejects.toThrow(HEIC_UNREADABLE);
     await expect(decodePhoto(new File(['hello'], 'notes.txt', { type: 'text/plain' }))).rejects.toThrow(NOT_A_PHOTO);
+  });
+
+  it('the vendor logo: a logo that can’t be added says why beside the field, with the same Dismiss as the other photo problems (Forge, 1 Jan)', async () => {
+    // Chrome or Edge on a computer: no HEIC decoder.
+    vi.stubGlobal('createImageBitmap', async () => {
+      throw new Error('no decoder');
+    });
+    render(<VendorLookPanel name="Bloom Florals" saved={DEFAULT_VENDOR_LOOK} onPreview={() => {}} onSaved={() => {}} onLogo={() => {}} />);
+    const input = document.getElementById('vendor-logo-file') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File([heicBytes()], 'logo.heic', { type: '' })] } });
+    const problem = await screen.findByRole('alert');
+    expect(problem).toHaveTextContent(HEIC_UNREADABLE);
+    expect(problem).toHaveAttribute('data-photo-problem');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('a problem stays beside the field until it’s dismissed', async () => {
