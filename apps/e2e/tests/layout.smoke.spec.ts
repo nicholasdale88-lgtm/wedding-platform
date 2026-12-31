@@ -1460,3 +1460,20 @@ test('Forge, 1 Jan: the button itself is 44px, not just its invisible edge (Gues
   expect(await page.locator('[data-dress-palette]').evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetHeight > 0).length)).toBe(0);
   expect(problems).toEqual([]);
 });
+
+test('Forge (after send-24): the sample couple app has Photos in its menu (under More), and it opens the photos page', async ({ page }) => {
+  const problems = await watch(page);
+  await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
+  await page.goto('/admin/demo/wedding/overview');
+  const menu = page.getByRole('navigation', { name: 'Admin' });
+  await expect(menu).toBeVisible({ timeout: 20_000 });
+  await menu.getByRole('button', { name: /^More/ }).click();
+  const more = page.getByRole('dialog', { name: 'More' });
+  const photos = more.getByRole('navigation', { name: 'Tools' }).getByRole('button', { name: 'Photos' });
+  await expect(photos).toBeVisible();
+  expect((await photos.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await photos.click();
+  await expect(page).toHaveURL(/\/admin\/demo\/wedding\/photos$/, { timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'Guests’ photos' })).toBeVisible({ timeout: 20_000 });
+  expect(problems).toEqual([]);
+});
