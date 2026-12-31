@@ -37,6 +37,20 @@ describe('save the date cards', () => {
   });
   afterEach(() => t.dispose());
 
+  it('two switches tapped at the same moment both stay as tapped (nightly 31 Dec 2026)', async () => {
+    const tools = async () => ((await (await as('owner', '/tools', { method: 'PUT', body: JSON.stringify({ thankYou: true }) })).json()) as { chosen: Record<string, boolean> }).chosen;
+    const start = await tools();
+    const rs = await Promise.all([
+      as('owner', '/tools', { method: 'PUT', body: JSON.stringify({ saveTheDate: !start.saveTheDate }) }),
+      as('owner', '/tools', { method: 'PUT', body: JSON.stringify({ photos: !start.photos }) }),
+      as('owner', '/tools', { method: 'PUT', body: JSON.stringify({ party: !start.party }) }),
+    ]);
+    expect(rs.map((r) => r.status)).toEqual([200, 200, 200]);
+    const end = await tools();
+    expect([end.saveTheDate, end.photos, end.party]).toEqual([!start.saveTheDate, !start.photos, !start.party]);
+    expect(end.seating).toBe(start.seating);
+  });
+
   it('a setting, then a tick for each invitation: kept with its first date, unticked, and for this wedding’s guests only', async () => {
     // The setting (Settings → What you're using).
     expect((await as('owner', '/tools', { method: 'PUT', body: JSON.stringify({ saveTheDate: true }) })).status).toBe(200);

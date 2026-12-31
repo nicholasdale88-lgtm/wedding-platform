@@ -250,6 +250,15 @@ export function adminRoutes(deps: (env: Env) => EngineDeps) {
   app.put('/tools', writer, async (c) => {
     const patch = toolPatch(await readJson(c.req.raw));
     if (!patch) return err(c, 400, 'invalid', 'Choose a tool to switch on or off.');
+    // Only the switches sent change, in the one step that writes them: two switches tapped at the same moment
+    // (or two tabs) both stay as tapped (a read-then-write let the second put the first one back; nightly
+    // 31 Dec 2026). A wedding from before the switches starts from all on.
+    await c.env.DB.prepare(
+      `UPDATE wedding SET content = json_set(content, '$.tools', json(CASE WHEN json_type(content, '$.tools') = 'object' THEN json_patch(json_extract(content, '$.tools'), ?1) ELSE ?2 END)), updated_at = ?3
+        WHERE id = ?4 AND json_valid(content)`,
+    )
+      .bind(JSON.stringify(patch), JSON.stringify({ ...chosenTools({}), ...patch }), new Date().toISOString(), wid(c))
+      .run();
     const row = await c.env.DB.prepare(`SELECT content FROM wedding WHERE id = ?`).bind(wid(c)).first<{ content: string }>();
     let content: Record<string, unknown> = {};
     try {
@@ -257,12 +266,8 @@ export function adminRoutes(deps: (env: Env) => EngineDeps) {
     } catch {
       /* an empty start */
     }
-    const next = { ...chosenTools(content), ...patch };
-    await c.env.DB.prepare(`UPDATE wedding SET content = json_set(content, '$.tools', json(?)), updated_at = ? WHERE id = ? AND json_valid(content)`)
-      .bind(JSON.stringify(next), new Date().toISOString(), wid(c))
-      .run();
     await audit(c, 'tools.set', wid(c), patch).run();
-    return c.json({ chosen: next });
+    return c.json({ chosen: { ...chosenTools(content), ...patch } });
   });
 
   /**
