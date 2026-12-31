@@ -1,12 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { accountApi, ApiError, type Me } from '../lib/api';
-
-const pill = 'w-full py-3 px-4 border border-[var(--adm-line,#d3c6a4)] rounded-full bg-[#fbf8f2] text-[16px] text-center placeholder:text-[var(--adm-muted,#5b6a52)]/70';
+import { AUTH, AuthEyebrow, AuthShell, AuthTitle } from '../sales/AuthShell';
 
 /**
  * /admin/join?t=…: someone was invited to help run a wedding. New to us: their name and a passcode make
  * their account. Already have one: their passcode adds this wedding to it. Either way they're signed in.
+ * In the front page's look (login-01); the fields and steps as they were.
  */
 /** What an expired, used, missing or wrong invite link says (the server's own words for an expired one). */
 export const EXPIRED = 'This invitation has expired or was already used. Ask for a new link.';
@@ -43,56 +43,63 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
     }
   }
 
+  const label = 'self-stretch flex flex-col gap-[6px] text-left text-[14px] font-semibold';
   return (
-    <main className="fixed inset-0 z-50 overflow-y-auto bg-[var(--adm-bg,#f6f0e2)] flex items-center justify-center p-6">
+    <AuthShell title="Join the wedding admin" fixed>
       {gone ? (
-        <p role="alert" className="max-w-[380px] text-center text-[15px] text-[#8a5a45]">
-          {gone}
-        </p>
+        <div className="flex flex-col items-center gap-4 text-center">
+          <AuthEyebrow>Your wedding admin</AuthEyebrow>
+          <p role="alert" className="m-0 text-[16px] leading-[1.5] text-[#8a3a2a]">
+            {gone}
+          </p>
+        </div>
       ) : !info ? (
-        <div aria-busy="true" />
+        <div aria-busy="true" className="min-h-[120px]" />
       ) : (
-        <form onSubmit={submit} noValidate className="w-[min(380px,100%)] flex flex-col items-center gap-[14px] text-center">
-          <h1 className="m-0 font-script font-normal text-[40px] leading-[1.15]">{info.couple}</h1>
-          <p className="m-0 text-[15px] text-[var(--adm-muted,#5b6a52)]">
-            You&apos;re invited to help run the wedding admin, as <strong>{info.email}</strong>.
+        <form onSubmit={submit} noValidate className="flex flex-col items-center gap-4 text-center">
+          <AuthEyebrow>Your wedding admin</AuthEyebrow>
+          <AuthTitle>{info.couple}</AuthTitle>
+          <p className="m-0 text-[15px] leading-[1.5]" style={{ color: AUTH.soft }}>
+            You&apos;re invited to help run the wedding admin, as <strong style={{ color: AUTH.ink }}>{info.email}</strong>.
           </p>
           {!info.hasAccount && (
             <>
-              <label className="sr-only" htmlFor="first">First name</label>
-              <input id="first" autoComplete="given-name" value={firstName} onChange={(e) => setFirst(e.target.value)} placeholder="First name" className={`mt-[6px] ${pill}`} />
-              <label className="sr-only" htmlFor="last">Last name</label>
-              <input id="last" autoComplete="family-name" value={lastName} onChange={(e) => setLast(e.target.value)} placeholder="Last name" className={pill} />
+              <label htmlFor="first" className={`${label} mt-2`}>
+                First name
+                <input id="first" autoComplete="given-name" value={firstName} onChange={(e) => setFirst(e.target.value)} placeholder="First name" className={AUTH.field} />
+              </label>
+              <label htmlFor="last" className={label}>
+                Last name
+                <input id="last" autoComplete="family-name" value={lastName} onChange={(e) => setLast(e.target.value)} placeholder="Last name" className={AUTH.field} />
+              </label>
             </>
           )}
-          <label className="sr-only" htmlFor="passcode">{info.hasAccount ? 'Your passcode' : 'Choose a passcode'}</label>
-          <input
-            id="passcode"
-            type="password"
-            autoComplete={info.hasAccount ? 'current-password' : 'new-password'}
-            value={passcode}
-            onChange={(e) => setPasscode(e.target.value)}
-            placeholder={info.hasAccount ? 'Your passcode' : 'Choose a passcode (8+ characters)'}
-            className={pill}
-          />
+          <label htmlFor="passcode" className={label}>
+            {info.hasAccount ? 'Your passcode' : 'Choose a passcode'}
+            <input
+              id="passcode"
+              type="password"
+              autoComplete={info.hasAccount ? 'current-password' : 'new-password'}
+              value={passcode}
+              onChange={(e) => setPasscode(e.target.value)}
+              placeholder={info.hasAccount ? 'Your passcode' : 'Choose a passcode (8+ characters)'}
+              className={AUTH.field}
+            />
+          </label>
           {!info.hasAccount && (
-            <label className="flex items-start gap-2 text-left text-[13px] text-[var(--adm-muted,#5b6a52)] cursor-pointer">
-              <input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} className="mt-[2px] w-[18px] h-[18px] accent-[#5d6b47]" />
+            <label className="self-stretch flex items-start gap-3 text-left text-[14px] leading-[1.5] cursor-pointer min-h-[44px]" style={{ color: AUTH.soft }}>
+              <input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} className="mt-[2px] w-[20px] h-[20px] flex-none accent-[#3d2634]" />
               Send me wedding-planning tips and news by email (optional)
             </label>
           )}
-          <div role="alert" aria-live="polite" className="min-h-[18px] text-[13px] text-[#8a5a45]">
+          <div role="alert" aria-live="polite" className={`self-stretch text-left ${AUTH.error}`}>
             {error}
           </div>
-          <button
-            type="submit"
-            disabled={busy || !passcode || (!info.hasAccount && !firstName.trim())}
-            className="w-full py-3 px-[18px] rounded-full border border-[#5d6b47] bg-[#5d6b47] text-[#fbf8f2] text-[15px] font-medium cursor-pointer hover:bg-[#46543a] disabled:opacity-70"
-          >
+          <button type="submit" disabled={busy || !passcode || (!info.hasAccount && !firstName.trim())} className={AUTH.button} style={AUTH.buttonStyle}>
             {busy ? 'Opening…' : info.hasAccount ? 'Add this wedding' : 'Create my sign-in'}
           </button>
         </form>
       )}
-    </main>
+    </AuthShell>
   );
 }

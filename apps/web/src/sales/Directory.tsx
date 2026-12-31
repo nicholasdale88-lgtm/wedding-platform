@@ -1,4 +1,5 @@
 import { decodePhoto, withHeic } from '../lib/photoFile';
+import { AUTH, AuthEyebrow, AuthShell, AuthTitle } from './AuthShell';
 import { DEFAULT_VENDOR_LOOK, listingJsonLd, PACKAGE_UNITS, regionOf, REGIONS, VENDOR_MENU, VENDOR_SEARCH, VENUE_CATEGORY, REQUEST_KINDS, REQUEST_KIND_LABEL, MAX_LIVE_SPECIALS, MAX_UPCOMING_EXPOS, type Expo, type RequestKind, type Special, type SpecialFields, type Listing, type ListingCard, type ListingFields, type ListingPackage, type VendorLook, type VenueHit, type VenuePhoto } from '@wp/shared';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -1404,10 +1405,13 @@ export function VendorJoinPage() {
     }
   };
   return (
-    <Frame title="List your business">
+    <AuthShell title="List your business" page>
       <div className="grid gap-10 md:grid-cols-[1fr_1.3fr] pt-6">
         <section className="flex flex-col gap-3">
-          <h1 className="m-0 text-[clamp(34px,6vw,52px)] leading-[1.05] font-normal" style={{ fontFamily: serif }}>
+          <span className="self-start">
+            <AuthEyebrow>For wedding vendors</AuthEyebrow>
+          </span>
+          <h1 className="m-0 text-[clamp(34px,6vw,52px)] leading-[1.05] font-light" style={{ fontFamily: AUTH.serif, color: AUTH.ink }}>
             List your business, free
           </h1>
           <p className="m-0 text-[16px]" style={{ color: SOFT }}>
@@ -1428,16 +1432,16 @@ export function VendorJoinPage() {
             <li>Cards to print for your counter or client packs.</li>
           </ul>
         </section>
-        <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 p-5 rounded-[16px] bg-[#fbf8f0] border border-[#e2d7bc]">
+        <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4 px-5 py-6 sm:px-8 sm:py-8 rounded-[18px] bg-[#fffcf8] border border-[#ecdcd3] shadow-[0_18px_48px_rgba(46,36,48,.08)]">
           <ListingForm value={f} onChange={setF} />
           <hr className="w-full border-0 border-t border-[#e2d7bc] my-1" />
-          <label className="flex flex-col gap-1 text-[14px]">
+          <label className="flex flex-col gap-[6px] text-[14px] font-semibold">
             Email (to sign in; not shown)
-            <input required type="email" value={acct.email} onChange={(e) => setAcct({ ...acct, email: e.target.value })} autoComplete="email" className={field} />
+            <input required type="email" value={acct.email} onChange={(e) => setAcct({ ...acct, email: e.target.value })} autoComplete="email" className={AUTH.field} />
           </label>
-          <label className="flex flex-col gap-1 text-[14px]">
+          <label className="flex flex-col gap-[6px] text-[14px] font-semibold">
             Choose a passcode (8 characters or more)
-            <input required type="password" minLength={8} value={acct.passcode} onChange={(e) => setAcct({ ...acct, passcode: e.target.value })} autoComplete="new-password" className={field} />
+            <input required type="password" minLength={8} value={acct.passcode} onChange={(e) => setAcct({ ...acct, passcode: e.target.value })} autoComplete="new-password" className={AUTH.field} />
           </label>
           <input tabIndex={-1} aria-hidden="true" autoComplete="off" value={acct.company} onChange={(e) => setAcct({ ...acct, company: e.target.value })} name="company" className="absolute left-[-9999px] w-px h-px opacity-0" />
           {problem && (
@@ -1450,12 +1454,12 @@ export function VendorJoinPage() {
               )}
             </p>
           )}
-          <button type="submit" disabled={busy} className={btn} style={{ background: INK, color: '#fbf8f2' }}>
+          <button type="submit" disabled={busy} className={AUTH.button} style={AUTH.buttonStyle}>
             {busy ? 'Listing you…' : 'List my business'}
           </button>
         </form>
       </div>
-    </Frame>
+    </AuthShell>
   );
 }
 
@@ -1704,9 +1708,9 @@ function SignIn({ onIn }: { onIn: () => void }) {
   const [sent, setSent] = useState('');
   if (forgot)
     return (
-      <Frame title="Vendor sign-in">
+      <AuthShell title="Vendor sign-in">
         <form
-          className="max-w-[440px] mx-auto mt-10 flex flex-col gap-3 p-5 rounded-[16px] bg-[#fbf8f0] border border-[#e2d7bc]"
+          className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             if (!email.trim()) return setProblem('Enter the email you sign in with.');
@@ -1719,15 +1723,16 @@ function SignIn({ onIn }: { onIn: () => void }) {
               .finally(() => setBusy(false));
           }}
         >
-          <h1 className="m-0 text-[32px] font-normal" style={{ fontFamily: serif }}>
-            Forgot your passcode?
-          </h1>
+          <span className="self-center">
+            <AuthEyebrow>Your vendor account</AuthEyebrow>
+          </span>
+          <AuthTitle>Forgot your passcode?</AuthTitle>
           <span className="text-[14px]" style={{ color: SOFT }}>
             We’ll email you a link to set a new one.
           </span>
-          <label className="flex flex-col gap-1 text-[14px]">
+          <label className="flex flex-col gap-[6px] text-[14px] font-semibold">
             Email
-            <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" className={field} />
+            <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" className={AUTH.field} />
           </label>
           {problem && (
             <p role="alert" className="m-0 text-[#7a4a37]">
@@ -1739,7 +1744,7 @@ function SignIn({ onIn }: { onIn: () => void }) {
               {sent}
             </p>
           ) : (
-            <button type="submit" disabled={busy} className={btn} style={{ background: INK, color: '#fbf8f2' }}>
+            <button type="submit" disabled={busy} className={AUTH.button} style={AUTH.buttonStyle}>
               {busy ? 'Sending…' : 'Email me a link'}
             </button>
           )}
@@ -1750,18 +1755,18 @@ function SignIn({ onIn }: { onIn: () => void }) {
               setSent('');
               setProblem('');
             }}
-            className="self-start py-2 p-0 min-h-[40px] border-0 bg-transparent text-[14px] underline cursor-pointer"
+            className={`self-start ${AUTH.link}`}
             style={{ color: INK }}
           >
             Back to sign in
           </button>
         </form>
-      </Frame>
+      </AuthShell>
     );
   return (
-    <Frame title="Vendor sign-in">
+    <AuthShell title="Vendor sign-in">
       <form
-        className="max-w-[440px] mx-auto mt-10 flex flex-col gap-3 p-5 rounded-[16px] bg-[#fbf8f0] border border-[#e2d7bc]"
+        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           setBusy(true);
@@ -1773,23 +1778,24 @@ function SignIn({ onIn }: { onIn: () => void }) {
             .finally(() => setBusy(false));
         }}
       >
-        <h1 className="m-0 text-[32px] font-normal" style={{ fontFamily: serif }}>
-          Vendor sign-in
-        </h1>
-        <label className="flex flex-col gap-1 text-[14px]">
+        <span className="self-center">
+          <AuthEyebrow>Your vendor account</AuthEyebrow>
+        </span>
+        <AuthTitle>Vendor sign-in</AuthTitle>
+        <label className="flex flex-col gap-[6px] text-[14px] font-semibold">
           Email
-          <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" className={field} />
+          <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" className={AUTH.field} />
         </label>
-        <label className="flex flex-col gap-1 text-[14px]">
+        <label className="flex flex-col gap-[6px] text-[14px] font-semibold">
           Passcode
-          <input required type="password" value={passcode} onChange={(e) => setPasscode(e.target.value)} autoComplete="current-password" className={field} />
+          <input required type="password" value={passcode} onChange={(e) => setPasscode(e.target.value)} autoComplete="current-password" className={AUTH.field} />
         </label>
         {problem && (
           <p role="alert" className="m-0 text-[#7a4a37]">
             {problem}
           </p>
         )}
-        <button type="submit" disabled={busy} className={btn} style={{ background: INK, color: '#fbf8f2' }}>
+        <button type="submit" disabled={busy} className={AUTH.button} style={AUTH.buttonStyle}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
         <button
@@ -1798,7 +1804,7 @@ function SignIn({ onIn }: { onIn: () => void }) {
             setForgot(true);
             setProblem('');
           }}
-          className="self-start p-0 min-h-[40px] border-0 bg-transparent text-[14px] underline cursor-pointer"
+          className={`self-start ${AUTH.link}`}
           style={{ color: INK }}
         >
           Forgot your passcode?
@@ -1810,6 +1816,6 @@ function SignIn({ onIn }: { onIn: () => void }) {
           </Link>
         </span>
       </form>
-    </Frame>
+    </AuthShell>
   );
 }

@@ -35,6 +35,24 @@ describe('admin sign-in', () => {
     expect(screen.getByLabelText('Passcode')).toHaveAttribute('type', 'password');
   });
 
+  it('login-01: in the front page’s look (its plum header and wordmark, paper, card), the same fields and steps', async () => {
+    mockApi({ '/api/a/me': () => json(401, { error: { code: 'signed_out', message: 'Please sign in.' } }) });
+    const { container } = renderAdmin();
+    await screen.findByRole('heading', { name: 'Welcome back' });
+    expect(container.querySelector('[data-auth-shell]')).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'The Yes List: the front page' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+    // The same fields, names and autofill hints; the labels now visible.
+    expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'username');
+    expect(screen.getByLabelText('Passcode')).toHaveAttribute('autocomplete', 'current-password');
+    expect(screen.getByRole('link', { name: 'New here? Start your wedding' })).toHaveAttribute('href', '/');
+    await userEvent.click(screen.getByRole('button', { name: 'Forgot your passcode?' }));
+    expect(screen.getByRole('heading', { name: 'Forgot your passcode?' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Email me a link' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to sign in' }));
+    expect(screen.getByRole('button', { name: 'Open admin' })).toBeInTheDocument();
+  });
+
   it('signs in, then shows the wedding; remembers the couple name for next time', async () => {
     const calls = mockApi({
       '/api/a/me': () => json(401, { error: { code: 'signed_out', message: 'Please sign in.' } }),

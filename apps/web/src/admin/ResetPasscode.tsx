@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
-
-const pill = 'w-full py-3 px-4 border border-[var(--adm-line,#d3c6a4)] rounded-full bg-[#fbf8f2] text-[16px] text-center placeholder:text-[var(--adm-muted,#5b6a52)]/70';
+import { AUTH, AuthEyebrow, AuthShell, AuthTitle } from '../sales/AuthShell';
 
 /**
  * /admin/reset?t=…: the emailed "set a new passcode" link. The new passcode, twice; then signed in, and
@@ -34,25 +33,32 @@ export function ResetPasscode() {
       setBusy(false);
     }
   };
+  // The front page's look (login-01) for a couple's and a vendor's link; the steps as they were.
+  const label = 'self-stretch flex flex-col gap-[6px] text-left text-[14px] font-semibold';
   return (
-    <main className="fixed inset-0 bg-[var(--adm-bg,#f6f0e2)] flex items-center justify-center p-6 text-[var(--adm-ink,#33402f)]">
-      <form onSubmit={(e) => void submit(e)} noValidate className="w-[min(380px,100%)] flex flex-col items-center gap-[14px] text-center">
-        <h1 className="m-0 font-display font-medium text-[32px] leading-[1.15]">Set a new passcode</h1>
-        <p className="m-0 text-[14px] text-[var(--adm-muted,#5b6a52)]">8 characters or more. You’ll be signed out everywhere else.</p>
-        <label className="sr-only" htmlFor="new-passcode">New passcode</label>
-        <input id="new-passcode" type="password" autoComplete="new-password" value={a} onChange={(e) => setA(e.target.value)} placeholder="New passcode" className={`mt-[10px] ${pill}`} />
-        <label className="sr-only" htmlFor="again-passcode">The new passcode again</label>
-        <input id="again-passcode" type="password" autoComplete="new-password" value={b} onChange={(e) => setB(e.target.value)} placeholder="The new passcode again" className={pill} />
-        <div role="alert" aria-live="polite" className="min-h-[18px] text-[13px] text-[#8a5a45]">
+    <AuthShell title="Set a new passcode" fixed>
+      <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col items-center gap-4 text-center">
+        <AuthEyebrow>{to === 'vendor' ? 'Your vendor account' : to === 'company' ? 'The company portal' : 'Your wedding admin'}</AuthEyebrow>
+        <AuthTitle>Set a new passcode</AuthTitle>
+        <p className="m-0 text-[15px] leading-[1.5]" style={{ color: AUTH.soft }}>8 characters or more. You’ll be signed out everywhere else.</p>
+        <label htmlFor="new-passcode" className={`${label} mt-2`}>
+          New passcode
+          <input id="new-passcode" type="password" autoComplete="new-password" value={a} onChange={(e) => setA(e.target.value)} placeholder="New passcode" className={AUTH.field} />
+        </label>
+        <label htmlFor="again-passcode" className={label}>
+          The new passcode again
+          <input id="again-passcode" type="password" autoComplete="new-password" value={b} onChange={(e) => setB(e.target.value)} placeholder="The new passcode again" className={AUTH.field} />
+        </label>
+        <div role="alert" aria-live="polite" className={`self-stretch text-left ${AUTH.error}`}>
           {error}
         </div>
-        <button type="submit" disabled={busy || !token} className="w-full py-3 px-[18px] rounded-full border border-[#5d6b47] bg-[#5d6b47] text-[#fbf8f2] text-[15px] font-medium cursor-pointer hover:bg-[#46543a] disabled:opacity-70">
+        <button type="submit" disabled={busy || !token} className={AUTH.button} style={AUTH.buttonStyle}>
           {busy ? 'Saving…' : open}
         </button>
-        <a href={home} className="text-[14px] !text-[var(--adm-muted,#5b6a52)]">
+        <a href={home} className={AUTH.link} style={{ color: AUTH.ink }}>
           Back to sign in
         </a>
       </form>
-    </main>
+    </AuthShell>
   );
 }

@@ -3,15 +3,17 @@ import { api, ApiError, type Me } from '../lib/api';
 import { resetMeCache } from '../lib/ProfileSwitch';
 import { coupleName, readLast, writeLast } from '../lib/remember';
 import { LogoMark } from '../sales/Art';
+import { AUTH, AuthEyebrow, AuthShell, AuthTitle } from '../sales/AuthShell';
 
 /** Pill input, verbatim from the design's passcode field. */
 const pill =
   'w-full py-3 px-4 border border-[var(--adm-line,#d3c6a4)] rounded-full bg-[#fbf8f2] text-[16px] text-center placeholder:text-[var(--adm-muted,#5b6a52)]/70';
 
 /**
- * Sign-in screen: design/RSVP Admin.dc.html passcode screen (DESIGN_LOCK).
- * The email field is an addition for real accounts (docs/DESIGN_DEVIATIONS.md #1).
- * tone 'company': the same sign-in dressed as The Yes List's own (the company portal), not a wedding's.
+ * Sign-in screen. A couple's (and a helper's): in the front page's look (login-01, DESIGN_DEVIATIONS L1; it was
+ * design/RSVP Admin.dc.html's passcode screen, the email field an addition for real accounts, #1).
+ * tone 'company': the same sign-in dressed as The Yes List's own (the company portal), not a wedding's: unchanged.
+ * Either way the fields, their labels and names, the messages and every step are the same.
  */
 export function Login({ onSignedIn, tone = 'wedding' }: { onSignedIn: (me: Me) => void; tone?: 'wedding' | 'company' }) {
   const co = tone === 'company';
@@ -75,6 +77,38 @@ export function Login({ onSignedIn, tone = 'wedding' }: { onSignedIn: (me: Me) =
     }
   }
 
+  if (forgot && !co)
+    return (
+      <AuthShell title="Forgot your passcode?" fixed>
+        <form onSubmit={askReset} noValidate className="flex flex-col items-center gap-4 text-center">
+          <AuthEyebrow>Your wedding admin</AuthEyebrow>
+          <AuthTitle>Forgot your passcode?</AuthTitle>
+          <p className="m-0 text-[15px] leading-[1.5]" style={{ color: AUTH.soft }}>We’ll email you a link to set a new one.</p>
+          <label htmlFor="forgot-email" className="self-stretch flex flex-col gap-[6px] text-left text-[14px] font-semibold mt-2">
+            Email
+            <input id="forgot-email" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" className={AUTH.field} />
+          </label>
+          <div role="alert" aria-live="polite" className={`self-stretch text-left ${AUTH.error}`}>
+            {error}
+          </div>
+          {sent ? (
+            <p role="status" className="m-0 text-[15px] leading-[1.5]">{sent}</p>
+          ) : (
+            <button type="submit" disabled={busy} className={AUTH.button} style={AUTH.buttonStyle}>
+              {busy ? 'Sending…' : 'Email me a link'}
+            </button>
+          )}
+          <button type="button" onClick={() => {
+              setForgot(false);
+              setSent('');
+              setError('');
+            }} className={AUTH.link} style={{ color: AUTH.ink }}>
+            Back to sign in
+          </button>
+        </form>
+      </AuthShell>
+    );
+
   if (forgot)
     return (
       <main className={screen} style={screenStyle}>
@@ -103,6 +137,39 @@ export function Login({ onSignedIn, tone = 'wedding' }: { onSignedIn: (me: Me) =
           </button>
         </form>
       </main>
+    );
+
+  if (!co)
+    return (
+      <AuthShell title="Sign in" fixed>
+        <form onSubmit={submit} noValidate className="flex flex-col items-center gap-4 text-center">
+          <AuthEyebrow>Your wedding admin · private</AuthEyebrow>
+          <AuthTitle>{last?.name || 'Welcome back'}</AuthTitle>
+          <label htmlFor="email" className="self-stretch flex flex-col gap-[6px] text-left text-[14px] font-semibold mt-2">
+            Email
+            <input id="email" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" className={AUTH.field} />
+          </label>
+          <label htmlFor="passcode" className="self-stretch flex flex-col gap-[6px] text-left text-[14px] font-semibold">
+            Passcode
+            <input id="passcode" type="password" autoComplete="current-password" value={passcode} onChange={(e) => setPasscode(e.target.value)} placeholder="Passcode" className={AUTH.field} />
+          </label>
+          <div role="alert" aria-live="polite" className={`self-stretch text-left ${AUTH.error}`}>
+            {error}
+          </div>
+          <button type="submit" disabled={busy} className={AUTH.button} style={AUTH.buttonStyle}>
+            {busy ? 'Opening…' : 'Open admin'}
+          </button>
+          <button type="button" onClick={() => {
+              setForgot(true);
+              setError('');
+            }} className={AUTH.link} style={{ color: AUTH.ink }}>
+            Forgot your passcode?
+          </button>
+          <a href="/" className={`${AUTH.link} no-underline`} style={{ color: AUTH.soft }}>
+            New here? Start your wedding
+          </a>
+        </form>
+      </AuthShell>
     );
 
   return (
