@@ -196,12 +196,14 @@ const MENU_OF: Record<string, MenuKey> = {
  */
 function useMenu() {
   const { tab = 'overview' } = useParams();
-  const { overview: o, event, path } = useAdmin();
+  const { overview: o, event, path, wid } = useAdmin();
   const first = o?.events[0]?.key ?? 'wedding';
   const ev = event !== ALL_EVENTS && o?.events.some((e) => e.key === event) ? event : first;
   const isFirst = ev === first;
   const tools = o?.tools?.on;
-  const shows = (k: 'texts' | 'photos' | 'party') => (tools ? tools[k] : true);
+  // The sample (its tools off, as a new wedding starts) still shows Photos, to its page about guests' photos: it
+  // was only reachable by its address (Forge, after send-24).
+  const shows = (k: 'texts' | 'photos' | 'party') => (k === 'photos' && wid === DEMO_WID) || (tools ? tools[k] : true);
   const where: MenuKey = event === ALL_EVENTS && tab === 'overview' ? 'settings' : (MENU_OF[tab] ?? 'home');
   const sub = (key: string, label: string, to: string, badge?: string): SubItem => ({ key, label, to, on: tab === key, badge });
   const items: MenuItem[] = [

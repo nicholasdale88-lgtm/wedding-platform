@@ -1403,3 +1403,19 @@ test('Sentinel 9 Dec (b): on a phone, the sample Settings page’s Try the seati
   expect(b.y + b.height, 'the button ends above the tab bar').toBeLessThanOrEqual(barTop + 0.5);
   expect(b.height).toBeGreaterThanOrEqual(43.5);
 });
+
+test('Forge (after send-24): the sample couple app has Photos in its menu (under More), and it opens the photos page', async ({ page }) => {
+  const problems = await watch(page);
+  await page.goto('/admin/demo');
+  const menu = page.getByRole('navigation', { name: 'Admin' });
+  await expect(menu).toBeVisible({ timeout: 20_000 });
+  await menu.getByRole('button', { name: /^More/ }).click();
+  const more = page.getByRole('dialog', { name: 'More' });
+  const photos = more.getByRole('navigation', { name: 'Tools' }).getByRole('button', { name: 'Photos' });
+  await expect(photos).toBeVisible();
+  expect((await photos.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await photos.click();
+  await expect(page).toHaveURL(/\/admin\/demo\/wedding\/photos$/, { timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'Guests’ photos' })).toBeVisible({ timeout: 20_000 });
+  expect(problems).toEqual([]);
+});
