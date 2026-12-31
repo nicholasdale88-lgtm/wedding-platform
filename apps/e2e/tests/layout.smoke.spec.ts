@@ -1436,3 +1436,27 @@ test('Nick, 31 Dec (DESIGN_DEVIATIONS P1): the RSVP form has a small Privacy Pol
   await tab.close();
   expect(problems).toEqual([]);
 });
+
+test('Forge, 1 Jan: the button itself is 44px, not just its invisible edge (Guests Filters and Group by side, "Not you?", the vendor Couples chips); the sample shows no dress-code swatches', async ({ page }) => {
+  const problems = await watch(page);
+  const high = async (l: Locator, what: string) => {
+    await expect(l, what).toBeVisible({ timeout: 20_000 });
+    expect((await l.boundingBox())!.height, what).toBeGreaterThanOrEqual(43.5);
+  };
+  await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
+  await page.goto('/admin/demo/wedding/guests');
+  await expect(page.getByText('Priya Nair').first()).toBeVisible({ timeout: 20_000 });
+  await high(page.getByRole('button', { name: /^Filters/ }).first(), 'Filters');
+  await high(page.getByRole('button', { name: /^Group(ed)? by side/ }).first(), 'Group by side');
+  await page.goto('/vendors/me?sample=1&tab=couples');
+  await expect(page.getByRole('button', { name: /^Booked you/ })).toBeVisible({ timeout: 20_000 });
+  for (const name of [/^All \d/, /^New messages/, /^Quotes to price/, /^Booked you/, /^Still to come/]) await high(page.getByRole('button', { name }).first(), String(name));
+  await page.goto('/demo');
+  await page.getByRole('button', { name: 'Open invitation' }).click();
+  const notMe = page.getByRole('button', { name: 'Not you?' }).first();
+  await notMe.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await high(notMe, 'Not you?');
+  // Switched off, as on a new wedding: the dress code shows no fan of colours.
+  expect(await page.locator('[data-dress-palette]').evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetHeight > 0).length)).toBe(0);
+  expect(problems).toEqual([]);
+});

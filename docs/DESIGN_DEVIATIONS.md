@@ -195,3 +195,11 @@ The front page is rebuilt to sales-concept-v4 (docs/specs/sales), with v5's vend
 |---|---|---|---|---|
 | P1 | Guest invitation, 10 RSVP (every theme, the sample included) | Under Send RSVP, a small "Privacy Policy" link: 15px italic Cormorant Garamond in the invitation's own soft ink (#5a5470), underlined, centred, a 44px tap; it opens /privacy in a new tab so a half-filled reply is kept. Nothing else in the RSVP changes. A smoke test at 375, 390 and 1280 checks it sits below Send, clear of it and of anything fixed, inside the width, and doesn't move after load. | Nick approved it (31 Dec), so guests can see how their details are used where they give them. | Approved |
 | P2 | Front page | A "Your privacy" section before the footer: six short cards in the page's own paper, ink and serif, and a "Read our full Privacy Policy" button (Forge, after send-24). | Nick asked for more detail about privacy on the sales page. | Awaiting sign-off |
+
+## 1 Jan 2027: every tap 44px, and the sample's dress code (Forge)
+
+| # | Screen | What differs | Why | Status |
+|---|---|---|---|---|
+| T1 | Admin small pills (Guests' Filters and the like), filter chips, Guests' Group by side and Clear filters; the vendor Couples chips | 44px tall on a phone and a computer (were 40px on a phone and about 28-34px on a computer, with an invisible taller edge). Colours, words, radii and text sizes unchanged. | QA measured the buttons themselves (40, 32 and 34px); WCAG 2.2 2.5.8 and our 44px rule. | Awaiting sign-off |
+| T2 | Guest invitation, RSVP: "Not you?" | A 44px tap (was 23px); the extra height is taken back by a negative margin, so nothing on the card moves or changes. | As T1. | Awaiting sign-off |
+| T3 | The sample wedding's dress code | The colour swatches are off, as on a new wedding (send-24 item 5); the couple's switch in Guest pages turns them on. | The sample shows what a couple starts with. | Awaiting sign-off |

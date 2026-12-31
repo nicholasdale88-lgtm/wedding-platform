@@ -154,6 +154,8 @@ export const SAMPLE_INVITE: InvitePayload = {
     seal: 'Sandstone',
     envelope: { liner: 'eucalyptus' },
     hidden: { '09 Gift Registry': true },
+    // The dress code's colour swatches start off, as on a new wedding (Forge, 1 Jan; send-24 item 5).
+    dressPalette: false,
     // Our own music-box waltz (composed for us), starting when the envelope is opened.
     audioUrl: MUSIC_BOX,
     // The questions guests ask, answered the way a couple would for this wedding.
