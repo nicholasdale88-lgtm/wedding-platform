@@ -1286,6 +1286,12 @@ export function InvitationView({ v, t }: ViewProps) {
                     {t("inv.ab33f929")}
                   </button>
                   {" "}
+                  {/* The one addition to the locked RSVP (Nick, 31 Dec; DESIGN_DEVIATIONS P1): a small Privacy Policy link,
+                      opening beside the invitation so a half-filled reply is kept. Hand-edited: don't regenerate. */}
+                  <a href={"/privacy"} target={"_blank"} rel={"noopener"} data-rsvp-privacy style={sx("align-self:center;display:inline-flex;align-items:center;min-height:44px;padding:0 6px;font-size:15px;font-style:italic;color:#5a5470;text-decoration:underline;text-underline-offset:3px")}>
+                    {"Privacy Policy"}
+                  </a>
+                  {" "}
                 </div>
                 {" "}
               </>
