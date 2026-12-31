@@ -1181,7 +1181,8 @@ export function InvitationView({ v, t }: ViewProps) {
                     <div style={sx("font-size:20px;color:#3a3550")}>
                       {v.reserved}
                     </div>
-                    <button type={"button"} onClick={v.notMe} style={sx("background:none;border:0;cursor:pointer;font-family:'Cormorant Garamond',serif;font-size:17px;font-style:italic;color:var(--sg,#4f6b40);text-decoration:underline")}>
+                    {/* A 44px tap with the look unchanged: the extra height is taken back by the negative margin (Forge, 1 Jan; DESIGN_DEVIATIONS T1). Hand-edited: don't regenerate. */}
+                    <button type={"button"} onClick={v.notMe} style={sx("min-height:44px;margin:-10.5px 0;background:none;border:0;cursor:pointer;font-family:'Cormorant Garamond',serif;font-size:17px;font-style:italic;color:var(--sg,#4f6b40);text-decoration:underline")}>
                       {t("inv.e44d34af")}
                     </button>
                   </div>

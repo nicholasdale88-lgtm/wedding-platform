@@ -58,7 +58,7 @@ export function Pill({ kind = 'secondary', size, className = '', ...props }: But
     <button
       type="button"
       {...props}
-      className={`relative rounded-full cursor-pointer before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[6px] disabled:opacity-60 disabled:cursor-not-allowed aria-busy:cursor-wait ${PILL[kind]} ${size === 'sm' ? 'py-[5px] px-3 text-[12px] min-h-[40px] sm:min-h-0' : SIZE[kind]} inline-flex items-center justify-center gap-1 ${className}`}
+      className={`relative rounded-full cursor-pointer before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[6px] disabled:opacity-60 disabled:cursor-not-allowed aria-busy:cursor-wait ${PILL[kind]} ${size === 'sm' ? 'py-[5px] px-3 text-[12px] min-h-[44px]' : SIZE[kind]} inline-flex items-center justify-center gap-1 ${className}`}
     />
   );
 }
@@ -98,7 +98,7 @@ export function Chips<K extends string>({ label, items, value, onChange }: { lab
   );
 }
 export const chipCls = (on: boolean) =>
-  `relative flex-none py-[6px] px-3 min-h-[40px] sm:min-h-0 rounded-full before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[6px] border text-[13px] cursor-pointer whitespace-nowrap ${
+  `relative flex-none py-[6px] px-3 min-h-[44px] rounded-full before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[6px] border text-[13px] cursor-pointer whitespace-nowrap ${
     on ? 'bg-[var(--adm-accent,#5d6b47)] border-[var(--adm-accent,#5d6b47)] text-[#fbf8f2]' : 'bg-transparent border-[var(--adm-line,#c6b794)] text-[var(--adm-text,#33402f)] hover:bg-[var(--adm-tint,#efe7d3)]'
   }`;
 

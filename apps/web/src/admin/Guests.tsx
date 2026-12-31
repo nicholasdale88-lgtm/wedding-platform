@@ -444,7 +444,7 @@ export function Guests() {
                 key={f.key}
                 onClick={() => set({ filter: f.key === 'all' ? '' : f.key })}
                 aria-pressed={on}
-                className="relative flex-none whitespace-nowrap py-[7px] px-[13px] min-h-[44px] min-[760px]:min-h-0 rounded-full before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[3px] border text-[13px] cursor-pointer"
+                className="relative flex-none whitespace-nowrap py-[7px] px-[13px] min-h-[44px] rounded-full before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[3px] border text-[13px] cursor-pointer"
                 style={{ borderColor: on ? 'var(--adm-ink,#33402f)' : '#d3c6a4', background: on ? 'var(--adm-ink,#33402f)' : '#fbf8f2', color: on ? '#f3ecd6' : 'var(--adm-ink,#33402f)' }}
               >
                 {f.label} {chipGuests(guests, f)}
@@ -466,7 +466,7 @@ export function Guests() {
           type="button"
           aria-pressed={state.sort === 'side'}
           onClick={() => set({ sort: state.sort === 'side' ? '' : 'side' })}
-          className={`relative py-[6px] px-3 rounded-full border text-[12px] cursor-pointer before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[7px] ${state.sort === 'side' ? 'border-[#33402f] bg-[#33402f] text-[#f3ecd6]' : 'border-[var(--adm-line,#c6b794)] bg-transparent text-[var(--adm-ink,#33402f)]'}`}
+          className={`relative min-h-[44px] py-[6px] px-3 rounded-full border text-[12px] cursor-pointer ${state.sort === 'side' ? 'border-[#33402f] bg-[#33402f] text-[#f3ecd6]' : 'border-[var(--adm-line,#c6b794)] bg-transparent text-[var(--adm-ink,#33402f)]'}`}
         >
           {state.sort === 'side' ? 'Grouped by side ✓' : 'Group by side'}
         </button>
@@ -476,7 +476,7 @@ export function Guests() {
               wrote.current = '';
               setQ('');
               set(Object.fromEntries(FILTER_KEYS.map((k) => [k, ''])));
-            }} className="py-[6px] px-3 rounded-full border border-dashed border-[#8a9670] bg-transparent text-[#5d6b47] text-[12px] cursor-pointer">
+            }} className="min-h-[44px] py-[6px] px-3 rounded-full border border-dashed border-[#8a9670] bg-transparent text-[#5d6b47] text-[12px] cursor-pointer">
             Clear filters
           </button>
         )}

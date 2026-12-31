@@ -201,3 +201,11 @@ The front page is rebuilt to sales-concept-v4 (docs/specs/sales), with v5's vend
 | # | Screen | What differs | Why | Status |
 |---|---|---|---|---|
 | H1 | Front page, header over the hero photo | The plum fade along the top of the photo, under the header, is held at 78% for the header's 72px and clears by 140px (was 55% on a computer and 60% on a phone, fading out by about 115px and 100px). The words, colours, sizes and layout are unchanged. Worst case behind the text (the brightest pixel, not an average; tools/sales/header_contrast.py), before → after: 375 and 390 px, "For vendors"/"Sign in" 2.73 → 7.93:1, the wordmark's gold "Yes" 1.72 → 5.14:1; 1280 px, 2.56 → 8.06:1 and 8.64 → 9.20:1; lowest at any width from 320 to 1600 px, 7.55:1 and 4.85:1. | WCAG 2.2 AA 1.4.3 (4.5:1); the cream words measured 3.1–3.8:1 over the light sky. | Awaiting sign-off |
+
+## 1 Jan 2027: every tap 44px, and the sample's dress code (Forge)
+
+| # | Screen | What differs | Why | Status |
+|---|---|---|---|---|
+| T1 | Admin small pills (Guests' Filters and the like), filter chips, Guests' Group by side and Clear filters; the vendor Couples chips | 44px tall on a phone and a computer (were 40px on a phone and about 28-34px on a computer, with an invisible taller edge). Colours, words, radii and text sizes unchanged. | QA measured the buttons themselves (40, 32 and 34px); WCAG 2.2 2.5.8 and our 44px rule. | Awaiting sign-off |
+| T2 | Guest invitation, RSVP: "Not you?" | A 44px tap (was 23px); the extra height is taken back by a negative margin, so nothing on the card moves or changes. | As T1. | Awaiting sign-off |
+| T3 | The sample wedding's dress code | The colour swatches are off, as on a new wedding (send-24 item 5); the couple's switch in Guest pages turns them on. | The sample shows what a couple starts with. | Awaiting sign-off |

@@ -167,6 +167,9 @@ describe('sample invitation (/demo)', () => {
     expect(SAMPLE_INVITE.invitation!.people.find((p) => p.name === 'Theo')!.diet).toBe('Vegetarian');
     // Our own music, never someone else's recording.
     expect(SAMPLE_INVITE.content.audioUrl).toBe(MUSIC_BOX);
+    // The dress code's colour swatches start off, as on a new wedding (Forge, 1 Jan).
+    expect(SAMPLE_INVITE.content.dressPalette).toBe(false);
+    expect([...document.querySelectorAll<HTMLElement>('[data-dress-palette]')].every((e) => e.style.display === 'none')).toBe(true);
   });
 
   it('never shows a [placeholder]: every one in the starting wording has a Harriet & Theo value (YL-016)', async () => {
