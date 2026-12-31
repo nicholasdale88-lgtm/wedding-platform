@@ -3,10 +3,12 @@
 Real captures of the live sample pages, never mock-ups: headless Chrome at a phone's size (390 x 844, 2x),
 driven over the DevTools socket with the standard library only (no packages to install).
 
-    python tools/sales/capture_stills.py [--base https://wedding-platform-nd.pages.dev] [--chrome PATH]
+    python tools/sales/capture_stills.py [--base https://wedding-platform-nd.pages.dev] [--chrome PATH] [--tour]
 
 Writes apps/web/public/marketing/sales-*.webp (and .avif): the opened invitation, the reply (RSVP) and the
-guest list the replies land on.
+guest list the replies land on. With --tour (the feature tour, sales-02): tour-*.webp and .avif, the guests'
+night-before guide on a phone, and the sample couple's guest list, seating plan, meals and invitation editor on a
+computer (1280 x 800). Only the sample (Harriet & Theo, made-up guests): never a real couple.
 """
 
 import argparse
@@ -106,6 +108,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--base', default='https://wedding-platform-nd.pages.dev')
     ap.add_argument('--chrome', default='')
+    ap.add_argument('--tour', action='store_true')
     a = ap.parse_args()
     port = 9333
     profile = tempfile.mkdtemp(prefix='yl-capture-')
@@ -136,6 +139,16 @@ def main():
             for t in ('mousePressed', 'mouseReleased'):
                 ws.call('Input.dispatchMouseEvent', type=t, x=x, y=y, button='left', clickCount=1)
 
+        def shot_as(name, widths):
+            png = base64.b64decode(ws.call('Page.captureScreenshot', format='png')['data'])
+            img = Image.open(io.BytesIO(png)).convert('RGB')
+            os.makedirs(OUT, exist_ok=True)
+            for w in widths:
+                im = img if img.width == w else img.resize((w, round(img.height * w / img.width)), Image.LANCZOS)
+                im.save(os.path.join(OUT, f'{name}-{w}.webp'), 'WEBP', quality=80, method=6)
+                im.save(os.path.join(OUT, f'{name}-{w}.avif'), 'AVIF', quality=58)
+            print('wrote', name, img.size)
+
         def shot(name):
             png = base64.b64decode(ws.call('Page.captureScreenshot', format='png')['data'])
             img = Image.open(io.BytesIO(png)).convert('RGB')
@@ -146,6 +159,8 @@ def main():
                 im.save(os.path.join(OUT, f'{name}-{w}.avif'), 'AVIF', quality=60)
             print('wrote', name, img.size)
 
+        if a.tour:
+            return tour(ws, go, js, shot_as, a.base)
         # 1. The invitation, opened by a tap on the seal (the card in full view).
         go(f'{a.base}/demo?embed=1&sales=1', 5)
         tap(W / 2, H / 2)
@@ -164,6 +179,24 @@ def main():
         shot('sales-step-list')
     finally:
         proc.terminate()
+
+
+def tour(ws, go, js, shot_as, base):
+    """The feature tour's stills: the guests' guide on a phone, then the couple's app on a computer."""
+    hide = 'document.querySelectorAll("[data-music],button[aria-label^=Music],[data-sample-banner]").forEach(e => e.style.visibility = "hidden")'
+    # The night-before guide, as a guest sees it on their phone.
+    go(f'{base}/demo/tomorrow', 6)
+    js(hide)
+    shot_as('tour-guide', (W, W * SCALE))
+    # The couple's app on a computer: 1280 x 800, at 1x (shown up to 640 px wide on the page, sharp at 2x there).
+    ws.call('Emulation.setDeviceMetricsOverride', width=1280, height=800, deviceScaleFactor=1, mobile=False)
+    ws.call('Emulation.setTouchEmulationEnabled', enabled=False)
+    go(f'{base}/admin/demo/wedding/guests', 2)
+    js("localStorage.setItem('yl.trial','1')")
+    for name, path in (('tour-guests', 'guests'), ('tour-seating', 'seating'), ('tour-editor', 'pages')):
+        go(f'{base}/admin/demo/wedding/{path}', 7)
+        js('document.querySelectorAll(\'[role=region][aria-label="Sample wedding"]\').forEach(e => e.style.visibility = "hidden")')
+        shot_as(name, (640, 1280))
 
 
 if __name__ == '__main__':

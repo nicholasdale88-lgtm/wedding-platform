@@ -114,6 +114,350 @@ function Steps({ w, numeral, line, className }: { w: string; numeral: string; li
 }
 
 /**
+ * The expanded front page (Forge, 31 Dec: "Also sales page needs to be expanded"), after the invitation and its three
+ * steps: how it works, a tour of what's in it (for the two of you, for your guests, and for vendors, coming soon),
+ * what the one payment includes beside the free-to-look sample, questions (privacy among them), and a last call to
+ * start. Only what's live on main; real captures of the sample (Harriet & Theo, made-up guests), never stock.
+ */
+const HOW: { title: string; line: string }[] = [
+  { title: 'Start your wedding', line: 'Your names, the date (or “to be set”) and about how many guests. Set everything up before you pay.' },
+  { title: 'Make the invitation yours', line: 'Pick a design, then change the words, the colours, the seal and the photo.' },
+  { title: 'Add your guests', line: 'Type them in, or bring in a spreadsheet or your phone’s contacts. Households stay together on one invitation.' },
+  { title: 'Send each guest their link', line: 'From your own phone, by email, or by text. Each link opens only that guest’s invitation.' },
+  { title: 'Watch the replies arrive', line: 'Who’s coming to each event, meals, dietary needs and messages, on one list.' },
+  { title: 'Seat them, and plan the day', line: 'The seating plan, your budget, a checklist counted back from your date, and signs to print.' },
+];
+
+/** A capture of the sample couple's app on a computer (1280 × 800), in a plain frame. */
+function Screen({ src, alt }: { src: string; alt: string }) {
+  return (
+    <span className="block w-full rounded-[12px] overflow-hidden border border-[#e5d6cb] bg-[#f6f0e2] shadow-[0_18px_40px_rgba(46,36,48,.12)]" data-screen-frame>
+      <picture>
+        <source type="image/avif" srcSet={`/marketing/${src}-640.avif 640w, /marketing/${src}-1280.avif 1280w`} sizes="(max-width: 767px) 92vw, 560px" />
+        <img
+          src={`/marketing/${src}-640.webp`}
+          srcSet={`/marketing/${src}-640.webp 640w, /marketing/${src}-1280.webp 1280w`}
+          sizes="(max-width: 767px) 92vw, 560px"
+          alt={alt}
+          width={1280}
+          height={800}
+          loading="lazy"
+          decoding="async"
+          className="block w-full h-auto"
+        />
+      </picture>
+    </span>
+  );
+}
+
+const COUPLE_FEATURES: { title: string; line: string }[] = [
+  { title: 'Invitations', line: 'An opening envelope, sealed with your initials, in your design’s colours and words. One for each household.' },
+  { title: 'RSVPs', line: 'Guests reply on their phone, for each event they’re invited to, with meals and dietary needs.' },
+  { title: 'Guest list', line: 'Who’s coming, who’s still to reply and who’s missing a mobile or email, with seats and dietary needs beside them.' },
+  { title: 'Save the date', line: 'Switch on save the date cards and tick off each invitation as they arrive.' },
+  { title: 'Seating', line: 'Tables in your room, guests dragged to their seats or auto-seated, and checks on who should sit together.' },
+  { title: 'Money', line: 'Your budget, the totals first, then every line grouped by category.' },
+  { title: 'Planner', line: 'A checklist counted back from your date, and your vendors and their quotes in one place.' },
+  { title: 'Signs and cards', line: 'Welcome signs, table numbers, menus and place cards in your invitation’s colours, ready to print.' },
+  { title: 'Private vows', line: 'Write your vows here. Mark them private and only you can read them, not even your partner.' },
+];
+const GUEST_VIEWS: { src: string; title: string; line: string; alt: string }[] = [
+  { src: 'sales-invite-open', title: 'Their own invitation', line: 'Opened from their link, with their names on it.', alt: 'The sample invitation, opened: Dear Harriet & Theo, you are invited to celebrate the wedding of Harriet Lane and Theo Marsh, Saturday 20 March 2027, Hunter Valley' },
+  { src: 'sales-step-rsvp', title: 'A reply in a minute', line: 'Yes or sorry for each event, meals and a note.', alt: 'The reply on the sample invitation: yes or sorry, a note, and Send RSVP' },
+  { src: 'tour-guide', title: 'The night before', line: 'When to arrive, the times of the day, and their table.', alt: 'The sample night-before guide: Saturday 20 March 2027, arrive 1:30pm, vows 2pm, reception 5:30pm, table 3' },
+];
+const VENDOR_FEATURES: { title: string; line: string }[] = [
+  { title: 'Enquiries', line: 'Quote requests from couples, with their date, guest count and venue.' },
+  { title: 'Itemised quotes', line: 'A price broken into lines that add up to the total, with a deposit.' },
+  { title: 'Video calls', line: 'Send a Google Meet, Microsoft Teams or Zoom link with a day and time.' },
+  { title: 'Your profile’s look', line: 'Your colours, a cover photo and a layout for your public page.' },
+];
+
+function HowItWorks() {
+  return (
+    <section id="how-it-works" aria-labelledby="how-title" className="px-4 py-12 sm:px-[64px] sm:py-[72px]" style={{ background: IVORY }}>
+      <div className="max-w-[1152px] mx-auto flex flex-col items-center gap-8 sm:gap-10">
+        <div className="flex flex-col items-center gap-3 text-center max-w-[640px]">
+          <Eyebrow both>How it works</Eyebrow>
+          <h2 id="how-title" className="m-0 text-[34px] sm:text-[44px] leading-[1.1] font-light" style={{ fontFamily: serif, color: INK }}>
+            From <em className="italic" style={{ color: WINE }}>yes</em> to the day, in six steps.
+          </h2>
+        </div>
+        <ol className="m-0 p-0 list-none w-full grid gap-4 sm:grid-cols-2 lg:grid-cols-3 sm:gap-5">
+          {HOW.map((s, i) => (
+            <li key={s.title} className="flex gap-4 items-start rounded-[16px] border px-5 py-5 min-w-0" style={{ background: PAPER, borderColor: '#ecdcd3' }}>
+              <span aria-hidden className="flex-none w-[44px] h-[44px] rounded-full inline-flex items-center justify-center text-[22px] italic" style={{ fontFamily: serif, color: WINE, border: `1px solid ${GOLD}` }}>
+                {i + 1}
+              </span>
+              <span className="flex flex-col gap-1 min-w-0">
+                <h3 className="m-0 text-[22px] leading-[1.2] font-normal" style={{ fontFamily: serif, color: INK }}>
+                  <span className="sr-only">Step {i + 1}: </span>
+                  {s.title}
+                </h3>
+                <span className="text-[14.5px] leading-[1.6]" style={{ color: INK }}>
+                  {s.line}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+function Tour() {
+  const card = 'rounded-[16px] border px-5 py-5 flex flex-col gap-1 min-w-0';
+  return (
+    <section id="tour" aria-labelledby="tour-title" className="px-4 py-12 sm:px-[64px] sm:py-[72px]" style={{ background: PAPER }}>
+      <div className="max-w-[1152px] mx-auto flex flex-col gap-12 sm:gap-16">
+        <div className="flex flex-col items-center gap-3 text-center max-w-[680px] mx-auto">
+          <Eyebrow both>What’s in it</Eyebrow>
+          <h2 id="tour-title" className="m-0 text-[34px] sm:text-[44px] leading-[1.1] font-light" style={{ fontFamily: serif, color: INK }}>
+            Everything for the wedding, <em className="italic" style={{ color: WINE }}>in one place.</em>
+          </h2>
+          <p className="m-0 text-[15px] leading-[1.6]" style={{ color: SOFT }}>
+            Real screens from the sample wedding. Every name in them is made up.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-6" aria-labelledby="tour-couple">
+          <h3 id="tour-couple" className="m-0 text-[28px] sm:text-[32px] leading-[1.15] font-normal" style={{ fontFamily: serif, color: INK }}>
+            For the two of you
+          </h3>
+          <div className="grid gap-5 md:grid-cols-3">
+            <figure className="m-0 flex flex-col gap-2 min-w-0">
+              <Screen src="tour-guests" alt="The sample couple’s guest list on a computer: 50 guests on 30 invitations, who’s attending and who’s still to reply" />
+              <figcaption className="text-[14px] leading-[1.5]" style={{ color: SOFT }}>The guest list</figcaption>
+            </figure>
+            <figure className="m-0 flex flex-col gap-2 min-w-0">
+              <Screen src="tour-seating" alt="The sample seating plan: 33 of 48 guests seated across seven round tables and a bridal table, with rules and checks beside it" />
+              <figcaption className="text-[14px] leading-[1.5]" style={{ color: SOFT }}>The seating plan</figcaption>
+            </figure>
+            <figure className="m-0 flex flex-col gap-2 min-w-0">
+              <Screen src="tour-editor" alt="The sample invitation editor: design, the essentials, extras and every word guests read, with a phone preview" />
+              <figcaption className="text-[14px] leading-[1.5]" style={{ color: SOFT }}>Your invitation, as you make it</figcaption>
+            </figure>
+          </div>
+          <ul className="m-0 p-0 list-none grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {COUPLE_FEATURES.map((f) => (
+              <li key={f.title} className={card} style={{ background: IVORY, borderColor: '#ecdcd3' }}>
+                <h4 className="m-0 text-[21px] leading-[1.2] font-normal" style={{ fontFamily: serif, color: INK }}>
+                  {f.title}
+                </h4>
+                <p className="m-0 text-[14.5px] leading-[1.6]" style={{ color: INK }}>
+                  {f.line}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="flex flex-col gap-6" aria-labelledby="tour-guests">
+          <h3 id="tour-guests" className="m-0 text-[28px] sm:text-[32px] leading-[1.15] font-normal" style={{ fontFamily: serif, color: INK }}>
+            For your guests
+          </h3>
+          <p className="m-0 -mt-3 text-[15px] leading-[1.6]" style={{ color: SOFT }}>
+            No app and no account: each guest opens their own link on their phone.
+          </p>
+          <ul className="m-0 p-0 list-none grid grid-cols-3 gap-3 sm:gap-8 max-w-[760px]">
+            {GUEST_VIEWS.map((g) => (
+              <li key={g.src} className="flex flex-col items-center gap-2 text-center min-w-0">
+                <Phone src={g.src} alt={g.alt} w="min(200px, 28vw)" sizes="(max-width: 639px) 28vw, 200px" />
+                <h4 className="m-0 mt-1 text-[17px] sm:text-[20px] leading-[1.25] font-normal" style={{ fontFamily: serif, color: INK }}>
+                  {g.title}
+                </h4>
+                <p className="m-0 hidden sm:block text-[14px] leading-[1.5]" style={{ color: SOFT }}>
+                  {g.line}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="flex flex-col gap-6" aria-labelledby="tour-vendors">
+          <div className="flex flex-wrap items-center gap-3">
+            <h3 id="tour-vendors" className="m-0 text-[28px] sm:text-[32px] leading-[1.15] font-normal" style={{ fontFamily: serif, color: INK }}>
+              For wedding vendors
+            </h3>
+            <SoonTag />
+          </div>
+          <ul className="m-0 p-0 list-none grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {VENDOR_FEATURES.map((f) => (
+              <li key={f.title} className={card} style={{ background: IVORY, borderColor: '#ecdcd3' }}>
+                <h4 className="m-0 text-[21px] leading-[1.2] font-normal" style={{ fontFamily: serif, color: INK }}>
+                  {f.title}
+                </h4>
+                <p className="m-0 text-[14.5px] leading-[1.6]" style={{ color: INK }}>
+                  {f.line}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <a href="#vendors" className="self-start inline-flex items-center min-h-[44px] text-[15px] font-semibold underline underline-offset-[5px]" style={{ color: PLUM }}>
+            Vendor accounts are coming soon: join the waitlist
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** What the one payment includes, beside the sample anyone can look around. */
+const COMPARE: { what: string; sample: string; yours: string }[] = [
+  { what: 'Look around every page', sample: 'Yes', yours: 'Yes' },
+  { what: 'Your own invitation, saved', sample: 'No, it’s a made-up wedding', yours: 'Yes' },
+  { what: 'Send to your guests and collect their replies', sample: 'No, nothing is sent', yours: 'Yes' },
+  { what: 'Guest list, meals, seating, budget, planner and signs', sample: 'To try', yours: 'Yours to keep' },
+  { what: 'Access', sample: 'Any time', yours: 'Until 12 months after your wedding' },
+];
+
+function Included() {
+  return (
+    <section id="included" aria-labelledby="included-title" className="px-4 py-12 sm:px-[64px] sm:py-[64px]" style={{ background: IVORY }}>
+      <div className="max-w-[860px] mx-auto flex flex-col gap-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Eyebrow both>One plan</Eyebrow>
+          <h2 id="included-title" className="m-0 text-[32px] sm:text-[40px] leading-[1.1] font-light" style={{ fontFamily: serif, color: INK }}>
+            One payment, <em className="italic" style={{ color: WINE }}>everything in it.</em>
+          </h2>
+          <p className="m-0 text-[15px] leading-[1.6] max-w-[560px]" style={{ color: SOFT }}>
+            Set everything up first, and pay once when you’re ready to send your invitations. No subscription, and nothing renews. Texts to guests are charged at cost.
+          </p>
+        </div>
+        <div className="w-full overflow-hidden rounded-[16px] border" style={{ borderColor: '#ecdcd3', background: PAPER }}>
+          <table className="w-full border-collapse text-left text-[14.5px] leading-[1.5]" style={{ color: INK }}>
+            <caption className="sr-only">What the sample wedding and your own wedding include</caption>
+            <thead>
+              <tr style={{ background: '#f3e8df' }}>
+                <th scope="col" className="py-3 px-4 font-semibold w-[44%]">
+                  <span className="sr-only">What</span>
+                </th>
+                <th scope="col" className="py-3 px-3 font-semibold">
+                  The sample
+                </th>
+                <th scope="col" className="py-3 px-3 font-semibold" style={{ color: WINE }}>
+                  Your wedding
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {COMPARE.map((r) => (
+                <tr key={r.what} className="border-t" style={{ borderColor: '#ecdcd3' }}>
+                  <th scope="row" className="py-3 px-4 font-normal align-top">
+                    {r.what}
+                  </th>
+                  <td className="py-3 px-3 align-top" style={{ color: SOFT }}>
+                    {r.sample}
+                  </td>
+                  <td className="py-3 px-3 align-top font-semibold">{r.yours}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const FAQ: { q: string; a: ReactNode }[] = [
+  { q: 'What does it cost?', a: 'One payment for your wedding, the price above, in Australian dollars. Texts to guests are charged at cost, and you see the rate before you buy. There’s no subscription and nothing renews.' },
+  { q: 'How long can we use it?', a: 'Until 12 months after your wedding, so there’s time for thank-yous and photos. Download anything you want to keep before then.' },
+  {
+    q: 'Can we try it first?',
+    a: (
+      <>
+        Yes. Look around{' '}
+        <Link to="/demo" className="inline-block py-[13px] -my-[13px] underline underline-offset-2" style={{ color: INK }}>
+          the sample wedding
+        </Link>
+        , then set yours up before you pay.
+      </>
+    ),
+  },
+  { q: 'Do our guests need an app or an account?', a: 'No. Each guest opens their own link on their phone or computer, and replies there.' },
+  {
+    q: 'Is our information private?',
+    a: (
+      <>
+        Yes. Your details and your guests’ are never sold and never used for marketing. Each guest sees only their own invitation, vendors see only what you send them, and private vows stay with the partner who wrote them. The short version is above; the{' '}
+        <Link to="/privacy" className="inline-block py-[13px] -my-[13px] underline underline-offset-2" style={{ color: INK }}>
+          Privacy Policy
+        </Link>{' '}
+        has the details.
+      </>
+    ),
+  },
+  { q: 'Who else can help us plan?', a: 'Invite a partner, planner or family member. Each sees and changes only what their role allows.' },
+  {
+    q: 'Are vendors on it yet?',
+    a: (
+      <>
+        Vendor accounts are coming soon.{' '}
+        <a href="#vendors" className="inline-block py-[13px] -my-[13px] underline underline-offset-2" style={{ color: INK }}>
+          Vendors can join the waitlist
+        </a>
+        .
+      </>
+    ),
+  },
+];
+
+function Questions() {
+  return (
+    <section id="questions" aria-labelledby="questions-title" className="px-4 py-12 sm:px-[64px] sm:py-[72px]" style={{ background: PAPER }}>
+      <div className="max-w-[760px] mx-auto flex flex-col gap-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Eyebrow both>Questions</Eyebrow>
+          <h2 id="questions-title" className="m-0 text-[32px] sm:text-[40px] leading-[1.1] font-light" style={{ fontFamily: serif, color: INK }}>
+            Good to <em className="italic" style={{ color: WINE }}>know.</em>
+          </h2>
+        </div>
+        <div className="flex flex-col">
+          {FAQ.map((f) => (
+            <details key={f.q} className="group border-b" style={{ borderColor: '#e5d6cb' }}>
+              <summary className="list-none flex items-center justify-between gap-4 min-h-[56px] py-3 cursor-pointer text-[19px] leading-[1.3] [&::-webkit-details-marker]:hidden" style={{ fontFamily: serif, color: INK }}>
+                {f.q}
+                <span aria-hidden className="flex-none text-[22px] transition-transform group-open:rotate-45" style={{ color: WINE }}>
+                  +
+                </span>
+              </summary>
+              <p className="m-0 pb-4 text-[15px] leading-[1.6]" style={{ color: INK }}>
+                {f.a}
+              </p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function LastCall() {
+  return (
+    <section aria-labelledby="last-call" className="px-4 py-14 sm:px-[64px] sm:py-[80px]" style={{ background: PLUM }}>
+      <div className="max-w-[720px] mx-auto flex flex-col items-center gap-5 text-center">
+        <h2 id="last-call" className="m-0 text-[36px] sm:text-[52px] leading-[1.08] font-light" style={{ fontFamily: serif, color: IVORY }}>
+          Your guests are waiting <em className="italic" style={{ color: GOLD_ON_PLUM }}>to say yes.</em>
+        </h2>
+        <p className="m-0 text-[15px] leading-[1.6]" style={{ color: CREAM_TEXT }}>
+          Set up your wedding today and pay once, when you’re ready to send.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+          <Link to="/start" className="inline-flex items-center justify-center w-full sm:w-[240px] h-[52px] rounded-full no-underline text-[16px] font-semibold" style={{ background: GOLD_ON_PLUM, color: PLUM_DEEP }}>
+            Start your wedding
+          </Link>
+          <Link to="/demo" className="inline-flex items-center justify-center w-full sm:w-[240px] h-[52px] rounded-full no-underline text-[16px] font-semibold border" style={{ borderColor: 'rgba(251,241,232,.6)', color: CREAM_TEXT }}>
+            See the sample wedding
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
  * The privacy summary (Forge, after send-24): what we collect and why, where it's kept, who sees it, never sold, how
  * long we keep it, and how to ask, in plain words, with the full policy one tap away. Only what's live on main, and in
  * step with /privacy (Legal.tsx): change one, change the other.
@@ -433,6 +777,10 @@ export function SalesPage() {
           </div>
         </section>
 
+        {/* How it works, and what's in it (sales-02). */}
+        <HowItWorks />
+        <Tour />
+
         {/* 5–6. One price, on the stationery photo, and the one filled button. */}
         <section id="pricing" aria-labelledby="one-price" className="relative px-4 py-12 sm:py-[64px] overflow-hidden" style={{ background: '#efe6da' }}>
           <picture>
@@ -481,6 +829,9 @@ export function SalesPage() {
           </div>
         </section>
 
+        {/* What the one payment includes, beside the sample (sales-02). */}
+        <Included />
+
         {/* 7. The vendors' band (v5): a plum card on ivory paper, the vendor side illustrated, three benefits and a
             gold-outline button that opens the waitlist (vendor accounts are coming soon). */}
         <section id="vendors" aria-labelledby="for-vendors" className="px-3 py-10 sm:px-[64px] sm:py-[64px]" style={{ background: PAPER }}>
@@ -525,6 +876,10 @@ export function SalesPage() {
 
         {/* 8. The privacy summary (Forge, after send-24). */}
         <PrivacySummary />
+
+        {/* Questions, and the last call to start (sales-02). */}
+        <Questions />
+        <LastCall />
       </main>
 
       {/* 9. The footer: the sample wedding and the Privacy Policy (send-22), Terms and Contact. */}

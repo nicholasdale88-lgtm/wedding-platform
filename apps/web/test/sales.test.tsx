@@ -22,20 +22,20 @@ describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () =>
     vi.unstubAllGlobals();
   });
 
-  it('leads with the couple and one line, then the real invitation and three steps; one filled button, to /start', () => {
+  it('leads with the couple and one line, then the real invitation and three steps; the filled button goes to /start', () => {
     const { container } = page();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Your wedding, your people, all in one beautiful link.');
     expect(screen.getByText('Invitations · RSVPs · Seating')).toBeInTheDocument();
     // Every photo says what it is (nobody shown is a customer).
     expect(screen.getAllByText('Illustrative image, AI-generated')).toHaveLength(2);
     expect(screen.getByRole('img', { name: /A couple at a valley lookout/ })).toHaveAttribute('src', '/marketing/sales-hero-1280.webp');
-    // The one couple button.
+    // The couple's button, in the price card, and again in the last call to start (sales-02).
     const start = screen.getAllByRole('link', { name: 'Start your wedding' });
-    expect(start).toHaveLength(1);
-    expect(start[0]).toHaveAttribute('href', '/start');
+    expect(start).toHaveLength(2);
+    for (const s of start) expect(s).toHaveAttribute('href', '/start');
     // The invitation, whole, and the three steps: real captures of the live sample, in fixed frames.
     expect(screen.getByRole('heading', { name: 'Sealed for every guest.' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /^The sample invitation, opened/ })).toHaveAttribute('src', '/marketing/sales-invite-open-390.webp');
+    expect(screen.getAllByRole('img', { name: /^The sample invitation, opened/ })[0]).toHaveAttribute('src', '/marketing/sales-invite-open-390.webp');
     for (const line of ['Each guest gets their own invite.', 'They RSVP on their phone.', 'Replies land on your list.']) expect(screen.getAllByText(line).length).toBeGreaterThanOrEqual(1);
     for (const still of screen.getAllByRole('img', { name: /^The sample invitation, closed/ })) expect(still).toHaveAttribute('src', CLOSED_STILL);
     expect(container.querySelectorAll('[data-phone-frame]').length).toBeGreaterThanOrEqual(4);
@@ -102,6 +102,43 @@ describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () =>
     expect(posted).toEqual([{ url: '/api/site/vendor-waitlist', body: { business: 'Wildflower Studio', email: 'hello@wildflower.example', category: 'florist', website: '' } }]);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('sales-02: how it works, the tour (couples, guests, vendors coming soon), what’s included beside the sample, questions with privacy, and a last call', () => {
+    const { container } = page();
+    const how = container.querySelector('#how-it-works') as HTMLElement;
+    expect(within(how).getAllByRole('listitem')).toHaveLength(6);
+    const tour = container.querySelector('#tour') as HTMLElement;
+    const titles = within(tour).getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
+    for (const t of ['Invitations', 'RSVPs', 'Guest list', 'Save the date', 'Seating', 'Money', 'Planner', 'Signs and cards', 'Private vows', 'Their own invitation', 'A reply in a minute', 'The night before', 'Enquiries', 'Itemised quotes', 'Video calls', 'Your profile’s look']) expect(titles).toContain(t);
+    // Vendors: marked coming soon, to the waitlist.
+    const vendors = within(tour).getByRole('heading', { name: 'For wedding vendors' }).parentElement!;
+    expect(vendors.textContent).toMatch(/Coming soon/i);
+    expect(within(tour).getByRole('link', { name: /join the waitlist/ })).toHaveAttribute('href', '#vendors');
+    // Real captures of the sample, sized (no jump), lazy.
+    for (const img of tour.querySelectorAll('img')) {
+      expect(img.getAttribute('src')).toMatch(/^\/marketing\/(tour|sales)-[a-z-]+-(390|640)\.webp$/);
+      expect(img).toHaveAttribute('loading', 'lazy');
+      expect(img.getAttribute('width')).toBeTruthy();
+    }
+    // What's included: the sample beside your wedding; 12 months; no new price wording.
+    const inc = container.querySelector('#included') as HTMLElement;
+    expect(within(inc).getByRole('columnheader', { name: 'The sample' })).toBeInTheDocument();
+    expect(inc.textContent).toContain('Until 12 months after your wedding');
+    expect(inc.textContent).toContain('Texts to guests are charged at cost.');
+    // Questions: privacy in plain words, linking to /privacy.
+    const q = container.querySelector('#questions') as HTMLElement;
+    expect(within(q).getByText('Is our information private?')).toBeInTheDocument();
+    expect(within(q).getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+    // The last call: start, or look at the sample first.
+    const last = screen.getByRole('heading', { name: 'Your guests are waiting to say yes.' }).closest('section')!;
+    expect(within(last).getByRole('link', { name: 'Start your wedding' })).toHaveAttribute('href', '/start');
+    expect(within(last).getByRole('link', { name: 'See the sample wedding' })).toHaveAttribute('href', '/demo');
+    // Nothing invented: no reviews, ratings, stats or testimonials; no assistant that isn't on; no photo uploads claimed.
+    const text = container.textContent ?? '';
+    expect(text).not.toMatch(/\breviews?\b|testimonial|★|\d[\d,]* couples|trusted by|\brated\b|5 stars/i);
+    expect(text).not.toMatch(/assistant|AI planner/i);
+    expect(text).not.toMatch(/ABN|62\s?989/);
   });
 
   it('the privacy summary: what, why, where, who, never sold, how long, how to ask, and a prominent link to /privacy; no ABN', () => {

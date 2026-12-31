@@ -36,7 +36,7 @@ for (const [w, opts] of SIZES) {
   const page = await ctx.newPage();
   await page.goto(`${BASE}/`, { waitUntil: 'networkidle' });
   // Scroll the whole page once so every lazy photo has loaded, then back to the top.
-  for (let y = 0; y < 4000; y += 400) {
+  for (let y = 0, tall = await page.evaluate(() => document.scrollingElement.scrollHeight); y < tall; y += 400) {
     await page.evaluate((d) => window.scrollBy(0, d), 400);
     await page.waitForTimeout(150);
   }
@@ -99,7 +99,7 @@ for (let i = 0; i < 3; i++) {
   await page.goto(`${BASE}/`, { waitUntil: 'load', timeout: 90_000 });
   await page.waitForTimeout(4000);
   const lcp = await page.evaluate(() => ({ ms: Math.round(window.__lcp), el: window.__lcpEl }));
-  for (let y = 0; y < 4000; y += 400) {
+  for (let y = 0, tall = await page.evaluate(() => document.scrollingElement.scrollHeight); y < tall; y += 400) {
     await page.evaluate((d) => window.scrollBy(0, d), 400);
     await page.waitForTimeout(250);
   }

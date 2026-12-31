@@ -195,3 +195,15 @@ The front page is rebuilt to sales-concept-v4 (docs/specs/sales), with v5's vend
 |---|---|---|---|---|
 | P1 | Guest invitation, 10 RSVP (every theme, the sample included) | Under Send RSVP, a small "Privacy Policy" link: 15px italic Cormorant Garamond in the invitation's own soft ink (#5a5470), underlined, centred, a 44px tap; it opens /privacy in a new tab so a half-filled reply is kept. Nothing else in the RSVP changes. A smoke test at 375, 390 and 1280 checks it sits below Send, clear of it and of anything fixed, inside the width, and doesn't move after load. | Nick approved it (31 Dec), so guests can see how their details are used where they give them. | Approved |
 | P2 | Front page | A "Your privacy" section before the footer: six short cards in the page's own paper, ink and serif, and a "Read our full Privacy Policy" button (Forge, after send-24). | Nick asked for more detail about privacy on the sales page. | Awaiting sign-off |
+
+## 31 Dec 2026: the front page, expanded (Nick: "Also sales page needs to be expanded"; sales-02)
+
+v4's look and v5's vendor band are kept: the same paper, ivory, plum, serif headings, gold eyebrows, cards and buttons. New sections, in order after the invitation and its three steps:
+
+| # | Screen | What differs | Why | Status |
+|---|---|---|---|---|
+| S9 | Front page, How it works | Six numbered steps, from starting the wedding to seating and planning the day. | Nick asked for a step-by-step "how it works". | Awaiting sign-off |
+| S10 | Front page, What's in it | A tour: for the two of you (three real computer captures of the sample: the guest list, the seating plan, the invitation editor; and nine short cards: invitations, RSVPs, guest list, save the date, seating, money, planner, signs and cards, private vows); for your guests (three real phone captures: their invitation, the reply, the night-before guide); for wedding vendors (enquiries, itemised quotes, video-call links, the profile's look), marked Coming soon with a link to the waitlist. Captures by tools/sales/capture_stills.py --tour from the live sample (made-up names only). | Nick: a feature tour with real screenshots. | Awaiting sign-off |
+| S11 | Front page, One plan | Under the price card: one payment, set up first and pay when you send, no subscription, texts at cost (the live wording), and a table of the sample beside your wedding. No new price, "free" or SMS wording. | Nick: clear pricing and what's included compared with the sample. | Awaiting sign-off |
+| S12 | Front page, Questions | Seven questions as expanding rows (56px taps): cost, how long, trying it first, guests needing no app, privacy (with a Privacy Policy link), helpers, vendors. | Nick: an FAQ that includes privacy and links to /privacy. | Awaiting sign-off |
+| S13 | Front page, last call | A plum band before the footer: Start your wedding (gold, filled) and See the sample wedding. The page now has two Start buttons (the price card's and this one). | Nick: a stronger, clear call to action. | Awaiting sign-off |
