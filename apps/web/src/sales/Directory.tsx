@@ -1,3 +1,4 @@
+import { decodePhoto, withHeic } from '../lib/photoFile';
 import { DEFAULT_VENDOR_LOOK, listingJsonLd, PACKAGE_UNITS, regionOf, REGIONS, VENDOR_MENU, VENDOR_SEARCH, VENUE_CATEGORY, REQUEST_KINDS, REQUEST_KIND_LABEL, MAX_LIVE_SPECIALS, MAX_UPCOMING_EXPOS, type Expo, type RequestKind, type Special, type SpecialFields, type Listing, type ListingCard, type ListingFields, type ListingPackage, type VendorLook, type VenueHit, type VenuePhoto } from '@wp/shared';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -1281,14 +1282,12 @@ function VenuesPicker({ region }: { region: string }) {
 
 /** A photo from the vendor's phone or computer, shrunk in the browser to at most 1600 px, as WebP (or JPEG). */
 async function shrinkPhoto(file: File): Promise<{ type: 'image/webp' | 'image/jpeg'; data: string; width: number; height: number }> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
-    const width = Math.max(1, Math.round(img.naturalWidth * k));
-    const height = Math.max(1, Math.round(img.naturalHeight * k));
+  // A HEIC (an empty type from an iPhone too) is read where the browser can, the right way up (lib/photoFile).
+  const img = await decodePhoto(file);
+  {
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const width = Math.max(1, Math.round(img.width * k));
+    const height = Math.max(1, Math.round(img.height * k));
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -1305,8 +1304,6 @@ async function shrinkPhoto(file: File): Promise<{ type: 'image/webp' | 'image/jp
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     return { type, data: btoa(bin), width, height };
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }
 
@@ -1354,7 +1351,7 @@ function TagPhotos({ venue, max, onChange }: { venue: VenueHit; max: number; onC
             <label className={`w-[96px] h-[96px] inline-flex flex-col items-center justify-center gap-1 rounded-[10px] border border-dashed border-[#c6b794] text-[13px] text-center cursor-pointer ${busy ? 'opacity-60' : ''}`} style={{ color: INK }}>
               <span aria-hidden className="text-[22px] leading-none">+</span>
               {busy ? 'Adding…' : 'Add a photo'}
-              <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} className="sr-only" onChange={(e) => {
+              <input type="file" accept={withHeic('image/jpeg,image/png,image/webp')} disabled={busy} className="sr-only" onChange={(e) => {
                   const input = e.currentTarget;
                   void add(input.files?.[0]).finally(() => {
                     input.value = '';

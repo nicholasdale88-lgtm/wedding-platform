@@ -1,4 +1,5 @@
 import { PHOTO_MAX } from '@wp/shared';
+import { decodePhoto, PHOTO_ACCEPT, redraw } from '../../lib/photoFile';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SECTIONS } from '../generated/InvitationView.meta';
 
@@ -55,40 +56,30 @@ export function orderCss(order: string[] | undefined): string {
   return `#inv-scroll{display:flex;flex-direction:column}#inv-scroll>*{order:999}${all.map((s, i) => `#inv-scroll>section[data-screen-label="${q(s)}"]{order:${i + 1}}`).join('')}`;
 }
 
-/** A photo made small enough to keep with the invitation: at most 900px across, JPEG, under PHOTO_MAX. */
-export async function photoData(file: Blob): Promise<string | null> {
-  if (!file.type.startsWith('image/')) return null;
-  const src = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((ok, no) => {
-      const i = new Image();
-      i.onload = () => ok(i);
-      i.onerror = no;
-      i.src = src;
+/**
+ * A photo made small enough to keep with the invitation: at most 900px across, JPEG, under PHOTO_MAX. A HEIC (an
+ * empty type too) is read where the browser can (lib/photoFile). Throws a plain-words Error when it can't be used.
+ */
+export async function photoData(file: Blob & { name?: string }): Promise<string> {
+  const bmp = await decodePhoto(file);
+  for (const [px, q] of [
+    [900, 0.8],
+    [900, 0.65],
+    [720, 0.6],
+    [560, 0.55],
+    [420, 0.5],
+  ] as const) {
+    const blob = await redraw(bmp, px, 'image/jpeg', q);
+    if (!blob) break;
+    const out = await new Promise<string>((ok, no) => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result));
+      r.onerror = () => no(r.error);
+      r.readAsDataURL(blob);
     });
-    for (const [px, q] of [
-      [900, 0.8],
-      [900, 0.65],
-      [720, 0.6],
-      [560, 0.55],
-      [420, 0.5],
-    ] as const) {
-      const k = Math.min(1, px / Math.max(img.naturalWidth, img.naturalHeight));
-      const c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(img.naturalWidth * k));
-      c.height = Math.max(1, Math.round(img.naturalHeight * k));
-      const g = c.getContext('2d');
-      if (!g) return null;
-      g.drawImage(img, 0, 0, c.width, c.height);
-      const out = c.toDataURL('image/jpeg', q);
-      if (out.length <= PHOTO_MAX && out.startsWith('data:image/jpeg')) return out;
-    }
-    return null;
-  } catch {
-    return null;
-  } finally {
-    URL.revokeObjectURL(src);
+    if (out.length <= PHOTO_MAX && out.startsWith('data:image/jpeg')) return out;
   }
+  throw new Error('That photo couldn’t be made small enough. Try another one.');
 }
 
 const toAdmin = (m: ToAdmin) => window.parent?.postMessage(m, window.location.origin);
@@ -131,10 +122,13 @@ export function LiveEditor({ keys, text, onText }: { keys: string[]; text: (k: s
   const photo = useCallback(async (file: Blob | undefined, at: string) => {
     if (!file) return;
     setNote('Getting your photo ready…');
-    const data = await photoData(file);
-    if (!data) return setNote('That photo couldn’t be used. Try a JPEG or PNG.');
-    toAdmin({ wp: 'inv-edit', kind: 'image', slot: at, value: data });
-    setNote('');
+    try {
+      const data = await photoData(file);
+      toAdmin({ wp: 'inv-edit', kind: 'image', slot: at, value: data });
+      setNote('');
+    } catch (e) {
+      setNote((e as Error).message);
+    }
   }, []);
 
   useEffect(() => {
@@ -220,7 +214,7 @@ export function LiveEditor({ keys, text, onText }: { keys: string[]; text: (k: s
       <input
         ref={picker}
         type="file"
-        accept="image/*"
+        accept={PHOTO_ACCEPT}
         hidden
         onChange={(e) => {
           void photo(e.target.files?.[0], slot.current);

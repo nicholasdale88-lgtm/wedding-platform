@@ -489,7 +489,7 @@ export function QuotePage() {
                   <button type="button" disabled={!!adding || photos.length >= 12} onClick={() => photoPicker.current?.click()} className={pill}>
                     {adding === 'photos' ? 'Adding…' : photos.length ? 'Add more photos' : 'Add photos'}
                   </button>
-                  <input ref={photoPicker} type="file" hidden multiple accept="image/*" onChange={(e) => void addPhotos(e.target.files, 'photos')} />
+                  <input ref={photoPicker} type="file" hidden multiple accept="image/*,.heic,.heif" onChange={(e) => void addPhotos(e.target.files, 'photos')} />
                 </div>
                 <div className="flex flex-col gap-2 pt-2 border-t border-[#efe6d0]">
                   <strong className="text-[15px]">Spin view</strong>
@@ -505,7 +505,7 @@ export function QuotePage() {
                       </button>
                     )}
                   </div>
-                  <input ref={spinPicker} type="file" hidden multiple accept="image/*" onChange={(e) => void addPhotos(e.target.files, 'spin')} />
+                  <input ref={spinPicker} type="file" hidden multiple accept="image/*,.heic,.heif" onChange={(e) => void addPhotos(e.target.files, 'spin')} />
                 </div>
                 <div className="flex flex-col gap-2 pt-2 border-t border-[#efe6d0]">
                   <strong className="text-[15px]">Short videos</strong>

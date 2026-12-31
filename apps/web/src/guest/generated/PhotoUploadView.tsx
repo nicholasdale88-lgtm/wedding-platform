@@ -48,7 +48,7 @@ export function PhotoUploadView({ v, t }: ViewProps) {
               <input value={v.by} onChange={v.setBy} placeholder={t("ph.1280d696")} style={sx("padding:13px 14px;border:1px solid #c6b794;background:#fbf8f2;font-family:'Cormorant Garamond',Georgia,serif;font-size:21px;letter-spacing:0;text-transform:none;color:#33402f")} />
             </label>
             {" "}
-            <input type={"file"} accept={"image/*"} multiple ref={v.fileRef} onChange={v.pick} style={sx("display:none")} />
+            <input type={"file"} accept={"image/*,.heic,.heif"} multiple ref={v.fileRef} onChange={v.pick} style={sx("display:none")} />
             {" "}
             <button onClick={v.choose} style={sx("padding:18px 20px;border:0;background:#33402f;color:#f6f0e2;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;letter-spacing:.24em;text-transform:uppercase;cursor:pointer")} className="hv-ph-1">
               {v.chooseLbl}

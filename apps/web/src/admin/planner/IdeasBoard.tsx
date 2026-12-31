@@ -4,26 +4,18 @@ import { paletteOf } from '../../guest/themeKit';
 import { plannerApi } from '../../lib/api';
 import { useUnsavedChanges } from '../leave';
 import { useAdmin } from '../Shell';
+import { decodePhoto, PHOTO_ACCEPT, PhotoProblem, redraw } from '../../lib/photoFile';
 import { H2, inputCls, Pill, useToast } from '../ui';
 import { useLiveDoc } from './useDocSave';
 
 const newId = () => crypto.randomUUID().slice(0, 10);
 
-/** A photo made small enough to keep (longest side 1600px, JPEG): a phone photo is far bigger than a board needs. */
+/** A photo made small enough to keep (longest side 1600px, JPEG), the right way up; a HEIC where the browser reads it. */
 async function shrink(file: File): Promise<File> {
-  try {
-    const bmp = await createImageBitmap(file);
-    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-    const c = document.createElement('canvas');
-    c.width = Math.round(bmp.width * k);
-    c.height = Math.round(bmp.height * k);
-    c.getContext('2d')?.drawImage(bmp, 0, 0, c.width, c.height);
-    bmp.close();
-    const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.85));
-    return blob ? new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
-  } catch {
-    return file;
-  }
+  const bmp = await decodePhoto(file);
+  const blob = await redraw(bmp, 1600, 'image/jpeg', 0.85);
+  bmp.close();
+  return blob ? new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
 }
 
 /**
@@ -38,6 +30,8 @@ export function IdeasBoard() {
   const [cat, setCat] = useState('All');
   const [busy, setBusy] = useState(0);
   const file = useRef<HTMLInputElement>(null);
+  // Photos that couldn't be added, by name and why: beside the button until dismissed.
+  const [problems, setProblems] = useState<string[]>([]);
   if (live.error) return <p role="alert" className="text-[#7a4a37]">{live.error}</p>;
   if (!live.doc) return <div aria-busy="true" className="text-[var(--adm-muted,#5b6a52)]">Loading your ideas…</div>;
   const d = live.doc.data;
@@ -46,6 +40,7 @@ export function IdeasBoard() {
   const upload = async (files: File[]) => {
     const into = cat === 'All' || cat === 'Loved' ? 'Styling' : cat;
     setBusy(files.length);
+    setProblems([]);
     const added: Pin[] = [];
     for (const f of files) {
       try {
@@ -54,7 +49,8 @@ export function IdeasBoard() {
         const r = await plannerApi.uploadFile(wid, small);
         added.push({ id: newId(), fileId: r.id, cat: into, note: '', love: false });
       } catch (e) {
-        toast((e as Error).message);
+        const why = (e as Error).message;
+        setProblems((p) => [...p, files.length > 1 ? `${f.name}: ${why}` : why]);
       } finally {
         setBusy((n) => n - 1);
       }
@@ -77,7 +73,7 @@ export function IdeasBoard() {
         <input
           ref={file}
           type="file"
-          accept="image/*"
+          accept={PHOTO_ACCEPT}
           multiple
           className="hidden"
           onChange={(e) => {
@@ -87,6 +83,15 @@ export function IdeasBoard() {
           }}
         />
       </div>
+      {problems.length > 0 && (
+        <PhotoProblem onDismiss={() => setProblems([])}>
+          {problems.map((p) => (
+            <span key={p} className="block">
+              {p}
+            </span>
+          ))}
+        </PhotoProblem>
+      )}
 
       <section aria-label="Your colours" className="flex items-center gap-3 flex-wrap p-3 rounded-[14px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)]">
         <strong className="text-[14px] font-semibold">Your colours</strong>

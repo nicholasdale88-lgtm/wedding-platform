@@ -91,6 +91,13 @@ describe('photo uploads: JPEG, PNG, HEIC and a big phone photo, everywhere a cou
     expect(store.size).toBe(0);
   });
 
+  it('OPTIONS (a browser’s preflight) on an upload route isn’t refused as "Send JSON" (QA: it was 415)', async () => {
+    for (const path of [`/a/w/${wid}/home-banner`, `/a/w/${wid}/photos/upload`]) {
+      const r = await call(path, { method: 'OPTIONS', headers: { origin: 'https://example.com', 'access-control-request-method': 'PUT' } }, cookie);
+      expect(r.status, path).not.toBe(415);
+    }
+  });
+
   it('with the site’s storage off (the live site on a8e7ce3c), every upload says so plainly: never a bare failure', async () => {
     env = { ...env, MEDIA: undefined };
     const jpeg = FILES[0]!.bytes();

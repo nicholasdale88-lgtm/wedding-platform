@@ -2,6 +2,7 @@ import { DEFAULT_VENDOR_LOOK, VENDOR_MENU, type VendorLook, type VendorMenuKey }
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { directoryApi } from '../lib/api';
 import { base64Of, logoImage } from '../lib/shrinkFile';
+import { withHeic } from '../lib/photoFile';
 import { coloursOf, PLACE_LABEL, VENDOR_COLOURS, VendorLogo } from './VendorShell';
 
 const INK = '#33402f';
@@ -116,13 +117,13 @@ export function VendorLookPanel({
         Make your account yours: your logo, your colours, and the places you use most. Changes show in your menu straight away; tap Save to keep them.
       </p>
 
-      <Section title="Your logo" note="PNG, JPEG or WebP. A see-through background looks best. It shows in your menu and on your directory page.">
+      <Section title="Your logo" note="PNG, JPEG, WebP or an iPhone photo (HEIC). A see-through background looks best. It shows in your menu and on your directory page.">
         <div className="flex items-center gap-4 flex-wrap">
           <div className="p-4 rounded-[16px]" style={{ background: c.side }}>
             <VendorLogo src={logo} name={name} shape={look.logoShape} size={64} accent={c.accent} />
           </div>
           <div className="flex gap-2 flex-wrap">
-            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" id="vendor-logo-file" onChange={(e) => void upload(e.target.files?.[0])} />
+            <input ref={file} type="file" accept={withHeic('image/png,image/jpeg,image/webp')} className="sr-only" id="vendor-logo-file" onChange={(e) => void upload(e.target.files?.[0])} />
             <label htmlFor="vendor-logo-file" className={`${chip} font-semibold ${logoBusy ? 'opacity-60 pointer-events-none' : ''}`} style={on(true)}>
               {logoBusy ? 'Working…' : logo ? 'Change logo' : 'Add your logo'}
             </label>

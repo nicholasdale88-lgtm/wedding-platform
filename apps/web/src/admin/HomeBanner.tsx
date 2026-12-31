@@ -1,5 +1,6 @@
 import { useRef, useState, type CSSProperties } from 'react';
-import { homeBannerApi, type Overview } from '../lib/api';
+import { ApiError, homeBannerApi, type Overview } from '../lib/api';
+import { PHOTO_ACCEPT, PhotoProblem } from '../lib/photoFile';
 import { bannerPhoto, MAX_HOME_BANNER } from '../lib/shrinkFile';
 import { useAdmin } from './Shell';
 import { useMedia } from './ui';
@@ -33,9 +34,12 @@ export function useBannerPicker() {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  // The sample can't keep a photo: that's said as a note about the sample, not as a failure.
+  const [sample, setSample] = useState(false);
   const chosen = async (file: File | undefined) => {
     if (!file) return;
     setProblem('');
+    setSample(false);
     if (file.size > MAX_HOME_BANNER && !file.type.startsWith('image/')) return setProblem('That photo is over 15 MB. Try a smaller one.');
     setBusy(true);
     try {
@@ -44,11 +48,15 @@ export function useBannerPicker() {
       await homeBannerApi.upload(wid, photo);
       await reload();
     } catch (e) {
-      setProblem((e as Error).message);
+      if (e instanceof ApiError && e.code === 'demo') {
+        setSample(true);
+        setProblem('This is the sample, so your photo isn’t kept here. Start your wedding to add your own banner photo.');
+      } else setProblem((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
+  const dismiss = () => (setProblem(''), setSample(false));
   const remove = async () => {
     if (!window.confirm('Remove your Home banner photo? Home goes back to the plain banner.')) return;
     setBusy(true);
@@ -66,7 +74,7 @@ export function useBannerPicker() {
     <input
       ref={input}
       type="file"
-      accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif"
+      accept={PHOTO_ACCEPT}
       className="sr-only"
       tabIndex={-1}
       aria-hidden
@@ -78,7 +86,12 @@ export function useBannerPicker() {
       }}
     />
   );
-  return { open: () => input.current?.click(), field, busy, problem, remove };
+  const notice = problem ? (
+    <PhotoProblem tone={sample ? 'note' : 'problem'} onDismiss={dismiss}>
+      {problem}
+    </PhotoProblem>
+  ) : null;
+  return { open: () => input.current?.click(), field, busy, problem, notice, remove };
 }
 
 /** The photo's address (the sample's own picture, or the couple's, private to them). */
@@ -169,11 +182,7 @@ export function HomeBanner({ o }: { o: Overview }) {
             {picker.busy ? 'Adding…' : 'Add a photo'}
           </button>
         )}
-        {picker.problem && (
-          <p role="alert" className="m-0 text-[13px]" style={{ color: photo ? IVORY : '#7a4a37' }}>
-            {picker.problem}
-          </p>
-        )}
+        {picker.notice}
       </div>
       {photo && (
         <button
@@ -222,11 +231,7 @@ export function HomeBannerRow() {
           {picker.busy ? 'Saving…' : 'Change'}
         </button>
       </div>
-      {picker.problem && (
-        <p role="alert" className="m-0 text-[13px] text-[#7a4a37]">
-          {picker.problem}
-        </p>
-      )}
+      {picker.notice}
     </section>
   );
 }

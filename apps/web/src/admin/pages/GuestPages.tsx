@@ -21,6 +21,7 @@ import { ORIGINAL, Wording } from './Wording';
 import { DevicePicker, DevicePreview, useDevice } from './DevicePreview';
 import { checkMusic } from '../../guest/audio';
 import { photoData } from '../../guest/invitation/LiveEdit';
+import { PHOTO_ACCEPT, PhotoProblem } from '../../lib/photoFile';
 import { SaveToPhone } from '../../lib/SaveToPhone';
 import { isDemo } from '../../try/demoMode';
 
@@ -467,10 +468,12 @@ function VenuePhoto({ value, onChange }: { value: string; onChange: (v: string) 
   const [link, setLink] = useState(value.startsWith('data:') ? '' : value);
   const choose = async (f: File | undefined) => {
     if (!f) return;
-    const data = await photoData(f);
-    if (!data) return setProblem('That photo couldn’t be used. Try a JPEG or PNG.');
     setProblem('');
-    onChange(data);
+    try {
+      onChange(await photoData(f));
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
   };
   return (
     <div className="flex gap-4 items-start flex-wrap">
@@ -492,8 +495,8 @@ function VenuePhoto({ value, onChange }: { value: string; onChange: (v: string) 
             </Pill>
           )}
         </div>
-        <input ref={pick} type="file" accept="image/*" className="hidden" aria-label="Choose a venue photo" onChange={(e) => void choose(e.target.files?.[0])} />
-        {problem && <span role="alert" className="text-[13px] text-[#7a4a37]">{problem}</span>}
+        <input ref={pick} type="file" accept={PHOTO_ACCEPT} className="hidden" aria-label="Choose a venue photo" onChange={(e) => void choose(e.target.files?.[0])} />
+        {problem && <PhotoProblem onDismiss={() => setProblem('')}>{problem}</PhotoProblem>}
         <TextField label="Or a link to a photo" value={link} placeholder="https://…" onChange={(v) => (setLink(v), onChange(v))} />
       </div>
     </div>
@@ -523,7 +526,7 @@ function InvitationEditor({
     if (openSeal) sealRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [openSeal]);
   const inv = doc.invitation;
-  const toast = useToast();
+  const [backdropProblem, setBackdropProblem] = useState('');
   const text = (key: string) => {
     const f = field(key);
     return <TextField key={f.key} label={f.label} value={String(inv[f.key] ?? '')} placeholder={f.ph} hint={f.hint} type={f.type} onChange={(v) => setInv({ [f.key]: v })} />;
@@ -676,15 +679,20 @@ function InvitationEditor({
                 {set(inv.images?.backdrop) ? 'Change photo' : 'Choose a photo'}
                 <input
                   type="file"
-                  accept="image/*"
+                  accept={PHOTO_ACCEPT}
                   className="sr-only"
                   aria-label="Photo behind the words"
                   onChange={async (e) => {
                     const f = e.target.files?.[0];
                     e.target.value = '';
                     if (!f) return;
-                    const data = await photoData(f);
-                    if (!data) return toast('That photo couldn’t be used. Try a JPEG or PNG.');
+                    setBackdropProblem('');
+                    let data = '';
+                    try {
+                      data = await photoData(f);
+                    } catch (err) {
+                      return setBackdropProblem((err as Error).message);
+                    }
                     setInv({ images: { ...inv.images, backdrop: data }, backdrop: { veil: 0.25, ...inv.backdrop, where: inv.backdrop?.where && inv.backdrop.where !== 'none' ? inv.backdrop.where : 'welcome' } });
                   }}
                 />
@@ -695,6 +703,7 @@ function InvitationEditor({
                 </button>
               )}
             </div>
+            {backdropProblem && <PhotoProblem onDismiss={() => setBackdropProblem('')}>{backdropProblem}</PhotoProblem>}
             <div role="radiogroup" aria-label="Where the photo goes" className="flex flex-wrap gap-2">
               {(
                 [

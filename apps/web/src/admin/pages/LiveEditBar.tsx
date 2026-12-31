@@ -2,6 +2,7 @@ import type { InvitationContent } from '@wp/shared';
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { SECTIONS } from '../../guest/generated/InvitationView.meta';
 import { photoData, type ToAdmin, type ToCard } from '../../guest/invitation/LiveEdit';
+import { PHOTO_ACCEPT, PhotoProblem } from '../../lib/photoFile';
 import { Pill } from '../ui';
 
 /**
@@ -176,10 +177,12 @@ export function LiveEditBar({
   const [note, setNote] = useState('');
   const choosePhoto = async (f: File | undefined) => {
     if (!f) return;
-    const data = await photoData(f);
-    if (!data) return setNote('That photo couldn’t be used. Try a JPEG or PNG.');
     setNote('');
-    changeInv({ images: { ...inv.images, lookout: data } });
+    try {
+      changeInv({ images: { ...inv.images, lookout: await photoData(f) } });
+    } catch (e) {
+      setNote((e as Error).message);
+    }
   };
 
   return (
@@ -219,14 +222,14 @@ export function LiveEditBar({
         <input
           ref={chooser}
           type="file"
-          accept="image/*"
+          accept={PHOTO_ACCEPT}
           hidden
           onChange={(e) => {
             void choosePhoto(e.target.files?.[0]);
             e.target.value = '';
           }}
         />
-        {note && <span role="alert" className="text-[#7a4a37]">{note}</span>}
+        {note && <PhotoProblem onDismiss={() => setNote('')}>{note}</PhotoProblem>}
       </div>
 
       <div className="flex flex-col gap-1">

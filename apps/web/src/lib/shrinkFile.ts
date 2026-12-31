@@ -1,3 +1,4 @@
+import { decodePhoto, isHeic, isPhoto, redraw } from './photoFile';
 /**
  * Quote files go up to 1.5 MB. A phone photo of a quote is usually bigger: it's redrawn smaller as a JPEG
  * (still easy to read) before it's sent. PDFs and small files are left as they are; when the browser
@@ -35,11 +36,13 @@ export async function shrinkFile(file: File): Promise<File> {
  */
 export const MAX_SAMPLE_PHOTO = 430_000;
 export async function samplePhoto(file: File, edge = 1400): Promise<File> {
-  if (!file.type.startsWith('image/')) throw new Error('Choose a photo.');
-  const bmp = await createImageBitmap(file).catch(() => null);
-  if (!bmp) {
+  if (!(await isPhoto(file))) throw new Error('Choose a photo.');
+  let bmp: ImageBitmap;
+  try {
+    bmp = await decodePhoto(file);
+  } catch (e) {
     if (file.size <= MAX_SAMPLE_PHOTO && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return file;
-    throw new Error('That photo couldn’t be read. Try a JPEG or PNG.');
+    throw e;
   }
   for (const [e, q] of [
     [edge, 0.82],
@@ -79,11 +82,13 @@ export async function base64Of(file: File) {
 export const MAX_LOGO = 200_000;
 export async function logoImage(file: File): Promise<{ type: 'image/png' | 'image/jpeg' | 'image/webp'; blob: Blob }> {
   if (file.type === 'image/svg+xml') throw new Error('Save your logo as a PNG or JPEG first (SVG isn’t taken).');
-  if (!file.type.startsWith('image/')) throw new Error('Choose an image of your logo (PNG, JPEG or WebP).');
-  const bmp = await createImageBitmap(file).catch(() => null);
-  if (!bmp) {
+  if (!(await isPhoto(file))) throw new Error('Choose an image of your logo (PNG, JPEG, WebP or HEIC).');
+  let bmp: ImageBitmap;
+  try {
+    bmp = await decodePhoto(file);
+  } catch (e) {
     if (file.size <= MAX_LOGO && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return { type: file.type as 'image/png', blob: file };
-    throw new Error('That image couldn’t be read. Try a PNG or JPEG.');
+    throw e;
   }
   for (const edge of [512, 400, 300, 220]) {
     const k = Math.min(1, edge / Math.max(bmp.width, bmp.height));
@@ -101,22 +106,19 @@ export async function logoImage(file: File): Promise<{ type: 'image/png' | 'imag
 
 /**
  * The Home banner photo (build-specs-07 Job 51): redrawn as a JPEG at most 2400 px on its longest edge, sharp
- * at 1440 wide. When the browser can't read it (a HEIC on most browsers) it goes as it is; the server takes
- * JPEG, PNG or HEIC up to 15 MB.
+ * at 1440 wide, the right way up. A HEIC is read where the browser can (lib/photoFile); where it can't, it says so
+ * (a HEIC kept as it is wouldn't show in Chrome). Anything else unreadable goes as it is: the server checks it and
+ * takes JPEG, PNG or HEIC up to 15 MB.
  */
 export const MAX_HOME_BANNER = 15 * 1024 * 1024;
 export async function bannerPhoto(file: File): Promise<Blob> {
+  let bmp: ImageBitmap;
   try {
-    const bmp = await createImageBitmap(file);
-    const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bmp.width * k);
-    canvas.height = Math.round(bmp.height * k);
-    canvas.getContext('2d')?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.86));
-    if (blob) return blob;
-  } catch {
-    /* sent as it is */
+    bmp = await decodePhoto(file);
+  } catch (e) {
+    if (await isHeic(file)) throw e;
+    if (!(await isPhoto(file))) throw e;
+    return file;
   }
-  return file;
+  return (await redraw(bmp, 2400, 'image/jpeg', 0.86)) ?? file;
 }
