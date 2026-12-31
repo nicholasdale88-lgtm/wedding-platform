@@ -19,6 +19,9 @@ jobs:
   backup:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write # the alert when a backup didn't happen
     steps:
       - uses: actions/checkout@v5
 
@@ -35,39 +38,43 @@ jobs:
       - name: Install
         run: pnpm install --no-frozen-lockfile
 
-      # The whole database as SQL, encrypted before it leaves this machine (this repository is public, so an
-      # unencrypted copy is never uploaded). Kept 30 days. Without the BACKUP_PASSPHRASE secret this step
-      # only records a restore point: D1 Time Travel still lets the database be put back to any minute.
+      # The whole database, every table and column, encrypted before it leaves this machine (this repository is
+      # public), with a manifest of every table's rows and checksum, and the deletion ledger (scripts/
+      # backup-platform.mjs; Keeper's brief, 31 Dec). A missing secret stops it before exporting: the run goes red
+      # and an issue says what to add. Kept 30 days; the ledger 90.
       - name: Back up the database
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
-          set -euo pipefail
-          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then echo "::warning::No CLOUDFLARE_API_TOKEN secret: nothing to back up yet."; exit 0; fi
-          cd apps/api
-          echo "Restore point (D1 Time Travel):"
-          pnpm exec wrangler d1 time-travel info wedding-db || echo "::warning::Couldn't read the restore point."
-          if [ -z "${BACKUP_PASSPHRASE:-}" ]; then
-            echo "::warning::Add a BACKUP_PASSPHRASE secret to keep an encrypted copy of the database each night (docs/BACKUPS_AND_SECURITY.md)."
-            exit 0
-          fi
-          pnpm exec wrangler d1 export wedding-db --remote --output "$RUNNER_TEMP/db.sql"
-          test -s "$RUNNER_TEMP/db.sql"
-          gzip -9 "$RUNNER_TEMP/db.sql"
-          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -in "$RUNNER_TEMP/db.sql.gz" -out "$RUNNER_TEMP/wedding-db-$(date -u +%F).sql.gz.enc"
-          rm -f "$RUNNER_TEMP/db.sql.gz"
-          ls -la "$RUNNER_TEMP"/*.enc
+          command -v sqlite3 >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq sqlite3)
+          node scripts/backup-platform.mjs backup "$RUNNER_TEMP/backup"
 
       - name: Keep the encrypted backup (30 days)
-        if: ${{ hashFiles(format('{0}/*.enc', runner.temp)) != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: wedding-db-backup
-          path: ${{ runner.temp }}/*.enc
+          name: wedding-db-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/backup/wedding-db-*.sql.gz.enc
+            ${{ runner.temp }}/backup/manifest-*.json.enc
           retention-days: 30
-          if-no-files-found: ignore
+          if-no-files-found: error
+
+      - name: Keep the deletion ledger (90 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: deletion-ledger-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backup/deletion-ledger-*.json.enc
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Say so when the backup didn't happen
+        if: ${{ failure() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/backup-alert.sh "The database backup failed" "Nightly run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} didn't keep a backup. Its log says why (a secret to add, or a step that failed). Nothing unencrypted was uploaded."
 
   security:
     # Once a day is plenty (the 2am run, and when started by hand).
