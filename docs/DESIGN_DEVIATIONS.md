@@ -188,3 +188,9 @@ The front page is rebuilt to sales-concept-v4 (docs/specs/sales), with v5's vend
 | S6 | Sign-up | The sign-up form moved from the front page to /start (unchanged, plus a privacy clause by the button). The one filled button, Start your wedding, goes there; old /#start links land there too. | v4 is 3.5 phone screens and has no form. | Awaiting sign-off |
 | S7 | Front page, the three steps and the invitation | Real 2× captures of the live sample (tools/sales/capture_stills.py): the opened invitation, the closed envelope, the reply and the guest list. | v4 build note 2. | Awaiting sign-off |
 | S8 | Privacy Policy, Terms, Contact | The Privacy Policy is new (Australian law, see docs/PRIVACY_NOTES.md). The Terms add the 12-month access line, discount and partner codes, a privacy section and NSW law. Business details come from seed/business.json; [AU_POSTAL_ADDRESS] and [PRIVACY_CONTACT_EMAIL] show highlighted until Nick fills them in. | Rule 6. | Awaiting legal review |
+
+## 31 Dec 2026: the front page header's contrast (Forge, after send-24)
+
+| # | Screen | What differs | Why | Status |
+|---|---|---|---|---|
+| H1 | Front page, header over the hero photo | The plum fade along the top of the photo, under the header, is held at 78% for the header's 72px and clears by 140px (was 55% on a computer and 60% on a phone, fading out by about 115px and 100px). The words, colours, sizes and layout are unchanged. Worst case behind the text (the brightest pixel, not an average; tools/sales/header_contrast.py), before → after: 375 and 390 px, "For vendors"/"Sign in" 2.73 → 7.93:1, the wordmark's gold "Yes" 1.72 → 5.14:1; 1280 px, 2.56 → 8.06:1 and 8.64 → 9.20:1; lowest at any width from 320 to 1600 px, 7.55:1 and 4.85:1. | WCAG 2.2 AA 1.4.3 (4.5:1); the cream words measured 3.1–3.8:1 over the light sky. | Awaiting sign-off |

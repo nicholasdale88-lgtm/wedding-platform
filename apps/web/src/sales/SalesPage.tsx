@@ -38,6 +38,8 @@ const PAPER = TOKENS.paper;
 const IVORY = TOKENS.paperBright;
 const CREAM_TEXT = '#fbf1e8';
 const serif = "'Cormorant Garamond', Georgia, serif";
+/** The plum along the top of the hero, under the header (see the hero). */
+const HEADER_VEIL = 'linear-gradient(180deg, rgba(46,29,40,.78) 0px, rgba(46,29,40,.78) 72px, rgba(46,29,40,0) 140px)';
 const sans = "'DM Sans Variable', 'DM Sans', system-ui, sans-serif";
 
 /** "Illustrative image, AI-generated": on every photo (nobody shown is a customer). */
@@ -386,9 +388,12 @@ export function SalesPage() {
                 className="absolute inset-0 w-full h-full object-cover object-center sm:object-right"
               />
             </picture>
-            {/* The plum veil: from the left on a computer (the words' side), up from the bottom on a phone. */}
-            <span aria-hidden className="absolute inset-0 hidden sm:block" style={{ background: `linear-gradient(90deg, ${PLUM_DEEP} 0%, rgba(46,29,40,.9) 30%, rgba(46,29,40,.55) 48%, rgba(46,29,40,0) 66%), linear-gradient(180deg, rgba(46,29,40,.55) 0%, rgba(46,29,40,0) 16%)` }} />
-            <span aria-hidden className="absolute inset-0 sm:hidden" style={{ background: `linear-gradient(0deg, ${PLUM_DEEP} 0%, rgba(46,29,40,.94) 30%, rgba(46,29,40,.6) 46%, rgba(46,29,40,0) 64%), linear-gradient(180deg, rgba(46,29,40,.6) 0%, rgba(46,29,40,0) 14%)` }} />
+            {/* The plum veil: from the left on a computer (the words' side), up from the bottom on a phone; and along the
+                top, under the header, held at .78 for the header's 72px then fading out by 140px, so its cream words and
+                the gold Yes are 4.5:1 or better over the brightest sky at every width (tools/sales/header_contrast.py;
+                DESIGN_DEVIATIONS H1). */}
+            <span aria-hidden data-header-veil={HEADER_VEIL} className="absolute inset-0 hidden sm:block" style={{ background: `linear-gradient(90deg, ${PLUM_DEEP} 0%, rgba(46,29,40,.9) 30%, rgba(46,29,40,.55) 48%, rgba(46,29,40,0) 66%), ${HEADER_VEIL}` }} />
+            <span aria-hidden data-header-veil={HEADER_VEIL} className="absolute inset-0 sm:hidden" style={{ background: `linear-gradient(0deg, ${PLUM_DEEP} 0%, rgba(46,29,40,.94) 30%, rgba(46,29,40,.6) 46%, rgba(46,29,40,0) 64%), ${HEADER_VEIL}` }} />
             {/* Wider than 1,280 the photo isn't enlarged: its edges fade into the plum. */}
             <span aria-hidden className="absolute inset-y-0 right-0 w-[80px] hidden min-[1281px]:block" style={{ background: `linear-gradient(90deg, rgba(46,29,40,0), ${PLUM_DEEP})` }} />
           </div>
