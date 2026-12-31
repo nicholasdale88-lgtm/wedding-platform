@@ -50,6 +50,15 @@ describe('the Privacy Policy', () => {
     expect(text).toMatch(/ipc\.nsw\.gov\.au/);
     expect(text).toMatch(/We don’t sell personal information/);
   });
+
+  it('says what the front page’s summary says: private vows, never sold or shared for marketing, kept until 12 months after, then 90 days', () => {
+    const { container } = show(<PrivacyPage />);
+    const text = container.textContent ?? '';
+    expect(text).toContain('Vows a partner marks private are seen only by the partner who wrote them');
+    expect(text).toContain('we don’t share it for anyone’s marketing or advertising');
+    expect(text).toContain('in Cloudflare’s data centres in Australia and overseas, including the United States');
+    expect(text).toContain('lasts until 12 months after the wedding. After that we delete or de-identify it within 90 days');
+  });
 });
 
 describe('no ABN anywhere on the site (Nick, 7 Dec 2026: keep it off until he says otherwise)', () => {
