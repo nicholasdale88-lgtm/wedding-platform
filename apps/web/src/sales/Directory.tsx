@@ -30,7 +30,8 @@ const INK = '#33402f';
 const SOFT = '#5b6a52';
 const serif = "'Cormorant Garamond', Georgia, serif";
 const sans = "'DM Sans Variable', 'DM Sans', system-ui, sans-serif";
-const field = 'w-full py-[11px] px-3 rounded-[10px] border border-[#d3c6a4] bg-white text-[16px]';
+// Sentinel, 1 Jan: placeholders at 5.3:1 ("https://" and the like were 2.5:1) and the border at 3.5:1 on white.
+const field = 'w-full py-[11px] px-3 rounded-[10px] border border-[#9a8678] bg-white text-[16px] placeholder:text-[#716b60] placeholder:opacity-100';
 const btn = 'py-3 px-6 rounded-full border-0 text-[16px] font-medium cursor-pointer disabled:opacity-60';
 const STATES = ['NSW', 'ACT', 'VIC', 'QLD', 'SA', 'WA', 'TAS', 'NT'] as const;
 const aud = (n: number) => new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 }).format(n);
@@ -1416,6 +1417,13 @@ export function VendorJoinPage() {
           </h1>
           <p className="m-0 text-[16px]" style={{ color: SOFT }}>
             Couples planning with {BRAND} find you by what you do and where you work, and ask about their date straight from your page.
+          </p>
+          {/* Sentinel, 1 Jan: always a way to sign in, at every width, a 44px tap. */}
+          <p className="m-0 text-[15px]" style={{ color: SOFT }}>
+            Already listed?{' '}
+            <Link to="/vendors/me" className={AUTH.link} style={{ color: AUTH.ink }} data-vendor-sign-in>
+              Sign in
+            </Link>
           </p>
           {claiming && (
             <p className="m-0 py-3 px-4 rounded-[12px] text-[15px]" style={{ background: '#f3ecd6', color: INK }}>

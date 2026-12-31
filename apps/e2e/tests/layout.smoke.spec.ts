@@ -1436,3 +1436,46 @@ test('Nick, 31 Dec (DESIGN_DEVIATIONS P1): the RSVP form has a small Privacy Pol
   await tab.close();
   expect(problems).toEqual([]);
 });
+
+/** WCAG contrast of an element's colour (or its placeholder's, or its border's) on white. */
+async function onWhite(l: Locator, what: 'placeholder' | 'border'): Promise<number> {
+  return l.evaluate((el, w) => {
+    const css = w === 'placeholder' ? getComputedStyle(el, '::placeholder') : getComputedStyle(el);
+    const raw = w === 'placeholder' ? css.color : css.borderTopColor;
+    const [r, g, b, a = 1] = (raw.match(/[\d.]+/g) ?? []).map(Number) as number[];
+    // A see-through colour (or a placeholder's own opacity) is mixed with the white behind it.
+    const alpha = a * (w === 'placeholder' ? Number(css.opacity || 1) : 1);
+    const mix = (c: number) => c * alpha + 255 * (1 - alpha);
+    const lin = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const L = 0.2126 * lin(mix(r!)) + 0.7152 * lin(mix(g!)) + 0.0722 * lin(mix(b!));
+    return 1.05 / (L + 0.05);
+  }, what);
+}
+
+test('Sentinel, 1 Jan (login-01): placeholders 4.5:1 and borders 3:1 on sign-in, forgot, reset and the vendor join page; /vendors/join always has a 44px Sign in', async ({ page }) => {
+  const problems = await watch(page);
+  await page.goto('/admin');
+  const email = page.locator('input[type="email"]').first();
+  await expect(email).toBeVisible({ timeout: 20_000 });
+  for (const input of await page.locator('input[placeholder]').all()) {
+    expect(await onWhite(input, 'placeholder'), 'sign-in placeholder').toBeGreaterThanOrEqual(4.5);
+    expect(await onWhite(input, 'border'), 'sign-in border').toBeGreaterThanOrEqual(3);
+  }
+  await page.getByRole('button', { name: 'Forgot your passcode?' }).click();
+  for (const input of await page.locator('input[placeholder]').all()) expect(await onWhite(input, 'placeholder'), 'forgot placeholder').toBeGreaterThanOrEqual(4.5);
+  await page.goto('/admin/reset?t=not-a-real-link');
+  for (const input of await page.locator('input[placeholder]').all()) expect(await onWhite(input, 'placeholder'), 'reset placeholder').toBeGreaterThanOrEqual(4.5);
+  await page.goto('/vendors/join');
+  for (const ph of ['https://', '@yourbusiness', '11 digits']) {
+    const input = page.getByPlaceholder(ph, { exact: true }).first();
+    await expect(input).toBeAttached({ timeout: 20_000 });
+    expect(await onWhite(input, 'placeholder'), ph).toBeGreaterThanOrEqual(4.5);
+    expect(await onWhite(input, 'border'), `${ph} border`).toBeGreaterThanOrEqual(3);
+  }
+  const signIn = page.locator('[data-vendor-sign-in]');
+  await expect(signIn).toBeVisible();
+  await expect(signIn).toHaveAttribute('href', '/vendors/me');
+  const box = (await signIn.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(43.5);
+  expect(problems.filter((p) => !/\/api\/a\/(me|auth)/.test(p))).toEqual([]);
+});

@@ -25,8 +25,11 @@ export const AUTH = {
   ink: INK,
   soft: SOFT,
   plum: PLUM,
-  /** A text field: 48px or more, 16px text (no zoom on an iPhone), the sales page's soft border. */
-  field: 'w-full min-h-[48px] py-3 px-4 rounded-[12px] border border-[#dccbbf] bg-white text-[16px] text-[#33402f] placeholder:text-[#8a8478] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3d2634]',
+  /**
+   * A text field: 48px or more, 16px text (no zoom on an iPhone). Sentinel, 1 Jan: the placeholder reads at 5.3:1
+   * on white (was #8a8478, 3.7:1) and the border at 3.5:1 (was #dccbbf).
+   */
+  field: 'w-full min-h-[48px] py-3 px-4 rounded-[12px] border border-[#9a8678] bg-white text-[16px] text-[#33402f] placeholder:text-[#716b60] placeholder:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3d2634]',
   /** The one filled button: the front page's plum pill. */
   button: 'w-full h-[52px] px-6 rounded-full border-0 text-[16px] font-semibold cursor-pointer disabled:opacity-70 disabled:cursor-wait focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3d2634]',
   buttonStyle: { background: PLUM, color: '#fbf1e8' },

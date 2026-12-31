@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { accountApi, ApiError, type Me } from '../lib/api';
 import { AUTH, AuthEyebrow, AuthShell, AuthTitle } from '../sales/AuthShell';
 
@@ -49,8 +49,15 @@ export function Join({ onJoined }: { onJoined: (me: Me) => void }) {
       {gone ? (
         <div className="flex flex-col items-center gap-4 text-center">
           <AuthEyebrow>Your wedding admin</AuthEyebrow>
+          <AuthTitle>This link can’t be used</AuthTitle>
           <p role="alert" className="m-0 text-[16px] leading-[1.5] text-[#8a3a2a]">
             {gone}
+          </p>
+          <p className="m-0 text-[15px]" style={{ color: AUTH.soft }}>
+            Already have a sign-in?{' '}
+            <Link to="/admin" className={AUTH.link} style={{ color: AUTH.ink }}>
+              Sign in
+            </Link>
           </p>
         </div>
       ) : !info ? (
