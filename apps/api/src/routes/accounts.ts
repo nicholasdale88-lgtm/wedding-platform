@@ -341,7 +341,8 @@ export function memberRoutes() {
       const r = await c.env.DB.prepare(`UPDATE membership SET relation = ? WHERE wedding_id = ? AND user_id = ?`).bind(body.data.relation!, wid(c), uid).run();
       return r.meta.changes ? c.json({ ok: true }) : err(c, 404, 'not_found', 'They aren’t part of this wedding.');
     }
-    if (uid === (await mainAccountOf(c.env.DB, wid(c))) && uid !== c.get('user').id) return err(c, 403, 'main_account', 'The main account (payments) stays an owner.');
+    // No one else can take the main account's owner role away; making it an owner again (after it stepped down) is fine.
+    if (body.data.role !== 'owner' && uid === (await mainAccountOf(c.env.DB, wid(c))) && uid !== c.get('user').id) return err(c, 403, 'main_account', 'The main account (payments) stays an owner.');
     if (body.data.role !== 'owner' && (await lastOwner(c, uid))) return err(c, 409, 'last_owner', 'Someone else must be an owner first.');
     // The owner count is checked again in the same statement: two owners stepping down at the same moment
     // can't leave the wedding with none.

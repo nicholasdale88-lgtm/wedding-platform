@@ -195,6 +195,10 @@ describe('customer accounts', () => {
     // The partner can't remove or demote the main account, or change the plan.
     expect((await call('/api/a/w/w1/members/u1', { method: 'DELETE' }, partner)).status).toBe(403);
     expect((await call('/api/a/w/w1/members/u1', json('PATCH', { role: 'viewer' }), partner)).status).toBe(403);
+    // When the main account stepped down itself, the partner can make it an owner again (the 31 Dec stress run).
+    expect((await call('/api/a/w/w1/members/u1', json('PATCH', { role: 'editor' }), owner)).status).toBe(200);
+    expect((await call('/api/a/w/w1/members/u1', json('PATCH', { role: 'owner' }), partner)).status).toBe(200);
+    expect((await call('/api/a/w/w1/members/u1', json('PATCH', { role: 'editor' }), partner)).status).toBe(403);
     expect((await call('/api/a/w/w1/plan/request', json('POST', { plan: 'complete' }), partner)).status).toBe(403);
     // ...but can invite and manage everyone else.
     expect((await call('/api/a/w/w1/members/invite', json('POST', { email: 'planner@example.com', role: 'editor' }), partner)).status).toBe(200);
