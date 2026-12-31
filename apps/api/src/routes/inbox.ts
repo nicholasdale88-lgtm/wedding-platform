@@ -7,7 +7,7 @@ import { answerGuestEmail } from '../mail/campaigns';
 import { buttonEmail, emailReady, plainHtml, sendEmail } from '../lib/email';
 import { isBusy, MAX_PLANNER_FILE, readJson, safeJson } from '../lib/security';
 import {
-  addressFree, capMessage, copyRecipients, ensureAddress, inboxDomain, mailLeft, mailPerDay, readInbox, readReplyAddress, replyAddress, saveInbox, sendCopies, senderOf, stripQuoted, takeMail,
+  addressFree, capMessage, copyRecipients, ensureAddress, inboxDomain, mailLeft, mailPerDay, readInbox, readReplyAddress, replyAddress, saveInbox, sendCopies, senderOf, stripQuoted, takeMail, giveMail,
 } from '../lib/weddingMail';
 import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './auth';
 import { keepDocument } from '../photos/store';
@@ -101,6 +101,9 @@ async function sendOut(env: Env, weddingId: string, address: string, o: Outgoing
   const failed: string[] = [];
   let capped = false;
   const row = crypto.randomUUID();
+  // One taken from the day's allowance that hasn't gone yet: given back if the database is busy before it does,
+  // or pressing again (which sends it) would count it twice.
+  let took = false;
   const keep = (to: string) =>
     env.DB.prepare(
       `INSERT INTO inbox_email (id, wedding_id, message_id, from_addr, from_name, subject, body, kind, invitation_id, vendor_id, received_at, read_at, direction, to_addr, in_reply_to)
@@ -121,10 +124,13 @@ async function sendOut(env: Env, weddingId: string, address: string, o: Outgoing
         failed.push(to);
         continue;
       }
+      took = true;
       const ok = await sendEmail(env, { weddingId, to, from: me.from, replyTo: me.replyTo, subject: o.subject, text: o.text, html: o.html ?? plainHtml(o.text), headers });
+      took = false;
       (ok ? sent : failed).push(to);
     }
   } catch (e) {
+    if (took) await giveMail(env, weddingId);
     // The database busy part-way: a claim for something that didn't go is let go, so pressing again sends it.
     if (o.messageId && !sent.length) await env.DB.prepare(`DELETE FROM inbox_email WHERE id = ?`).bind(row).run().catch(() => undefined);
     throw e;

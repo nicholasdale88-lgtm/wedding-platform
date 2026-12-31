@@ -104,6 +104,10 @@ export async function mailLeft(env: Env, weddingId: string, now = new Date()) {
 /** Counts one email against today's allowance; false when the day's emails are used up. */
 export const takeMail = (env: Env, weddingId: string) => allow(env.DB, capKey(weddingId), mailPerDay(env), DAY);
 
+/** Gives back one email taken with takeMail that never went (the database busy before it could). */
+export const giveMail = (env: Env, weddingId: string) =>
+  env.DB.prepare(`UPDATE rate_limit SET n = n - 1 WHERE k = ? AND n > 0`).bind(capKey(weddingId)).run().then(() => undefined, () => undefined);
+
 export const capMessage = (env: Env) => `You’ve sent ${mailPerDay(env)} emails today, the most for one day. The rest can go tomorrow.`;
 
 // ---- Replying from Outlook or Apple Mail -------------------------------------------------------------
