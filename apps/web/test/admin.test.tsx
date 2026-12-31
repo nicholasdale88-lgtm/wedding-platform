@@ -258,6 +258,48 @@ describe('your account', () => {
     expect(await screen.findByText(/You said yes on/)).toBeInTheDocument();
   });
 
+  it('Delete your wedding (owners): says what goes and stays, offers the backup, needs DELETE typed, then deletes it all', async () => {
+    const posted: { path: string; body: unknown }[] = [];
+    const members = (role: string) => () => json(200, { you: { id: 'u1', role }, main: 'u1', members: [] });
+    mockApi({
+      '/api/a/me/profile': () => json(200, { profile, states: ['NSW'], heardFrom: [] }),
+      '/api/a/w/w1/members': members('owner'),
+      '/api/a/w/w1/settings/delete': (init) => {
+        posted.push({ path: 'delete', body: JSON.parse(String(init?.body)) });
+        return json(200, { ok: true });
+      },
+    });
+    renderAt('/admin/w1/account/settings');
+    const section = await screen.findByRole('region', { name: 'Delete your wedding' });
+    expect(section).toHaveTextContent('Deletes Alex Smith & Blair Jones and every event in it');
+    await userEvent.click(within(section).getByRole('button', { name: 'Delete wedding…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete Alex Smith & Blair Jones?' });
+    expect(dialog).toHaveTextContent('Payment records stay, as tax law requires.');
+    expect(dialog).toHaveTextContent('It can’t be undone');
+    expect(within(dialog).getByRole('link', { name: 'Download a backup first' })).toHaveAttribute('href', '/api/a/w/w1/settings/backup');
+    const go = within(dialog).getByRole('button', { name: 'Delete wedding for good' });
+    expect(go).toBeDisabled();
+    const box = within(dialog).getByLabelText('Type DELETE to confirm');
+    await userEvent.type(box, 'delete');
+    expect(go).toBeDisabled();
+    // Cancel closes it and sends nothing.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(posted).toEqual([]);
+    await userEvent.click(within(section).getByRole('button', { name: 'Delete wedding…' }));
+    await userEvent.type(screen.getByLabelText('Type DELETE to confirm'), 'DELETE');
+    await userEvent.click(screen.getByRole('button', { name: 'Delete wedding for good' }));
+    await waitFor(() => expect(posted).toEqual([{ path: 'delete', body: { confirm: 'DELETE' } }]));
+  });
+
+  it('Delete your wedding: not shown to someone who isn’t an owner', async () => {
+    mockApi({ '/api/a/me/profile': () => json(200, { profile, states: ['NSW'], heardFrom: [] }), '/api/a/w/w1/members': () => json(200, { you: { id: 'u1', role: 'editor' }, main: 'u2', members: [] }) });
+    renderAt('/admin/w1/account/settings');
+    await screen.findByLabelText('First name');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('region', { name: 'Delete your wedding' })).toBeNull();
+  });
+
   it('an invitation link: a new person sets their name and passcode, and lands in the wedding', async () => {
     let accepted: unknown;
     mockApi({

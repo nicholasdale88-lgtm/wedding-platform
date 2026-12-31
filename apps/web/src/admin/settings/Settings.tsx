@@ -6,6 +6,7 @@ import { confirmLeave } from '../leave';
 import { PageHeader, Tabs } from '../ui';
 import { ChangeEmail, ExpoAlerts, PlanAndBilling, TheWedding, YourDetails } from './Account';
 import { Privacy } from './Privacy';
+import { DeleteWedding } from './DeleteWedding';
 import { Backup, Passcode } from './SmsSetup';
 import { SystemCheck } from './SystemCheck';
 import { CreditsSection } from './Credits';
@@ -62,6 +63,7 @@ export function Settings() {
             <h2 className="m-0 font-display font-medium text-[26px]">Colours</h2>
             <AdminLook embedded />
           </section>
+          <DeleteWedding />
         </div>
       ) : view === 'plan' ? (
         <PlanAndBilling />
