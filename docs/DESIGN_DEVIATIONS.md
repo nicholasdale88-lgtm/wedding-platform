@@ -195,3 +195,9 @@ The front page is rebuilt to sales-concept-v4 (docs/specs/sales), with v5's vend
 |---|---|---|---|---|
 | P1 | Guest invitation, 10 RSVP (every theme, the sample included) | Under Send RSVP, a small "Privacy Policy" link: 15px italic Cormorant Garamond in the invitation's own soft ink (#5a5470), underlined, centred, a 44px tap; it opens /privacy in a new tab so a half-filled reply is kept. Nothing else in the RSVP changes. A smoke test at 375, 390 and 1280 checks it sits below Send, clear of it and of anything fixed, inside the width, and doesn't move after load. | Nick approved it (31 Dec), so guests can see how their details are used where they give them. | Approved |
 | P2 | Front page | A "Your privacy" section before the footer: six short cards in the page's own paper, ink and serif, and a "Read our full Privacy Policy" button (Forge, after send-24). | Nick asked for more detail about privacy on the sales page. | Awaiting sign-off |
+
+## 31 Dec 2026: the front page header's contrast (Forge, after send-24)
+
+| # | Screen | What differs | Why | Status |
+|---|---|---|---|---|
+| H1 | Front page, header over the hero photo | The plum fade along the top of the photo, under the header, is held at 78% for the header's 72px and clears by 140px (was 55% on a computer and 60% on a phone, fading out by about 115px and 100px). The words, colours, sizes and layout are unchanged. Worst case behind the text (the brightest pixel, not an average; tools/sales/header_contrast.py), before → after: 375 and 390 px, "For vendors"/"Sign in" 2.73 → 7.93:1, the wordmark's gold "Yes" 1.72 → 5.14:1; 1280 px, 2.56 → 8.06:1 and 8.64 → 9.20:1; lowest at any width from 320 to 1600 px, 7.55:1 and 4.85:1. | WCAG 2.2 AA 1.4.3 (4.5:1); the cream words measured 3.1–3.8:1 over the light sky. | Awaiting sign-off |
