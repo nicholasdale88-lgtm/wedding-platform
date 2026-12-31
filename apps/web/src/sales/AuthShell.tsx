@@ -37,9 +37,10 @@ export const AUTH = {
 
 /** A tracked-caps label with a short gold rule each side (as the front page's centred eyebrows). */
 export function AuthEyebrow({ children }: { children: ReactNode }) {
-  const rule = <span aria-hidden className="inline-block w-[24px] h-px flex-none" style={{ background: TOKENS.gold }} />;
+  // On a phone the rules give way, so a longer label stays on one line.
+  const rule = <span aria-hidden className="hidden sm:inline-block w-[24px] h-px flex-none" style={{ background: TOKENS.gold }} />;
   return (
-    <span className="inline-flex items-center gap-3 text-[12px] font-semibold tracking-[.28em] uppercase" style={{ color: TOKENS.goldInk }}>
+    <span className="inline-flex items-center justify-center gap-3 text-[12px] font-semibold tracking-[.2em] sm:tracking-[.28em] uppercase text-center" style={{ color: TOKENS.goldInk }}>
       {rule}
       <span>{children}</span>
       {rule}
