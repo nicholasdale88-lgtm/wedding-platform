@@ -103,6 +103,30 @@ describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () =>
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('the privacy summary: what, why, where, who, never sold, how long, how to ask, and a prominent link to /privacy; no ABN', () => {
+    const { container } = page();
+    const sec = container.querySelector('#privacy') as HTMLElement;
+    expect(within(sec).getByRole('heading', { level: 2 })).toHaveTextContent('Your wedding, kept private.');
+    const titles = within(sec).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(titles).toEqual(['What we collect, and why', 'Where it’s kept', 'Who can see it', 'Never sold', 'How long we keep it', 'Seeing, fixing or deleting it']);
+    const text = sec.textContent ?? '';
+    for (const who of ['Couples:', 'Guests:', 'Vendors:']) expect(text).toContain(who);
+    // Where: Cloudflare, and not "Australia only" (the database's region isn't pinned).
+    expect(text).toContain('Cloudflare');
+    expect(text).toContain('in Australia and overseas, including the United States');
+    expect(text).not.toMatch(/only in Australia|Australia only|never leaves Australia/i);
+    expect(text).toContain('Private vows stay private to the partner who wrote them.');
+    expect(text).toContain('We never sell your information');
+    expect(text).toMatch(/never share it for marketing or advertising/);
+    expect(text).toContain('until 12 months after the wedding');
+    expect(text).toContain('we delete it within 90 days');
+    // Access, correction and deletion: by hand, on request, for now (no button claimed yet).
+    expect(text).toContain('For now we do this by hand when you ask');
+    expect(within(sec).getByRole('link', { name: 'Contact page' })).toHaveAttribute('href', '/contact');
+    expect(within(sec).getByRole('link', { name: 'Read our full Privacy Policy' })).toHaveAttribute('href', '/privacy');
+    expect(container.textContent).not.toMatch(/ABN|62\s?989/);
+  });
 });
 
 describe('sample invitation (/demo)', () => {
