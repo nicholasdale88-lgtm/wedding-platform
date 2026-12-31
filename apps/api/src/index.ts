@@ -33,6 +33,7 @@ import { billingRoutes, stripeHookRoutes } from './routes/billing';
 import { partyCalendarRoutes } from './routes/partyCalendar';
 import { vendorHubRoutes } from './routes/vendorHub';
 import { purgeExpired } from './lib/rateLimit';
+import { runRetention } from './lib/retention';
 import { eventRoutes } from './routes/events';
 import { seatingRoutes } from './routes/seating';
 import { settingsRoutes } from './routes/settings';
@@ -208,7 +209,9 @@ export async function scheduled(env: Env, deps: (env: Env) => EngineDeps = engin
   // The Ads bot's daily check (once a Sydney day, after 8am; only when Meta is connected and an ad has run).
   const ads = await runAdsDaily(env).catch((e) => `error: ${String(e)}`);
   await purgeExpired(env.DB, d.now()).catch(() => undefined);
-  console.log(JSON.stringify({ cron: 'sms', swept, ...report, photos, payReminders, backups, digests, quoteFollowUps, specials, expos, emails, ads }));
+  // A wedding's data, 90 days after the couple's access ended (12 months after the wedding): a few per run.
+  const retention = await runRetention(env, d.now()).catch((e) => ({ error: String(e) }));
+  console.log(JSON.stringify({ cron: 'sms', swept, ...report, photos, payReminders, backups, digests, quoteFollowUps, specials, expos, emails, ads, retention }));
   await noteCronRun(env.DB, d.now(), report).catch(() => undefined);
   return { swept, ...report };
 }
