@@ -354,14 +354,15 @@ class Batch {
 
   async open(b: number) {
     // A fresh local database; if Miniflare's bridge drops while it's being made ("fetch failed / other side
-    // closed": the test's plumbing, before any wedding runs), it's made again.
+    // closed", or its sync call answering the wrong message: the test's plumbing, before any wedding runs), it's
+    // made again.
     for (let k = 0; ; k++) {
       try {
         this.t = await testD1();
         break;
       } catch (e) {
         const why = `${String(e)} ${String((e as { cause?: unknown })?.cause ?? '')}`;
-        if (k >= 3 || !/fetch failed|other side closed|UND_ERR_SOCKET|ECONNRESET/.test(why)) throw e;
+        if (k >= 3 || !/fetch failed|other side closed|UND_ERR_SOCKET|ECONNRESET|message\?\.id === id/.test(why)) throw e;
         reopened++;
         await sleep(2000 * (k + 1));
       }
