@@ -130,9 +130,17 @@ export function boardGuestRoutes() {
       if (!parent) return gerr(c, 404, 'not_found', 'That post is no longer on the board.');
     }
     const status = g.settings.approve ? 'pending' : 'shown';
+    // The same words from the same guest in the same place within 10 minutes are one post: the page's quiet retry
+    // after "busy" (when the first had landed) never posts it twice (the 31 Dec stress run, wedding 883: 7 waiting
+    // for 6 posted).
+    const now = new Date();
     await db
-      .prepare(`INSERT INTO board_post (id, wedding_id, invitation_id, author, body, parent_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(crypto.randomUUID(), g.w.id, g.inv.id, g.inv.names || 'A guest', dropControls(body.data.body), body.data.parent ?? null, status, new Date().toISOString())
+      .prepare(
+        `INSERT INTO board_post (id, wedding_id, invitation_id, author, body, parent_id, status, created_at)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+          WHERE NOT EXISTS (SELECT 1 FROM board_post WHERE wedding_id = ?2 AND invitation_id = ?3 AND body = ?5 AND parent_id IS ?6 AND created_at > ?9)`,
+      )
+      .bind(crypto.randomUUID(), g.w.id, g.inv.id, g.inv.names || 'A guest', dropControls(body.data.body), body.data.parent ?? null, status, now.toISOString(), new Date(now.getTime() - 10 * 60_000).toISOString())
       .run();
     return c.json({ ok: true, pending: status === 'pending' });
   });

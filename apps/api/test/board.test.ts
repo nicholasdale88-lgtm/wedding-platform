@@ -63,6 +63,17 @@ describe('message board', () => {
     expect((await board(ella)).posts[0]!.likes).toBe(0);
   });
 
+  it('the same post sent again (the page’s retry after "busy") is one post; another guest’s same words are their own', async () => {
+    const ella = await tokenOf('Ella Thompson');
+    const ann = await tokenOf('Margaret Bloor');
+    const send = (token: string) => guest('', { method: 'POST', body: JSON.stringify({ token, body: 'Love you heaps xx' }) });
+    expect((await send(ella)).status).toBe(200);
+    expect((await send(ella)).status).toBe(200); // the retry: answered as done
+    expect((await board(ann)).posts.filter((p) => p.body === 'Love you heaps xx')).toHaveLength(1);
+    expect((await send(ann)).status).toBe(200);
+    expect((await board(ann)).posts.filter((p) => p.body === 'Love you heaps xx')).toHaveLength(2);
+  });
+
   it('with approval on, a post waits (only its author sees it) until the couple shows it; hidden posts disappear', async () => {
     await admin('/settings', { method: 'PUT', body: JSON.stringify({ on: true, approve: true }) });
     const ella = await tokenOf('Ella Thompson');
