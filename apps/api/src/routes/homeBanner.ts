@@ -83,7 +83,17 @@ export function homeBannerRoutes() {
     const key = `${prefix}${crypto.randomUUID().slice(0, 8)}.${kind.ext}`;
     await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: kind.type } });
     const at = new Date().toISOString();
-    if (!(await swap(db, c.env.MEDIA, wid(c), key, at))) {
+    let ok: boolean;
+    try {
+      ok = await swap(db, c.env.MEDIA, wid(c), key, at);
+    } catch (e) {
+      // The database busy part-way: unless the banner now points at it, the photo just stored is taken away (the
+      // page's retry stores its own), so nothing is left in storage with nothing pointing at it.
+      const now = await keyOf(db, wid(c)).catch(() => undefined);
+      if (now !== undefined && now !== key) await c.env.MEDIA.delete(key);
+      throw e;
+    }
+    if (!ok) {
       await c.env.MEDIA.delete(key);
       return err(c, 503, 'busy', 'Busy, try again.');
     }
