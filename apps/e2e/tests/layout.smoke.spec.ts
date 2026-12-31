@@ -428,7 +428,7 @@ test('send-22: the front page’s first screen is the couple and one line; the r
   await expect.poll(() => invite.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true);
   const ib = (await invite.boundingBox())!;
   expect(Math.abs(ib.width / ib.height - 390 / 844), 'the invitation keeps its shape').toBeLessThan(0.01);
-  const steps = page.locator('ol:visible > li');
+  const steps = page.locator('section[aria-labelledby="your-invitation"] ol:visible > li');
   await expect(steps).toHaveCount(3);
   const tops = await steps.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   expect(new Set(tops).size, 'the three steps are in one row').toBe(1);
