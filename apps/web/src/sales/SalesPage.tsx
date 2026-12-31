@@ -151,7 +151,7 @@ const PRIVACY: { title: string; body: ReactNode }[] = [
     body: (
       <>
         Ask us any time, free: to see what we hold, correct it, or delete it. For now we do this by hand when you ask, through our{' '}
-        <Link to="/contact" className="underline underline-offset-2" style={{ color: INK }}>
+        <Link to="/contact" className="inline-block py-[13px] -my-[13px] underline underline-offset-2 whitespace-nowrap" style={{ color: INK }}>
           Contact page
         </Link>
         , and we reply within 30 days.
