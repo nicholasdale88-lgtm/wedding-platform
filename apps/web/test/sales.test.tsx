@@ -161,6 +161,13 @@ describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () =>
     expect(text).not.toMatch(/ABN|62\s?989/);
   });
 
+  it('the header’s words sit on the plum fade held at .78 under the header, on a phone and a computer (4.5:1 over the sky; DESIGN_DEVIATIONS H1)', () => {
+    const { container } = page();
+    const tops = [...container.querySelectorAll<HTMLElement>('section[aria-labelledby="hero-line"] [data-header-veil]')];
+    expect(tops).toHaveLength(2);
+    for (const v of tops) expect(v.dataset.headerVeil).toBe('linear-gradient(180deg, rgba(46,29,40,.78) 0px, rgba(46,29,40,.78) 72px, rgba(46,29,40,0) 140px)');
+  });
+
   it('the privacy summary: what, why, where, who, never sold, how long, how to ask, and a prominent link to /privacy; no ABN', () => {
     const { container } = page();
     const sec = container.querySelector('#privacy') as HTMLElement;

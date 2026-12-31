@@ -380,6 +380,8 @@ export interface SendResult {
   /** Set when today's emails ran out (the rest go tomorrow morning). */
   emailNote?: string;
   stopped?: { reason: string; error: string };
+  /** Ready to send from the couple's own phone (Texts → Ready to send from your phone). */
+  phone?: number;
 }
 export type CampaignPatch = Partial<{ name: string; body: string; enabled: boolean; audience: Audience; excluded: string[]; dates: string[] }>;
 

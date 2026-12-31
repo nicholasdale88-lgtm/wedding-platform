@@ -2320,6 +2320,105 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     }
   }
 
+  // 12r. Save the date cards and the D-Day rehearsal (nightly 31 Dec 2026). Settings → What you're using: Save the
+  //      date on, sometimes tapped at the same moment as another switch (both stay as tapped). Each invitation
+  //      ticked off as its card arrives (some as a double tap: one date, the first); a few unticked; a removed and
+  //      restored guest keeps their tick; the guest list's ticks match exactly. Switched off, the ticks are kept.
+  //      Then the rehearsal (Plan → D-Day rehearsal) at every moment, a bad date and years away: it always opens,
+  //      sends nothing, marks nobody as opened, names only this wedding's guests and links, and any words it shows
+  //      have no {placeholder} left unless it says so. Signed out it's closed; another wedding can't open it (crossProbes).
+  if (w.houses.length && rng.chance(0.45)) {
+    type T = { chosen: Record<string, boolean> };
+    const other = rng.pick(['photos', 'party', 'thankYou', 'nightBefore'] as const);
+    const before = (await must(admin('/tools', 'PUT', '/tools', { saveTheDate: true }), 200, 'save the date on')).json<T>().chosen;
+    const flip = rng.chance(0.5);
+    const ts = await Promise.all([admin('/tools', 'PUT', '/tools', { saveTheDate: true }), ...(flip ? [admin('/tools', 'PUT', '/tools', { [other]: !before[other] })] : [])]);
+    check(ts.every((r) => r.status === 200), 'the switches save', () => ts.map((r) => `${r.status} ${r.text.slice(0, 80)}`).join(' | '));
+    const now = (await must(admin('/tools', 'PUT', '/tools', { saveTheDate: true }), 200, 'tools')).json<T>().chosen;
+    check(now.saveTheDate === true && now[other] === (flip ? !before[other] : before[other]), flip ? 'two switches tapped at the same moment both stay as tapped' : 'Save the date is on', () => JSON.stringify({ before, now, other }));
+
+    type G = { id: string; saveTheDateAt: string | null; openedAt: string | null };
+    const list = async () => (await must(admin('/guests', 'GET', '/guests'), 200, 'guest list')).json<{ guests: G[] }>().guests;
+    const ticked = new Map<string, string>();
+    const mark = (id: string, received: boolean) => admin('/guests/:id/save-the-date', 'PUT', `/guests/${id}/save-the-date`, { received });
+    check((await mark(w.houses[0]!.id, 'yes' as unknown as boolean)).status === 400, 'a save the date tick that isn’t yes or no is refused');
+    check((await mark(crypto.randomUUID(), true)).status === 404, 'a save the date tick for nobody is a clean not-found');
+    for (const h of w.houses.filter(() => rng.chance(0.6)).slice(0, 40)) {
+      const rs = await Promise.all(Array.from({ length: rng.chance(0.3) ? rng.int(2, 3) : 1 }, () => mark(h.id, true)));
+      const ats = rs.map((r) => (r.status === 200 ? (r.json<{ saveTheDateAt: string | null }>().saveTheDateAt ?? 'null') : `!${r.status}`));
+      check(ats.every((a) => typeof a === 'string' && /^\d{4}-/.test(a)), 'a save the date card is ticked off', () => ats.join(' | '));
+      const again = await mark(h.id, true);
+      const at = again.status === 200 ? again.json<{ saveTheDateAt: string | null }>().saveTheDateAt : null;
+      check(!!at && ats.includes(at), rs.length > 1 ? `${rs.length} ticks at the same moment keep one date` : 'ticked again, it keeps its first date', () => `${at} vs ${ats.join(',')}`);
+      if (at) ticked.set(h.id, at);
+      if (rng.chance(0.15)) {
+        const off = await mark(h.id, false);
+        check(off.status === 200 && off.json<{ saveTheDateAt: string | null }>().saveTheDateAt === null, 'a save the date tick is taken off', () => `${off.status} ${off.text.slice(0, 80)}`);
+        ticked.delete(h.id);
+      }
+    }
+    const kept = [...ticked.keys()];
+    // (Not with a message set aside for the couple's own phone (12o): a removed guest's stays off when put back.)
+    if (kept.length && !w.phoneMsg && rng.chance(0.3)) {
+      const id = rng.pick(kept);
+      if ((await admin('/guests/:id', 'DELETE', `/guests/${id}`)).status === 200) {
+        // Removing frees their seats (put back, they're seated again by hand), as in 12b.
+        const gone = w.houses.find((x) => x.id === id);
+        if (gone) for (const e of w.events) for (const pid of gone.personIds) delete w.seats[e.key]?.[pid];
+        check((await mark(id, true)).status === 404, 'a removed guest can’t be ticked');
+        const back = await admin('/guests/:id/restore', 'POST', `/guests/${id}/restore`, {});
+        check(back.status === 200, 'a removed guest is put back', () => `${back.status} ${back.text.slice(0, 120)}`);
+        const h = w.houses.find((x) => x.id === id);
+        if (back.status === 200 && h) h.version = back.json<{ guest: { version: number } }>().guest.version;
+      }
+    }
+    const opened0 = new Map((await list()).map((g) => [g.id, g.openedAt]));
+    const seen = (await list()).filter((g) => g.saveTheDateAt).map((g) => `${g.id}=${g.saveTheDateAt}`).sort();
+    const want = [...ticked].map(([id, at]) => `${id}=${at}`).sort();
+    check(JSON.stringify(seen) === JSON.stringify(want), 'the guest list’s save the date ticks match exactly', () => `${seen.length} seen, ${want.length} ticked`);
+    if (rng.chance(0.3)) {
+      check((await admin('/tools', 'PUT', '/tools', { saveTheDate: false })).status === 200, 'Save the date is switched off');
+      const still = (await list()).filter((g) => g.saveTheDateAt).length;
+      check(still === ticked.size, 'switched off, the ticks are kept', () => `${still} vs ${ticked.size}`);
+    }
+
+    // The rehearsal.
+    type R = { asOf: string; steps: { key: string; at: string; messages: { gets: { text: string | null; why: string }[] }[]; guests: { name: string; standIn: boolean; page: { path: string } }[] }[] };
+    const sms0 = (await b.t.db.prepare(`SELECT COUNT(*) AS n FROM sms_out WHERE wedding_id = ?`).bind(w.id).first<{ n: number }>())?.n ?? -1;
+    // This wedding's own emails (the fake mail log is shared by every wedding running at once).
+    const ourMails = async () => (await b.t.db.prepare(`SELECT COUNT(*) AS n FROM email_out WHERE wedding_id = ?`).bind(w.id).first<{ n: number }>())?.n ?? -1;
+    const mails0 = await ourMails();
+    const rh = (asOf?: string) => admin('/rehearsal', 'GET', `/rehearsal${asOf ? `?asOf=${encodeURIComponent(asOf)}` : ''}`);
+    const first = await rh();
+    check(first.status === 200, 'the rehearsal opens', () => `${first.status} ${first.text.slice(0, 160)}`);
+    if (first.status === 200) {
+      const r0 = first.json<R>();
+      const tries = ['not-a-date', '2000-01-01T00:00:00Z', '2100-06-30T12:00:00Z', ...r0.steps.filter(() => rng.chance(0.4)).map((s) => s.at)];
+      const all = [r0];
+      for (const at of tries) {
+        const r = await rh(at);
+        check(r.status === 200, `the rehearsal opens at ${at.slice(0, 10)}`, () => `${r.status} ${r.text.slice(0, 160)}`);
+        if (r.status === 200) all.push(r.json<R>());
+      }
+      const tokens = new Set(w.houses.map((h) => h.token));
+      for (const r of all)
+        for (const s of r.steps) {
+          for (const g of s.guests) {
+            const tok = /[?&]g=([^&]+)/.exec(g.page.path)?.[1];
+            check(g.page.path.startsWith(`/w/${w.slug}/`) && (!tok || tokens.has(decodeURIComponent(tok))), 'the rehearsal links only this wedding’s pages and guests', () => g.page.path);
+          }
+          for (const m of s.messages)
+            for (const g of m.gets) if (g.text && /\{[a-z_.]+\}/i.test(g.text)) check(/left unfilled/.test(g.why), 'the rehearsal says when words have a {placeholder} left', () => `${g.text?.slice(0, 120)} / ${g.why}`);
+        }
+      const sms1 = (await b.t.db.prepare(`SELECT COUNT(*) AS n FROM sms_out WHERE wedding_id = ?`).bind(w.id).first<{ n: number }>())?.n ?? -1;
+      const mails1 = await ourMails();
+      check(sms1 === sms0 && mails1 === mails0, 'the rehearsal sends nothing', () => `${sms1 - sms0} texts, ${mails1 - mails0} emails`);
+      const opened1 = (await list()).filter((g) => g.openedAt !== (opened0.get(g.id) ?? null)).length;
+      check(opened1 === 0, 'the rehearsal marks nobody as opened', () => `${opened1} changed`);
+    }
+    check((await call('GET /a/w/:wid/rehearsal', 'GET', `/a/w/${w.id}/rehearsal`)).status === 401, 'signed out, there’s no rehearsal');
+  }
+
   // 13. Everything agrees everywhere.
   await checkAll(b, w, check, guests);
   w.done = true;
@@ -2605,6 +2704,9 @@ async function crossProbes(b: Batch, ws: Wed[], check: (i: number) => Check) {
       const still = await call('GET /a/w/:wid/own-venue', 'GET', `/a/w/${o.id}/own-venue`, { cookie: o.cookie });
       c(still.status === 200 && still.json<{ venue: { name: string } | null }>().venue?.name === o.ownVenue, 'another wedding’s own venue is left as it was', () => `${still.status} ${still.text.slice(0, 120)}`);
     }
+    // 12r: another wedding's rehearsal and save the date ticks.
+    c((await call('GET /a/w/:wid/rehearsal', 'GET', `/a/w/${o.id}/rehearsal`, { cookie: a.cookie })).status === 404, 'a couple can’t open another wedding’s rehearsal');
+    c((await call('PUT /a/w/:wid/guests/:id/save-the-date', 'PUT', `/a/w/${a.id}/guests/${h.id}/save-the-date`, { cookie: a.cookie, body: { received: true } })).status === 404, 'a couple can’t tick another wedding’s save the date');
     if (o.banner) {
       c((await call('GET /a/w/:wid/home-banner', 'GET', `/a/w/${o.id}/home-banner`, { cookie: a.cookie })).status === 404, 'a couple can’t see another wedding’s banner photo');
       c((await call('DELETE /a/w/:wid/home-banner', 'DELETE', `/a/w/${o.id}/home-banner`, { cookie: a.cookie })).status === 404, 'a couple can’t remove another wedding’s banner photo');

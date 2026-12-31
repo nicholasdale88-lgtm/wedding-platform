@@ -207,3 +207,9 @@ v4's look and v5's vendor band are kept: the same paper, ivory, plum, serif head
 | S11 | Front page, One plan | Under the price card: one payment, set up first and pay when you send, no subscription, texts at cost (the live wording), and a table of the sample beside your wedding. No new price, "free" or SMS wording. | Nick: clear pricing and what's included compared with the sample. | Awaiting sign-off |
 | S12 | Front page, Questions | Seven questions as expanding rows (56px taps): cost, how long, trying it first, guests needing no app, privacy (with a Privacy Policy link), helpers, vendors. | Nick: an FAQ that includes privacy and links to /privacy. | Awaiting sign-off |
 | S13 | Front page, last call | A plum band before the footer: Start your wedding (gold, filled) and See the sample wedding. The page now has two Start buttons (the price card's and this one). | Nick: a stronger, clear call to action. | Awaiting sign-off |
+
+## 31 Dec 2026: the front page header's contrast (Forge, after send-24)
+
+| # | Screen | What differs | Why | Status |
+|---|---|---|---|---|
+| H1 | Front page, header over the hero photo | The plum fade along the top of the photo, under the header, is held at 78% for the header's 72px and clears by 140px (was 55% on a computer and 60% on a phone, fading out by about 115px and 100px). The words, colours, sizes and layout are unchanged. Worst case behind the text (the brightest pixel, not an average; tools/sales/header_contrast.py), before → after: 375 and 390 px, "For vendors"/"Sign in" 2.73 → 7.93:1, the wordmark's gold "Yes" 1.72 → 5.14:1; 1280 px, 2.56 → 8.06:1 and 8.64 → 9.20:1; lowest at any width from 320 to 1600 px, 7.55:1 and 4.85:1. | WCAG 2.2 AA 1.4.3 (4.5:1); the cream words measured 3.1–3.8:1 over the light sky. | Awaiting sign-off |

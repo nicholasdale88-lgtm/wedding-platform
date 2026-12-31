@@ -111,6 +111,17 @@ async function enqueue(db: D1Database, weddingId: string, rows: Row[]) {
   return added;
 }
 
+/** How many of these keys this wedding has in its outbox. */
+async function present(db: D1Database, weddingId: string, keys: string[]) {
+  let n = 0;
+  for (let i = 0; i < keys.length; i += 90) {
+    const part = keys.slice(i, i + 90);
+    const row = await db.prepare(`SELECT COUNT(*) AS n FROM email_out WHERE wedding_id = ? AND dedupe_key IN (${part.map(() => '?').join(', ')})`).bind(weddingId, ...part).first<{ n: number }>();
+    n += Number(row?.n ?? 0);
+  }
+  return n;
+}
+
 export interface EmailFlush {
   sent: number;
   failed: number;
@@ -288,7 +299,11 @@ export async function sendNowEmail(env: Env, d: EngineDeps, weddingId: string, c
   const invitedNow = await invitedEither(d, env.DB, weddingId);
   const run0 = `${campaignId}:${Math.floor(d.now().getTime() / 120_000)}`;
   const toPhone = only ? recipients.filter((r) => only.includes(r.id) && phoneable(r)) : phoneRecipientsFor(c, recipients, invitedNow);
-  const phone = w ? await enqueue(env.DB, weddingId, phoneRows(w, events, c, toPhone, (r) => `manual:${run0}:${r.id}`)) : 0;
+  const readied = w ? phoneRows(w, events, c, toPhone, (r) => `manual:${run0}:${r.id}`) : [];
+  await enqueue(env.DB, weddingId, readied);
+  // How many of this send's messages are waiting, not only the ones added just now: a retry after "busy" (the
+  // first try had readied them) said 0 (stress run seed 20261231, wedding 309).
+  const phone = await present(env.DB, weddingId, readied.map((r) => r.dedupeKey));
   const ctx = await load(env, d, weddingId);
   if (!ctx) return { ...none, phone };
   const list = only ? recipients.filter((r) => only.includes(r.id) && emailable(r)) : emailRecipientsFor(c, recipients, await invitedEither(d, env.DB, weddingId));

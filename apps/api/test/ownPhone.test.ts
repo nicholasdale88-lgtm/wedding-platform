@@ -3,7 +3,7 @@ import { D1SmsStore } from '../src/db/smsStore';
 import type { Env } from '../src/env';
 import { createApp } from '../src/index';
 import { hashPasscode } from '../src/lib/auth';
-import { runEmailCampaigns } from '../src/mail/campaigns';
+import { runEmailCampaigns, sendNowEmail } from '../src/mail/campaigns';
 import { textable } from '../src/sms/audience';
 import { runAutopilot, type EngineDeps } from '../src/sms/engine';
 import { seedD1, testD1 } from './support/d1';
@@ -62,6 +62,18 @@ describe('own phone', () => {
     // The cron again: nothing doubled.
     await runEmailCampaigns(env, deps(env));
     expect((await ready()).ready).toHaveLength(18);
+  });
+
+  it('Send now pressed again (a retry after "busy") still says how many are ready, and readies none twice (nightly 31 Dec 2026)', async () => {
+    await call('/own-phone/send-via', { method: 'PUT', body: JSON.stringify({ sendVia: 'phone' }) });
+    const store = new D1SmsStore(t.db, '');
+    const c = (await store.campaigns('w1'))[0]!;
+    const ids = (await store.audience('w1')).recipients.filter((r) => r.phone).map((r) => r.id).slice(0, 5);
+    const first = await sendNowEmail(env, deps(env), 'w1', c.id, ids);
+    expect(first.phone).toBeGreaterThanOrEqual(5); // one for each mobile
+    const again = await sendNowEmail(env, deps(env), 'w1', c.id, ids);
+    expect(again.phone).toBe(first.phone); // was 0: only the ones added that moment were counted
+    expect((await ready()).ready.filter((m) => ids.includes((m as { invitationId?: string }).invitationId ?? ''))).toHaveLength(first.phone);
   });
 
   it('a "Sent, next" retried after a busy answer that came once it had landed is told it\u2019s done (stress seed 20261230, wedding 332)', async () => {
