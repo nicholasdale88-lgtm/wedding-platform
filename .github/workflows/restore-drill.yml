@@ -1,0 +1,52 @@
+# The restore drill (Keeper's brief, fix 6; docs/BACKUPS_AND_SECURITY.md). Once a month, and on request: the newest
+# encrypted backup is decrypted into a new scratch database on this machine (never the live one), every table's
+# rows and checksum compared with its manifest, the planner's words checked, every wedding deleted since taken out
+# again (the newest deletion ledger), and the scratch copy deleted. Anything wrong: the run goes red and an issue
+# says so.
+name: Restore drill
+
+on:
+  schedule:
+    - cron: '0 18 3 * *' # the 3rd of each month, about 4-5am Sydney
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # the backups are this repository's own artifacts
+  issues: write
+
+jobs:
+  drill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: The newest backup and deletion ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          command -v sqlite3 >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq sqlite3)
+          mkdir -p "$RUNNER_TEMP/b" "$RUNNER_TEMP/l"
+          get() {
+            local id
+            id=$(gh api "repos/${{ github.repository }}/actions/artifacts?per_page=100" --jq "[.artifacts[] | select(.expired == false and (.name | startswith(\"$1\")))] | sort_by(.created_at) | last | .id // empty")
+            [ -n "$id" ] || { echo "::error::No $1 artifact to restore from."; exit 1; }
+            gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$2.zip"
+            unzip -q -o "$RUNNER_TEMP/$2.zip" -d "$RUNNER_TEMP/$2"
+          }
+          get wedding-db-backup- b
+          get deletion-ledger- l
+      - name: Restore into a scratch database and check it
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: node scripts/backup-platform.mjs restore "$RUNNER_TEMP/b" "$(ls "$RUNNER_TEMP"/l/deletion-ledger-*.json.enc | sort | tail -1)"
+      - name: Say so when the drill failed
+        if: ${{ failure() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/backup-alert.sh "The restore drill failed" "Run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}: the newest backup didn't restore cleanly, or there was none. Its log says which table or step."
