@@ -60,9 +60,12 @@ describe('text credits', () => {
     expect(textServiceFee(720)).toBe(0);
     expect(textCreditsCents(720)).toBe(5760);
     expect(textCreditsForGuests(120)).toBe(2040); // 13 sent + 4 back-and-forth, a guest
-    expect(textCreditsForGuests(3)).toBe(63); // the smallest purchase: A$5 at the rate
+    expect(textCreditsForGuests(3)).toBe(125); // the smallest purchase: A$10 at the rate (Nick, 31 Dec)
+    expect(TEXT_RATE.minTopUpCents).toBe(1000);
     expect(textCreditsCents(TEXT_RATE.minCredits)).toBeGreaterThanOrEqual(TEXT_RATE.minTopUpCents);
-    expect(textCreditsForGuests(7)).toBe(120); // 119, rounded up to the next 10
+    expect(textCreditsCents(TEXT_RATE.minCredits - 1)).toBeLessThan(TEXT_RATE.minTopUpCents); // the fewest that reach it
+    expect(textCreditsForGuests(7)).toBe(125); // 119: under the minimum, so the minimum
+    expect(textCreditsForGuests(8)).toBe(140); // 136, rounded up to the next 10
     expect(textCreditsForGuests(101)).toBe(1720); // 1717, rounded up to the next 10
     expect(TEXT_COST_NOTE).toMatch(/back-and-forth/);
     expect(TEXT_COST_NOTE).toMatch(/not included in the plan/);
@@ -79,6 +82,12 @@ describe('text credits', () => {
     await t.db.prepare(`UPDATE wedding SET plan = 'essentials'`).run();
     // Out of range.
     expect((await call(`/a/w/${wid}/texts/checkout`, { method: 'POST', body: JSON.stringify({ credits: 5 }) }, cookie)).status).toBe(400);
+    // The A$10 minimum (Nick, 31 Dec): 124 credits ($9.92) is under it, 125 ($10.00) is the smallest top-up.
+    const short = await call(`/a/w/${wid}/texts/checkout`, { method: 'POST', body: JSON.stringify({ credits: 124 }) }, cookie);
+    expect(short.status).toBe(400);
+    expect(((await short.json()) as { error: { message: string } }).error.message).toMatch(/between 125 and/);
+    expect((await call(`/a/w/${wid}/texts/checkout`, { method: 'POST', body: JSON.stringify({ credits: 125 }) }, cookie)).status).toBe(200);
+    expect(new URLSearchParams(stripeCalls.at(-1)!.body).get('line_items[0][price_data][unit_amount]')).toBe('1000');
 
     const res = await call(`/a/w/${wid}/texts/checkout`, { method: 'POST', body: JSON.stringify({ credits: 720 }) }, cookie);
     expect(res.status).toBe(200);
