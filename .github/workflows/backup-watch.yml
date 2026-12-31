@@ -1,0 +1,32 @@
+# The backups' watch (Keeper's brief, fix 7): every 6 hours, if no backup has been kept in the last 26 hours, the run
+# goes red and the "Backups need attention" issue says so.
+name: Backup watch
+
+on:
+  schedule:
+    - cron: '30 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+jobs:
+  fresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: A backup in the last 26 hours
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          last=$(gh api "repos/${{ github.repository }}/actions/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired == false and (.name | startswith("wedding-db-backup-")))] | sort_by(.created_at) | last | .created_at // empty')
+          if [ -z "$last" ]; then age=999999; else age=$(( ( $(date -u +%s) - $(date -u -d "$last" +%s) ) / 3600 )); fi
+          echo "Newest backup: ${last:-none} (${age} hours ago)"
+          if [ "$age" -ge 26 ]; then
+            bash scripts/backup-alert.sh "No backup in the last 26 hours" "The newest kept backup is ${last:-missing}. See the Nightly workflow's backup job."
+            exit 1
+          fi

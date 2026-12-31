@@ -8,26 +8,33 @@ How no information is lost, how each wedding's data stays its own, and what to d
 |---|---|---|---|---|
 | **D1 Time Travel** | The whole database, any minute | Continuous | Cloudflare | 7 days on the free plan (30 on Workers Paid) |
 | **Restore point before every deploy** | A bookmark taken before migrations run | Every deploy | The deploy log (`scripts/deploy.sh`) | As long as Time Travel |
-| **12-hourly encrypted export** | The whole database as SQL, gzip + AES-256 | Every 12 hours, about 2am and 2pm Sydney (`.github/workflows/nightly.yml`) | GitHub Actions artifact | 30 days (60 copies) |
+| **12-hourly encrypted export** | The whole database, every table, column and BLOB (`wrangler d1 export`), with a manifest of every table's rows and SHA-256 and a deletion ledger | Every 12 hours, about 2am and 2pm Sydney (`.github/workflows/nightly.yml`, `scripts/backup-platform.mjs`) | GitHub Actions artifacts (`wedding-db-backup-<run>`, `deletion-ledger-<run>`) | 30 days (60 copies); the ledger 90 |
 | **The couple's own daily backup** | Their wedding as one JSON file | Every day (the cron, `apps/api/src/lib/backup.ts`) | The **Backups** folder in their linked Google Drive, Dropbox or OneDrive | As long as they keep it |
 
 Couples can also tap **Back up now** or **Download backup** under Account → Backup.
 
-A couple's backup includes every part of their wedding: guests, replies, texts, seating and its versions, the planner, the party, messages, and photo details. It never includes passcodes, sessions, storage keys or another wedding's rows (`apps/api/test/launch.security.test.ts` checks this).
+A couple's backup includes every part of their wedding, every column: guests, replies, texts, seating and its versions, the planner's words (`planner_doc.data`, which until 31 Dec was left out), planning files kept in the database (base64), the party, messages, and photo details. It never includes, by exact table and column: passcode and link hashes, sessions, the linked-storage refresh keys, a vendor's own notes and stage on an enquiry or their list of couples, the company's notes on feedback, another wedding's rows, or anyone else's private vows (a download holds only the downloader's own; the automatic one holds none). `apps/api/test/launch.security.test.ts`, `backupContent.test.ts` and `ceremony.test.ts` check this.
+
+### How the 12-hourly export works (Keeper's brief, 31 Dec)
+- **Every table:** the export is opened (sqlite3) and every table listed from `sqlite_master` (only `sqlite_*` and `_cf_*` left out; no list to keep up), with its row count and a SHA-256 of its rows. If the tables can't be listed, the run fails.
+- **Encrypted, always:** AES-256-GCM with a key from `BACKUP_PASSPHRASE` (scrypt). A changed file is refused on decrypt. (`age` was asked for, but it can't take a passphrase without a person at a keyboard.) Older copies made with OpenSSL still decrypt until they expire.
+- **Nothing half-done:** if `BACKUP_PASSPHRASE`, `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID` is missing, it stops before exporting, uploads nothing and the run goes red. Plaintext copies are removed on every exit.
+- **The database's id:** `apps/api/wrangler.toml` carries a placeholder (the deploy fills it in), so the backup looks the real one up first. Before 31 Dec it didn't, which is why the nightly said "Couldn't read the restore point".
+- **Alerts:** a failed backup or drill, or no backup kept for 26 hours (`.github/workflows/backup-watch.yml`, every 6 hours), opens or comments on one GitHub issue, **Backups need attention**; GitHub emails the owner. No secret or customer data is ever logged: table names, counts and checksums only.
+- **Not yet:** photos and videos (R2) aren't copied off Cloudflare. That's the brief's fix 3 (Backblaze B2), waiting for Nick's OK, and the Privacy Policy's section 11 would name it.
+- **Keep `SESSION_SECRET` in your password manager too:** a restored database's linked-storage keys are sealed with it.
 
 ### One-time setup (owner)
-1. Add a GitHub secret named **`BACKUP_PASSPHRASE`**: a long random phrase, also kept in your password manager. Without it, the nightly job only records a restore point and never uploads an unencrypted copy, because this repository is public.
+1. Add a GitHub secret named **`BACKUP_PASSPHRASE`**: a long random phrase, also kept in your password manager. Without it, the backup job stops, uploads nothing and goes red (this repository is public, so an unencrypted copy is never uploaded).
 2. Link a Google Drive, Dropbox or OneDrive for your wedding (Photos → Where photos are saved). The folders are set up straight away, and the daily backups start within the hour.
 
-### Restore drill (try it once before going live)
+### Restore drill
+- **Automatic, monthly** (`.github/workflows/restore-drill.yml`, also by hand: Actions → Restore drill → Run): the newest backup is decrypted into a new scratch database on the runner (never the live one: a production name or `--remote` is refused), every table's rows and checksum compared with its manifest, the planner's words checked, every wedding deleted since taken out again (from the newest deletion ledger, so an old backup never brings deleted data back), and the scratch copy deleted.
+- **By hand, from a 12-hourly export:** download the two artifacts, then `BACKUP_PASSPHRASE=… node scripts/backup-platform.mjs restore <backup-folder> <deletion-ledger file>`. It prints what it restored and anything that didn't match.
 - **Undo a bad change from the last few days:**
-  - Find the time or the bookmark in the deploy log ("Restore point before migrations").
+  - Find the time or the bookmark in the deploy log ("Restore point before migrations"), or the manifest's `restorePoint`.
   - Run `wrangler d1 time-travel restore wedding-db --timestamp=<ISO time>`, or use `--bookmark=<bookmark>`.
   - Everything after that moment is undone, for every wedding, so note what changed since.
-- **From a nightly export:**
-  - Download the artifact from the Nightly run.
-  - Run `openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass pass:<phrase> -in wedding-db-<date>.sql.gz.enc | gunzip > db.sql`.
-  - Load it into a new database with `wrangler d1 execute <new-db> --remote --file db.sql`, check it, then point the Worker at it.
 - **One couple's wedding only:**
   - Use their JSON backup (from their Backups folder or a download).
   - It holds the rows of each table, ready to re-insert into a fresh database. A rebuild tool for one wedding is still to be written. Until then, use Time Travel on a copy of the database.
