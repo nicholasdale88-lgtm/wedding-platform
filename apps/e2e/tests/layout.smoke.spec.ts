@@ -1403,3 +1403,36 @@ test('Sentinel 9 Dec (b): on a phone, the sample Settings page’s Try the seati
   expect(b.y + b.height, 'the button ends above the tab bar').toBeLessThanOrEqual(barTop + 0.5);
   expect(b.height).toBeGreaterThanOrEqual(43.5);
 });
+
+test('Nick, 31 Dec (DESIGN_DEVIATIONS P1): the RSVP form has a small Privacy Policy link under Send; nothing else moves, nothing overlaps', async ({ page, context }) => {
+  const problems = await watch(page);
+  await page.goto('/demo');
+  await page.getByRole('button', { name: 'Open invitation' }).click();
+  await page.getByText("Yes, I'll be there").first().click();
+  const send = page.getByText('Send RSVP');
+  await send.scrollIntoViewIfNeeded({ timeout: 20_000 });
+  const link = page.locator('[data-rsvp-privacy]');
+  await link.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', '/privacy');
+  await expect(link).toHaveAttribute('target', '_blank');
+  const s = (await send.boundingBox())!;
+  const l = (await link.boundingBox())!;
+  // Under Send, clear of it, a tap 44px or more, inside the page's width.
+  expect(l.y, 'below Send').toBeGreaterThanOrEqual(s.y + s.height - 0.5);
+  expect(l.height).toBeGreaterThanOrEqual(44);
+  expect(l.x).toBeGreaterThanOrEqual(0);
+  expect(l.x + l.width).toBeLessThanOrEqual(page.viewportSize()!.width + 0.5);
+  // Nothing over it: the point at its middle is the link.
+  expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-rsvp-privacy]'), { x: l.x + l.width / 2, y: l.y + l.height / 2 })).toBe(true);
+  // Nothing shifts once it's there (a second later, the same place).
+  await page.waitForTimeout(1000);
+  const again = (await link.boundingBox())!;
+  expect(Math.abs(again.y - l.y)).toBeLessThan(1);
+  // It opens the Privacy Policy beside the invitation.
+  const [tab] = await Promise.all([context.waitForEvent('page'), link.click()]);
+  await tab.waitForLoadState();
+  expect(new URL(tab.url()).pathname).toBe('/privacy');
+  await tab.close();
+  expect(problems).toEqual([]);
+});

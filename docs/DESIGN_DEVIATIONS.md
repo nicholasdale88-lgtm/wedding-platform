@@ -188,3 +188,10 @@ The front page is rebuilt to sales-concept-v4 (docs/specs/sales), with v5's vend
 | S6 | Sign-up | The sign-up form moved from the front page to /start (unchanged, plus a privacy clause by the button). The one filled button, Start your wedding, goes there; old /#start links land there too. | v4 is 3.5 phone screens and has no form. | Awaiting sign-off |
 | S7 | Front page, the three steps and the invitation | Real 2× captures of the live sample (tools/sales/capture_stills.py): the opened invitation, the closed envelope, the reply and the guest list. | v4 build note 2. | Awaiting sign-off |
 | S8 | Privacy Policy, Terms, Contact | The Privacy Policy is new (Australian law, see docs/PRIVACY_NOTES.md). The Terms add the 12-month access line, discount and partner codes, a privacy section and NSW law. Business details come from seed/business.json; [AU_POSTAL_ADDRESS] and [PRIVACY_CONTACT_EMAIL] show highlighted until Nick fills them in. | Rule 6. | Awaiting legal review |
+
+## 31 Dec 2026: a Privacy Policy link on the guest RSVP (Nick)
+
+| # | Screen | What differs | Why | Status |
+|---|---|---|---|---|
+| P1 | Guest invitation, 10 RSVP (every theme, the sample included) | Under Send RSVP, a small "Privacy Policy" link: 15px italic Cormorant Garamond in the invitation's own soft ink (#5a5470), underlined, centred, a 44px tap; it opens /privacy in a new tab so a half-filled reply is kept. Nothing else in the RSVP changes. A smoke test at 375, 390 and 1280 checks it sits below Send, clear of it and of anything fixed, inside the width, and doesn't move after load. | Nick approved it (31 Dec), so guests can see how their details are used where they give them. | Approved |
+| P2 | Front page | A "Your privacy" section before the footer: six short cards in the page's own paper, ink and serif, and a "Read our full Privacy Policy" button (Forge, after send-24). | Nick asked for more detail about privacy on the sales page. | Awaiting sign-off |
