@@ -2358,7 +2358,8 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
       }
     }
     const kept = [...ticked.keys()];
-    if (kept.length && rng.chance(0.3)) {
+    // (Not with a message set aside for the couple's own phone (12o): a removed guest's stays off when put back.)
+    if (kept.length && !w.phoneMsg && rng.chance(0.3)) {
       const id = rng.pick(kept);
       if ((await admin('/guests/:id', 'DELETE', `/guests/${id}`)).status === 200) {
         // Removing frees their seats (put back, they're seated again by hand), as in 12b.
@@ -2384,7 +2385,9 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     // The rehearsal.
     type R = { asOf: string; steps: { key: string; at: string; messages: { gets: { text: string | null; why: string }[] }[]; guests: { name: string; standIn: boolean; page: { path: string } }[] }[] };
     const sms0 = (await b.t.db.prepare(`SELECT COUNT(*) AS n FROM sms_out WHERE wedding_id = ?`).bind(w.id).first<{ n: number }>())?.n ?? -1;
-    const mails0 = MAILS.length;
+    // This wedding's own emails (the fake mail log is shared by every wedding running at once).
+    const ourMails = async () => (await b.t.db.prepare(`SELECT COUNT(*) AS n FROM email_out WHERE wedding_id = ?`).bind(w.id).first<{ n: number }>())?.n ?? -1;
+    const mails0 = await ourMails();
     const rh = (asOf?: string) => admin('/rehearsal', 'GET', `/rehearsal${asOf ? `?asOf=${encodeURIComponent(asOf)}` : ''}`);
     const first = await rh();
     check(first.status === 200, 'the rehearsal opens', () => `${first.status} ${first.text.slice(0, 160)}`);
@@ -2408,7 +2411,8 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
             for (const g of m.gets) if (g.text && /\{[a-z_.]+\}/i.test(g.text)) check(/left unfilled/.test(g.why), 'the rehearsal says when words have a {placeholder} left', () => `${g.text?.slice(0, 120)} / ${g.why}`);
         }
       const sms1 = (await b.t.db.prepare(`SELECT COUNT(*) AS n FROM sms_out WHERE wedding_id = ?`).bind(w.id).first<{ n: number }>())?.n ?? -1;
-      check(sms1 === sms0 && MAILS.length === mails0, 'the rehearsal sends nothing', () => `${sms1 - sms0} texts, ${MAILS.length - mails0} emails`);
+      const mails1 = await ourMails();
+      check(sms1 === sms0 && mails1 === mails0, 'the rehearsal sends nothing', () => `${sms1 - sms0} texts, ${mails1 - mails0} emails`);
       const opened1 = (await list()).filter((g) => g.openedAt !== (opened0.get(g.id) ?? null)).length;
       check(opened1 === 0, 'the rehearsal marks nobody as opened', () => `${opened1} changed`);
     }
