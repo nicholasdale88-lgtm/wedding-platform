@@ -404,7 +404,9 @@ function Editor({ c, data, onChanged }: { c: Campaign; data: TextsData; onChange
       const r = await textsApi.sendNow(wid, c.id);
       const texts = r.stopped ? `Not sent: ${r.stopped.error}` : r.sent ? `Sent to ${r.sent} ${r.sent === 1 ? 'guest' : 'guests'}` : r.queued ? `${r.queued} queued; they go out after quiet hours` : '';
       const emails = r.email && (r.email.sent || r.email.waiting) ? `${r.email.sent} emailed${r.email.waiting ? `, ${r.email.waiting} to go tomorrow morning` : ''}` : '';
-      toast(r.emailNote ?? ([texts, emails].filter(Boolean).join('. ') || 'Nobody to send to'));
+      // From the couple's own phone: they wait in Ready to send from your phone (it said "Nobody to send to").
+      const phone = r.phone ? `${r.phone} ready to send from your phone` : '';
+      toast(r.emailNote ?? ([texts, emails, phone].filter(Boolean).join('. ') || 'Nobody to send to'));
       await onChanged();
     } catch (e) {
       toast((e as Error).message);

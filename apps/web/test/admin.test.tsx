@@ -810,6 +810,20 @@ describe('SMS messages tab', () => {
     await waitFor(() => expect(calls.some((c) => c.path === '/api/a/w/w1/texts/c1/send')).toBe(true));
     expect(await screen.findByText('Sent to 1 guest')).toBeInTheDocument();
   });
+
+  it('Send now from the couple’s own phone says how many are ready (it said “Nobody to send to”; nightly 31 Dec 2026)', async () => {
+    mockApi({
+      '/api/a/w/w1/texts': () => json(200, texts),
+      '/api/a/w/w1/texts/c1/estimate': () => json(200, estimate),
+      '/api/a/w/w1/texts/c1/send': () => json(200, { queued: 0, sent: 0, failed: 0, email: { queued: 0, sent: 0, failed: 0, waiting: 0 }, phone: 3 }),
+    });
+    renderAt('/admin/w1/wedding/texts');
+    await userEvent.click(await screen.findByRole('button', { name: /^When invited/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Send now' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Tap again to send to 1 now' }));
+    expect(await screen.findByText('3 ready to send from your phone')).toBeInTheDocument();
+    expect(screen.queryByText('Nobody to send to')).toBeNull();
+  });
 });
 
 describe('SMS setup tab', () => {
