@@ -819,8 +819,9 @@ describe('SMS messages tab', () => {
     });
     renderAt('/admin/w1/wedding/texts');
     await userEvent.click(await screen.findByRole('button', { name: /^When invited/ }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Send now' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Tap again to send to 1 now' }));
+    expect(await screen.findByText('About $0.02')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Send now' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Tap again to send to 1 now' }));
     expect(await screen.findByText('3 ready to send from your phone')).toBeInTheDocument();
     expect(screen.queryByText('Nobody to send to')).toBeNull();
   });
