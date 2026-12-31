@@ -45,7 +45,7 @@ echo "::group::2. Upload storage"
 if cf /r2/buckets/media >/dev/null 2>&1 || json_post /r2/buckets '{"name":"media"}' >/dev/null 2>&1; then
   echo "R2 bucket 'media' ready"
 else
-  echo "::warning::R2 isn't enabled on this Cloudflare account yet (Cloudflare asks for a card first; usage stays free). Photo and video uploads are off until it is."
+  echo "::error::R2 isn't enabled on this Cloudflare account yet (Cloudflare asks for a card first; usage stays free). Photo and video uploads are off until it is."
   perl -0pi -e 's/\[\[r2_buckets\]\]\nbinding = "MEDIA"\nbucket_name = "media"\n//' "$API/wrangler.toml"
 fi
 echo "::endgroup::"

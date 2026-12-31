@@ -102,9 +102,9 @@ export async function logoImage(file: File): Promise<{ type: 'image/png' | 'imag
 /**
  * The Home banner photo (build-specs-07 Job 51): redrawn as a JPEG at most 2400 px on its longest edge, sharp
  * at 1440 wide. When the browser can't read it (a HEIC on most browsers) it goes as it is; the server takes
- * JPEG, PNG or HEIC up to 10 MB.
+ * JPEG, PNG or HEIC up to 15 MB.
  */
-export const MAX_HOME_BANNER = 10 * 1024 * 1024;
+export const MAX_HOME_BANNER = 15 * 1024 * 1024;
 export async function bannerPhoto(file: File): Promise<Blob> {
   try {
     const bmp = await createImageBitmap(file);

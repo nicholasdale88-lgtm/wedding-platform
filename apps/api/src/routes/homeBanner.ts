@@ -9,7 +9,7 @@ import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './aut
  * invitation's photo (hero_key) and is never served to guests, vendors or anyone signed out: only the wedding's
  * own members, with Cache-Control private.
  * - PUT the photo itself (JPEG, PNG or HEIC; the browser shrinks it to 2400 px first when it can read it), with
- *   the X-Photo-Upload header (as the photo upload): up to 10 MB, checked again from its first bytes. A new one
+ *   the X-Photo-Upload header (as the photo upload): up to 15 MB, checked again from its first bytes. A new one
  *   replaces the old (the old object is deleted). The same photo twice is one.
  * - DELETE: the plain ivory banner again (the object is deleted).
  */
@@ -65,9 +65,9 @@ export function homeBannerRoutes() {
 
   app.put('/', writer, async (c) => {
     if (!c.env.MEDIA) return err(c, 503, 'closed', 'Photo uploads aren’t open yet.');
-    if (Number(c.req.header('content-length') ?? 0) > MAX_HOME_BANNER) return err(c, 413, 'too_large', 'That photo is over 10 MB. Try a smaller one.');
+    if (Number(c.req.header('content-length') ?? 0) > MAX_HOME_BANNER) return err(c, 413, 'too_large', 'That photo is over 15 MB. Try a smaller one.');
     const bytes = await readBytes(c.req.raw, MAX_HOME_BANNER);
-    if (!bytes) return err(c, 413, 'too_large', 'That photo is over 10 MB. Try a smaller one.');
+    if (!bytes) return err(c, 413, 'too_large', 'That photo is over 15 MB. Try a smaller one.');
     const kind = bytes.byteLength ? imageType(bytes) : null;
     if (!kind || !['image/jpeg', 'image/png', 'image/heic'].includes(kind.type)) return err(c, 400, 'invalid', 'Choose a photo: a JPEG, PNG or HEIC.');
     const db = c.env.DB;

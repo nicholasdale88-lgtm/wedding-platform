@@ -8,7 +8,7 @@ import { testD1 } from './support/d1';
 
 /**
  * build-specs-07: the flags for the new couple menu and the Home banner photo (off for everyone by default, on for
- * the company's own wedding), and the banner photo itself (Job 51): JPEG, PNG or HEIC up to 10 MB, the couple's
+ * the company's own wedding), and the banner photo itself (Job 51): JPEG, PNG or HEIC up to 15 MB, the couple's
  * own members only, replaced in place, removed on request.
  */
 describe('the new couple menu and the Home banner photo', () => {
@@ -65,7 +65,7 @@ describe('the new couple menu and the Home banner photo', () => {
     expect((await flagsOf(w2, ht)).flags).toEqual({ oneBarNav: true, homeBannerPhoto: false, tenderBoard: false });
   });
 
-  it('upload: JPEG and HEIC up to 10 MB; over 10 MB or not a photo refused; replaced in place; the couple only; removed on request', async () => {
+  it('upload: JPEG and HEIC up to 15 MB; over 15 MB or not a photo refused; replaced in place; the couple only; removed on request', async () => {
     const boss = await login('owner@example.com', 'valley-2027');
     const w = await wid(boss);
     expect((await flagsOf(w, boss)).homeBanner).toBeNull();
@@ -79,8 +79,8 @@ describe('the new couple menu and the Home banner photo', () => {
     const gif = new Uint8Array(100);
     gif.set(new TextEncoder().encode('GIF89a'));
     expect((await put(w, gif, boss, 'image/gif')).status).toBe(400);
-    // Over 10 MB: refused.
-    expect((await put(w, jpeg(10 * 1024 * 1024 + 1), boss)).status).toBe(413);
+    // Over 15 MB: refused.
+    expect((await put(w, jpeg(15 * 1024 * 1024 + 1), boss)).status).toBe(413);
     // A JPEG: saved, private, served to the couple only.
     const ok = await put(w, jpeg(), boss);
     expect(ok.status).toBe(200);

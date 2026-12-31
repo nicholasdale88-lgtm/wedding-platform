@@ -36,11 +36,11 @@ export function useBannerPicker() {
   const chosen = async (file: File | undefined) => {
     if (!file) return;
     setProblem('');
-    if (file.size > MAX_HOME_BANNER && !file.type.startsWith('image/')) return setProblem('That photo is over 10 MB. Try a smaller one.');
+    if (file.size > MAX_HOME_BANNER && !file.type.startsWith('image/')) return setProblem('That photo is over 15 MB. Try a smaller one.');
     setBusy(true);
     try {
       const photo = await bannerPhoto(file);
-      if (photo.size > MAX_HOME_BANNER) throw new Error('That photo is over 10 MB. Try a smaller one.');
+      if (photo.size > MAX_HOME_BANNER) throw new Error('That photo is over 15 MB. Try a smaller one.');
       await homeBannerApi.upload(wid, photo);
       await reload();
     } catch (e) {

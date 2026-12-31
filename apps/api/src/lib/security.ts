@@ -14,8 +14,14 @@ export const MAX_PHOTO = 15 * 1024 * 1024;
 /** A guest's video (about a minute from a phone); sent as it is. */
 export const MAX_VIDEO = 55 * 1024 * 1024;
 const PHOTO_PATH = /^\/api\/(?:p\/[a-z0-9-]+\/photos(?:\/[^/]+\/thumb)?|a\/w\/[^/]+\/photos\/upload)$/;
-/** The couple's Home banner photo (build-specs-07 Job 51): one photo, up to 10 MB. */
-export const MAX_HOME_BANNER = 10 * 1024 * 1024;
+/**
+ * The couple's Home banner photo (build-specs-07 Job 51): one photo, up to 15 MB, as other photos. The page shrinks it
+ * first when the browser can read it; an iPhone HEIC on a computer's Chrome or Edge can't be read, so it comes as it
+ * is, and a phone's photo is often 8 to 12 MB (it was 10 MB: refused).
+ */
+export const MAX_HOME_BANNER = MAX_PHOTO;
+/** A vendor's quote file: up to 10 MB (lib/tender's MAX_QUOTE_UPLOAD; the body may be a little over). */
+const MAX_QUOTE_BODY = 10 * 1024 * 1024 + 1024;
 const BANNER_PATH = /^\/api\/a\/w\/[^/]+\/home-banner$/;
 /** A photo from a venue a vendor has worked at (send-19 venue work): a shrunk photo, base64 in JSON, up to 600 KB. */
 const VENUE_PHOTO_PATH = /^\/api\/a\/vendor\/venues\/[^/]+\/photos$/;
@@ -35,7 +41,7 @@ const DOC_PATH = /^\/api\/a\/w\/[^/]+\/planner\/doc\//;
 
 /** The body limit for a path. */
 export const bodyLimitFor = (path: string) =>
-  PHOTO_PATH.test(path) ? MAX_VIDEO : BANNER_PATH.test(path) ? MAX_HOME_BANNER + 1024 : QUOTE_PATH.test(path) ? MAX_HOME_BANNER + 1024 : VENUE_PHOTO_PATH.test(path) ? 900 * 1024 : IMPORT_PATH.test(path) ? MAX_IMPORT : FILE_PATH.test(path) ? Math.ceil(MAX_PLANNER_FILE * 1.4) + 4096 : DOC_PATH.test(path) ? MAX_PLANNER_DOC : MAX_BODY;
+  PHOTO_PATH.test(path) ? MAX_VIDEO : BANNER_PATH.test(path) ? MAX_HOME_BANNER + 1024 : QUOTE_PATH.test(path) ? MAX_QUOTE_BODY : VENUE_PHOTO_PATH.test(path) ? 900 * 1024 : IMPORT_PATH.test(path) ? MAX_IMPORT : FILE_PATH.test(path) ? Math.ceil(MAX_PLANNER_FILE * 1.4) + 4096 : DOC_PATH.test(path) ? MAX_PLANNER_DOC : MAX_BODY;
 
 const HEADERS: Record<string, string> = {
   'Cache-Control': 'no-store',
