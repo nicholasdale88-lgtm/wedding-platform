@@ -237,7 +237,7 @@ export function PrivacyPage() {
           'To meet our legal obligations, such as keeping tax records.',
         ]}
       />
-      <P>We don’t sell personal information, and we don’t use guests’ details for advertising.</P>
+      <P>We don’t sell personal information, and we don’t share it for anyone’s marketing or advertising, ours included; we don’t use guests’ details for advertising.</P>
 
       <H2>7. Texts and emails</H2>
       <List
@@ -271,6 +271,7 @@ export function PrivacyPage() {
       <List
         items={[
           'The couple sees their guests’ replies and details. People the couple shares the wedding with see what their role allows.',
+          'Vows a partner marks private are seen only by the partner who wrote them: not the other partner, a helper or the celebrant.',
           'Vendors see only what a couple chooses to send them, such as a quote request (names, date, guest numbers, venue and a message), or the seating and dietary list for a caterer.',
           'Other guests see what the couple makes visible, such as message-board posts and shared photos.',
           'The service providers below, only to do their job for us.',
