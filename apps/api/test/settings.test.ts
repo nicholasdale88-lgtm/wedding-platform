@@ -77,7 +77,8 @@ describe('settings API', () => {
     expect(b.format).toBe('wedding-backup');
     expect(b.invitations).toHaveLength(22);
     expect(b.campaigns.length).toBeGreaterThan(0);
-    expect(text).not.toMatch(/pbkdf2|"pass_hash"|"expires_at"|"user_id"/);
+    // Every column of their rows (Keeper's brief, 31 Dec), never a credential.
+    expect(text).not.toMatch(/pbkdf2|"(pass_hash|invite_hash|reset_hash|token_hash|refresh_enc)"/);
     await t.db.prepare(`UPDATE membership SET role = 'editor'`).run();
     expect((await call(`/a/w/${wid}/settings/backup`)).status).toBe(403);
   });
@@ -85,7 +86,7 @@ describe('settings API', () => {
   it('backup has the planner and every other part of the wedding too; daily backups need a linked storage', async () => {
     await call(`/a/w/${wid}/seating/versions`, { method: 'POST', body: JSON.stringify({ event: 'wedding', name: 'Final' }) });
     const b = (await (await call(`/a/w/${wid}/settings/backup`)).json()) as { version: number; seating: { versions: { name: string }[] }; planner: unknown[]; more: Record<string, unknown[]> };
-    expect(b.version).toBe(2);
+    expect(b.version).toBe(3);
     expect(b.seating.versions.map((v) => v.name)).toEqual(['Final']);
     expect(Array.isArray(b.planner)).toBe(true);
     expect(Object.keys(b.more)).toEqual(expect.arrayContaining(['membership', 'audit']));
