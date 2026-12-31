@@ -319,7 +319,7 @@ export function Passcode() {
  */
 export function TextCredits({ s, wid, unlimited = false }: { s: SettingsData; wid: string; unlimited?: boolean }) {
   const toast = useToast();
-  const rate = s.rate ?? { centsPerCredit: 8, serviceFeePct: 0, minCredits: 63, maxCredits: 20000, sendCreditsPerGuest: 13, replyCreditsPerGuest: 4, creditsPerGuest: 17 };
+  const rate = s.rate ?? { centsPerCredit: 8, serviceFeePct: 0, minCredits: 125, maxCredits: 20000, sendCreditsPerGuest: 13, replyCreditsPerGuest: 4, creditsPerGuest: 17 };
   const credits = s.credits ?? 0;
   const planned = Math.max(0, (s.plannedCredits ?? 0) - credits);
   const [guests, setGuests] = useState('');

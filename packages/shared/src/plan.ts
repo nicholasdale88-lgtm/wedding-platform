@@ -105,10 +105,10 @@ export const TEXT_RATE = {
    * pricing). Set 9 Nov 2026: 8c a credit all-in, no separate fee (about 4.4c goes to the texting service, about 3c is ours after card fees).
    */
   serviceFeePct: 0,
-  /** The smallest top-up, in cents (A$5): a config value, as the rate is. */
-  minTopUpCents: 500,
-  /** The fewest credits in one purchase: enough to reach the A$5 minimum at the rate (63 at 8c = $5.04). */
-  minCredits: 63,
+  /** The smallest top-up, in cents (A$10, Nick 31 Dec; was A$5): a config value, as the rate is. */
+  minTopUpCents: 1000,
+  /** The fewest credits in one purchase: enough to reach the A$10 minimum at the rate (125 at 8c = $10.00). */
+  minCredits: 125,
   maxCredits: 20_000,
   /**
    * Credits a guest's mobile needs if every starter text goes to them (texts go to one mobile per
