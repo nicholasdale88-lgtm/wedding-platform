@@ -46,7 +46,9 @@ export function Wording({ n, prefix, texts, filled = {}, onChange }: { n: number
     const list: Sentence[] = [
       ...found.filter((s) => keysOf(s).some((k) => words(ORIGINAL[k] ?? texts[k] ?? ''))),
       ...rest.filter((k) => k.includes('.dyn.')).map((k) => ({ section: 'Sentences filled in for each guest', pieces: [{ key: k }] })),
-      ...rest.filter((k) => !k.includes('.dyn.') && words(ORIGINAL[k] ?? '')).map((k) => ({ section: 'Other wording', pieces: [{ key: k }] })),
+      // The guest extras' own words (Iris's Jobs 54-57), together: used only while an extra is switched on.
+      ...rest.filter((k) => k.startsWith(`${prefix}.ie.`)).map((k) => ({ section: 'Guest extras (when switched on)', pieces: [{ key: k }] })),
+      ...rest.filter((k) => !k.includes('.dyn.') && !k.startsWith(`${prefix}.ie.`) && words(ORIGINAL[k] ?? '')).map((k) => ({ section: 'Other wording', pieces: [{ key: k }] })),
     ];
     const by = new Map<string, Sentence[]>();
     for (const s of list) by.set(s.section, [...(by.get(s.section) ?? []), s]);

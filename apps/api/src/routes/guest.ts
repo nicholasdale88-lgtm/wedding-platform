@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { engineDeps, type Env } from '../env';
 import { sendReply, type EngineDeps } from '../sms/engine';
 import { SESSION_COOKIE, sessionId } from '../lib/auth';
+import { extrasAllowed, forGuests } from '../lib/inviteExtras';
 import { allow } from '../lib/rateLimit';
 import { clearDietIfDeclinedAll, clearMealsIfDeclined, releaseShuttlesIfDeclined, unseatIfNotComing } from '../lib/seatingRules';
 import { servedAt } from '../lib/meals';
@@ -153,7 +154,8 @@ async function invitePayload(c: C, w: WeddingRow, invId: string | null) {
     // The small "Made with" line under the invitation: Free plans only. Paid invitations carry no advert.
     branded: planOf(w.plan) === 'free',
     // Music is the link set in Setup (MP3 or YouTube): there are no uploaded music files to point at.
-    content: { ...(inv.success ? inv.data : {}), lists: listsFor(inv.success ? inv.data.lists : undefined, slots) },
+    // Guest extras (Jobs 54-57): only those switched on, and none on the owner's own invitation.
+    content: { ...forGuests(inv.success ? inv.data : {}, extrasAllowed(c.env, w)), lists: listsFor(inv.success ? inv.data.lists : undefined, slots) },
     texts: textsFor('inv', withDefaults(content.texts as Record<string, string> | undefined, { tz: w.timezone, events: content.dateToBeSet ? events.map((e) => ({ ...e, starts_at: '' })) : events, rsvpClose: inv.success ? inv.data.rsvpClose : undefined }), slots),
     // Where and when, for Add to calendar (no calendar while the date is still to be set).
     events: visibleEvents.map((e) => ({ key: e.key, name: e.name, startsAt: e.starts_at, slot: events.indexOf(e), questions: json(e.questions, []), shuttles: shuttles.has(e.key), venue: e.venue ?? '', address: e.address ?? '', ...(content.dateToBeSet ? { tbc: true } : {}) })),

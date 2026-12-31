@@ -12,6 +12,7 @@ import { ApiError, pagesApi, type PageNames, type PagesData, type PagesPut } fro
 import { PhoneActions, useAdmin } from '../Shell';
 import { Eyebrow, inputCls, Label, Pill, subNavCls, tabCls, useMedia, useToast } from '../ui';
 import { Extra, ExtrasGrid } from './ExtrasGrid';
+import { extrasSummary, GuestExtras } from './extras/GuestExtras';
 import { Grid, Lines, Rows, Section, TextField } from './fields';
 import { TimelineEditor } from './TimelineEditor';
 import { ThanksEditor } from './ThanksEditor';
@@ -225,7 +226,7 @@ export function GuestPages() {
   let n = 0;
   const editor = (
     <div className="flex flex-col gap-6 min-w-0">
-      {page === 'invitation' && <InvitationEditor doc={doc} setInv={setInv} setTexts={(changes) => Object.entries(changes).forEach(([k, v]) => setText(k, v))} setNames={(names) => mark('names', (d) => ({ ...d, names }))} setTheme={(theme) => mark('theme', (d) => ({ ...d, theme }))} />}
+      {page === 'invitation' && <InvitationEditor doc={doc} extras={{ allowed: data?.inviteExtrasAllowed !== false, viewer: data?.role === 'viewer' }} setInv={setInv} setTexts={(changes) => Object.entries(changes).forEach(([k, v]) => setText(k, v))} setNames={(names) => mark('names', (d) => ({ ...d, names }))} setTheme={(theme) => mark('theme', (d) => ({ ...d, theme }))} />}
       {page === 'details' && ev && <Events only={ev.key} />}
       {page === 'thanks' && <ThanksEditor inv={doc.invitation} setInv={setInv} Photo={VenuePhoto} />}
       {page === 'timeline' && ev && (
@@ -509,8 +510,11 @@ function InvitationEditor({
   setTexts,
   setNames,
   setTheme,
+  extras = { allowed: true, viewer: false },
 }: {
   doc: Doc;
+  /** Guest extras: switchable here (not on the owner's own invitation); a viewer sees them only. */
+  extras?: { allowed: boolean; viewer: boolean };
   setInv: (p: Partial<InvitationContent>) => void;
   setTexts: (changes: Record<string, string>) => void;
   setNames: (names: PageNames) => void;
@@ -831,6 +835,13 @@ function InvitationEditor({
               );
             })}
           </Extra>
+
+          {/* Iris's Jobs 54-57: never on the owner's own invitation (its editor shows none). */}
+          {extras.allowed && (
+            <Extra title="Guest extras" now={extrasSummary(inv)}>
+              <GuestExtras inv={inv} setInv={setInv} disabled={extras.viewer} />
+            </Extra>
+          )}
         </ExtrasGrid>
       </Section>
     </>

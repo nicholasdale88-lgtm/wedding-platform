@@ -21,6 +21,9 @@ export interface Env {
   SESSION_SECRET?: string;
   /** Comma-separated emails of platform super-admins. */
   SUPER_ADMINS?: string;
+  /** The owner's own invitation, which never gets guest extras (lib/inviteExtras.ts): wedding ids, and slugs. */
+  PROTECTED_INVITE_WEDDING_IDS?: string;
+  PROTECTED_INVITE_SLUGS?: string;
   /** Which SMS provider sends: 'mobilemessage' (default) or 'texto'. */
   SMS_PROVIDER?: string;
   /** Texto API key (txt_…), from app.texto.com.au → settings. */

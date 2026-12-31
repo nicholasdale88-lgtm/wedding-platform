@@ -1477,3 +1477,52 @@ test('Forge (after send-24): the sample couple app has Photos in its menu (under
   await expect(page.getByRole('heading', { name: 'Guests’ photos' })).toBeVisible({ timeout: 20_000 });
   expect(problems).toEqual([]);
 });
+
+test('Iris’s Job 54: the quick menu, switched on in the sample app, docks after the cover, every link a 44px tap, nothing sideways, RSVP one tap away', async ({ page }) => {
+  const problems = await watch(page);
+  await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
+  await page.goto('/admin/demo/wedding/pages');
+  await page.getByRole('button', { name: /Guest extras/ }).first().click({ timeout: 20_000 });
+  await page.getByRole('switch', { name: /^Quick menu/ }).check();
+  await expect(page.getByText(/^Guests will see: /)).toBeVisible();
+  await page.waitForFunction(() => (sessionStorage.getItem('yl-try-pages') ?? '').includes('"quickMenu":{"enabled":true}'), null, { timeout: 20_000 });
+  // The public sample never has it; the couple's own copy of it (this tab) does.
+  await page.goto('/demo?mine=1');
+  await page.getByRole('button', { name: 'Open invitation' }).click();
+  const menu = page.getByRole('navigation', { name: 'Invitation sections' });
+  await page.waitForTimeout(5500);
+  await expect(menu).toBeHidden();
+  await page.evaluate(() => {
+    const sc = document.getElementById('inv-scroll')!;
+    sc.scrollTop = (sc.querySelector('section[data-screen-label="01 Welcome"]') as HTMLElement).offsetHeight;
+  });
+  await expect(menu).toBeVisible();
+  for (const b of await menu.getByRole('button').all()) {
+    const r = (await b.boundingBox())!;
+    expect(Math.min(r.width, r.height), (await b.textContent()) ?? '').toBeGreaterThanOrEqual(43.5);
+  }
+  const wide = await page.evaluate(() => {
+    const d = document.scrollingElement!;
+    const sc = document.getElementById('inv-scroll')!;
+    return [d.scrollWidth <= d.clientWidth, sc.scrollWidth <= sc.clientWidth];
+  });
+  expect(wide).toEqual([true, true]);
+  // Docked: the scroll area gives the bar its room, so nothing of the invitation is under it.
+  const bar = (await menu.boundingBox())!;
+  const area = await page.evaluate(() => document.getElementById('inv-scroll')!.getBoundingClientRect().toJSON() as DOMRect);
+  expect(bar.y >= area.bottom - 0.5 || bar.y + bar.height <= area.top + 0.5).toBe(true);
+  const at = page.url();
+  await menu.getByRole('button', { name: 'RSVP' }).click();
+  await expect.poll(() => page.evaluate(() => Math.round(document.getElementById('rsvp')!.getBoundingClientRect().top - document.getElementById('inv-scroll')!.getBoundingClientRect().top))).toBeLessThan(40);
+  expect(page.url()).toBe(at);
+  await expect(page.locator('#rsvp')).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
+test('Iris’s Job 54: the public sample has no quick menu, and adds nothing for it', async ({ page }) => {
+  await page.goto('/demo');
+  await page.getByRole('button', { name: 'Open invitation' }).click();
+  await page.waitForTimeout(5500);
+  await page.evaluate(() => (document.getElementById('inv-scroll')!.scrollTop = 4000));
+  expect(await page.locator('[data-invite-extra]').count()).toBe(0);
+});

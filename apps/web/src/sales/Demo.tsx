@@ -16,6 +16,7 @@ import { SAMPLE, SAMPLE_INVITE } from './sample';
 import { BRAND } from './brand';
 import { readableAt } from './tokens';
 import { readDemoPages } from '../try/demoMode';
+import { InviteExtras } from '../guest/invitation/extras/InviteExtras';
 
 /**
  * /demo: the real invitation, exactly as a guest sees it on their phone (the same view and behaviour as
@@ -176,6 +177,8 @@ export function SampleInvitation({
         <InvitationView v={v} t={t} />
       </div>
       <MotionPortal motion={data.content.motion} look={lookOf(data.wedding.theme, data.content.custom)} />
+      {/* Guest extras the couple switched on in the sample app (kept in this tab only): the public sample has none. */}
+      {own && <InviteExtras data={data} phase={phase} solo={false} t={t} />}
       {scene === 'none' ? (
         <>
           <EnvelopeExtras

@@ -1,7 +1,8 @@
-import { GuideContent, guidesOf, InvitationContent } from '@wp/shared';
+import { GuideContent, guidesOf, INVITE_EXTRAS, InvitationContent } from '@wp/shared';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { afterCommit, isBusy, readJson } from '../lib/security';
+import { extrasAllowed, forEditor, turnsOnExtra } from '../lib/inviteExtras';
 import { fillsFor } from '../lib/defaultTexts';
 import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './auth';
 
@@ -12,7 +13,7 @@ import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './aut
  */
 
 type C = Context<AdminEnv>;
-const err = (c: C, status: 400 | 404 | 409 | 428, code: string, message: string) => c.json({ error: { code, message } }, status);
+const err = (c: C, status: 400 | 403 | 404 | 409 | 428, code: string, message: string) => c.json({ error: { code, message } }, status);
 const parse = <T>(s: string | null | undefined, fallback: T): T => {
   try {
     return s ? (JSON.parse(s) as T) : fallback;
@@ -75,13 +76,17 @@ export function pagesRoutes() {
     const evs = rows.map(({ key, name }) => ({ key, name }));
     const content = parse<Record<string, unknown>>(w.content, {});
     const inv = InvitationContent.safeParse(content.invitation ?? {});
+    const allowed = extrasAllowed(c.env, w);
     return {
       version: w.version,
+      /** Guest extras (Jobs 54-57): never on the owner's own invitation (its editor shows none). */
+      inviteExtrasAllowed: allowed,
+      role: c.get('role'),
       slug: w.slug,
       theme: w.theme,
       names: { name1: w.name1, name2: w.name2, monogram: w.monogram },
       events: evs,
-      invitation: inv.success ? inv.data : {},
+      invitation: forEditor(inv.success ? inv.data : {}, allowed),
       guides: guidesOf(parse(w.guide, {}), evs.map((e) => e.key)),
       // The secret preview code (Setup → Share a preview), admins only.
       share: c.get('role') !== 'viewer' && typeof content.previewShare === 'string' ? content.previewShare : null,
@@ -137,6 +142,11 @@ export function pagesRoutes() {
     if (!w) return err(c, 404, 'not_found', 'Wedding not found.');
 
     const b = body.data;
+    // The owner's own invitation: no guest extras, ever (nothing about them is written to it either).
+    if (b.invitation && !extrasAllowed(c.env, w)) {
+      if (turnsOnExtra(b.invitation)) return err(c, 403, 'not_allowed', 'This invitation’s design is locked: guest extras can’t be added to it.');
+      for (const k of INVITE_EXTRAS) delete (b.invitation as Record<string, unknown>)[k];
+    }
     const content = parse<Record<string, unknown>>(w.content, {});
     if (b.invitation) content.invitation = { ...(content.invitation as object), ...b.invitation };
     if (b.texts) content.texts = { ...(content.texts as object), ...b.texts };

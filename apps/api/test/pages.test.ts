@@ -145,4 +145,46 @@ describe('guest pages API', () => {
     const p = (await (await call()).json()) as Pages;
     expect((await put({ theme: 'Cream & Sage' }, p.version)).status).toBe(403);
   });
+
+  // Iris's Job 54: the quick menu, the first guest extra.
+  const guestInvite = async () => (await (await app.request('/api/p/sophie-and-nicholas/invite', {}, env, ctx)).json()) as { content: Record<string, unknown> };
+  const stored = async () => JSON.parse((await t.db.prepare(`SELECT json_extract(content, '$.invitation') AS i FROM wedding WHERE id = ?`).bind(wid).first<{ i: string }>())!.i) as Record<string, unknown>;
+
+  it('guest extras (Job 54): off unless exactly true; switched off, kept for the couple and left out for guests', async () => {
+    let p = (await (await call()).json()) as Pages & { inviteExtrasAllowed: boolean };
+    expect(p.inviteExtrasAllowed).toBe(true);
+    expect(p.invitation.quickMenu).toBeUndefined();
+    expect((await guestInvite()).content.quickMenu).toBeUndefined();
+    // Only a boolean, and nothing else in it.
+    expect((await put({ invitation: { quickMenu: { enabled: 'yes' } } }, p.version)).status).toBe(400);
+    expect((await put({ invitation: { quickMenu: { enabled: true, links: [] } } }, p.version)).status).toBe(400);
+    const on = await put({ invitation: { quickMenu: { enabled: true } } }, p.version);
+    expect(on.status).toBe(200);
+    p = (await on.json()) as typeof p;
+    expect(p.invitation).toMatchObject({ quickMenu: { enabled: true }, seal: 'Sandstone' });
+    expect((await guestInvite()).content.quickMenu).toEqual({ enabled: true });
+    const off = await put({ invitation: { quickMenu: { enabled: false } } }, p.version);
+    expect(((await off.json()) as Pages).invitation.quickMenu).toEqual({ enabled: false });
+    expect((await guestInvite()).content).not.toHaveProperty('quickMenu');
+  });
+
+  for (const [how, set] of [
+    ['its slug', (e: Env) => ({ ...e, PROTECTED_INVITE_SLUGS: 'other-wedding, sophie-and-nicholas' })],
+    ['its wedding id', (e: Env) => ({ ...e, PROTECTED_INVITE_WEDDING_IDS: wid })],
+  ] as const) {
+    it(`the owner's own invitation (by ${how}) never gets them: none in its editor, a save switching one on refused, none to guests`, async () => {
+      // Even one already in its record (stored before) is treated as off, and the record isn't rewritten.
+      await t.db.prepare(`UPDATE wedding SET content = json_set(content, '$.invitation.quickMenu', json('{"enabled":true}')) WHERE id = ?`).bind(wid).run();
+      env = set(env);
+      const p = (await (await call()).json()) as Pages & { inviteExtrasAllowed: boolean };
+      expect(p.inviteExtrasAllowed).toBe(false);
+      expect(p.invitation).not.toHaveProperty('quickMenu');
+      expect((await put({ invitation: { quickMenu: { enabled: true } } }, p.version)).status).toBe(403);
+      // Other changes still save; nothing about the extras is written.
+      const ok = await put({ invitation: { rsvpBy: 'Reply by 1 July', quickMenu: { enabled: false } } }, p.version);
+      expect(ok.status).toBe(200);
+      expect(await stored()).toMatchObject({ rsvpBy: 'Reply by 1 July', quickMenu: { enabled: true } });
+      expect((await guestInvite()).content).not.toHaveProperty('quickMenu');
+    });
+  }
 });

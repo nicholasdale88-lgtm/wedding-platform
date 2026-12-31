@@ -483,5 +483,12 @@
  "ph.dyn.needName": "Please add your name first.",
  "ph.dyn.retry": "Tap to retry",
  "ph.dyn.tooBig": "That file is too large or not a photo.",
- "ph.dyn.waiting": "Waiting"
+ "ph.dyn.waiting": "Waiting",
+ "inv.ie.menu": "Invitation sections",
+ "inv.ie.venue": "Venue",
+ "inv.ie.day": "The day",
+ "inv.ie.stay": "Stay",
+ "inv.ie.stayWide": "Our stay",
+ "inv.ie.questions": "Questions",
+ "inv.ie.rsvp": "RSVP"
 }

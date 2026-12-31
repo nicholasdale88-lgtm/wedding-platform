@@ -113,6 +113,7 @@ export function MessageUs({ slug, token, ink: themeInk = '#33402f', side = 'left
       <button
         ref={opener}
         type="button"
+        data-message-us
         onClick={() => setOpen(true)}
         className={`fixed z-40 bottom-[max(16px,env(safe-area-inset-bottom))] ${side === 'left' ? 'left-4' : 'right-4'} py-[10px] px-4 rounded-full border-0 text-[16px] cursor-pointer shadow-[0_6px_18px_rgba(30,30,30,.2)]`}
         style={{ ...font, background: ink, color: '#fbf8f2' }}

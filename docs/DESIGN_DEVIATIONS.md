@@ -209,3 +209,12 @@ The front page is rebuilt to sales-concept-v4 (docs/specs/sales), with v5's vend
 | T1 | Admin small pills (Guests' Filters and the like), filter chips, Guests' Group by side and Clear filters; the vendor Couples chips | 44px tall on a phone and a computer (were 40px on a phone and about 28-34px on a computer, with an invisible taller edge). Colours, words, radii and text sizes unchanged. | QA measured the buttons themselves (40, 32 and 34px); WCAG 2.2 2.5.8 and our 44px rule. | Awaiting sign-off |
 | T2 | Guest invitation, RSVP: "Not you?" | A 44px tap (was 23px); the extra height is taken back by a negative margin, so nothing on the card moves or changes. | As T1. | Awaiting sign-off |
 | T3 | The sample wedding's dress code | The colour swatches are off, as on a new wedding (send-24 item 5); the couple's switch in Guest pages turns them on. | The sample shows what a couple starts with. | Awaiting sign-off |
+
+## 1 Jan 2027: guest extras (Iris's Jobs 54-57, Nick 31 Dec)
+
+Each extra is off unless the couple switches it on (Invitation → Guest extras). With all of them off, nothing is added to the invitation: no element, style or listener. The five locked themes, `apps/web/src/guest/generated/`, `themeKit.ts`, `looks.css` and the owner's own invitation are unchanged; the owner's invitation can't have them (the server refuses, by its wedding id or slug in server configuration).
+
+| # | Screen | What differs | Why | Status |
+|---|---|---|---|---|
+| IE1 | Guest invitation and Invitation → Guest extras | Optional quick menu, off by default: after the cover, a bar of links (Venue, The day, Stay, RSVP) along the bottom on a phone, or a row along the top from 760px (with the couple's names from 1024px and Questions), to the sections this guest can see. It docks (the scroll area gives it room), hides the scroll cue, lifts Message us, the music button and the sample's welcome note on a phone, and steps aside for the phone keyboard. Colours and fonts from the active theme (--ie-*), 4.5:1 or better. Its words are editable under "Every word guests read" → Guest extras. | Job 54. | Approved by Nick, 31 Dec 2026 |
+

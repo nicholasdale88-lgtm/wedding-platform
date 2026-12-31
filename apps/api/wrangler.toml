@@ -23,5 +23,8 @@ bucket_name = "media"
 
 [vars]
 PUBLIC_BASE_URL = "http://localhost:5173" # the deploy sets the real address
+# The owner's own invitation never gets the guest extras (lib/inviteExtras.ts). Its wedding id goes in
+# PROTECTED_INVITE_WEDDING_IDS (Cloudflare → Workers → Settings → Variables): the slug is the second check.
+PROTECTED_INVITE_SLUGS = "sophie-and-nicholas"
 
 # Secrets (never in this file): MM_USER, MM_PASS, MM_HOOK_SECRET, MM_SIGNING_SECRET

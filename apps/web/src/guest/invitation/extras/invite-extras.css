@@ -1,0 +1,201 @@
+/*
+ * Guest extras (Iris's Jobs 54-57): only on the new elements, coloured by the active theme's --ie-* variables
+ * (extras/theme.ts). Nothing here touches the locked invitation's own styles.
+ */
+[data-invite-extra] {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-invite-extra] *,
+[data-invite-extra] *::before,
+[data-invite-extra] *::after {
+  box-sizing: border-box;
+}
+
+/* Job 54: the quick menu. A bottom bar on a phone, a row along the top from 760px. */
+.ie-qm {
+  position: fixed;
+  z-index: 45;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  background: var(--ie-bg);
+  color: var(--ie-ink);
+  border-top: 1px solid var(--ie-line);
+  font-family: var(--ie-body);
+  height: calc(64px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.15s ease,
+    visibility 0s linear 0.15s;
+}
+.ie-qm.ie-on {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 0.15s ease,
+    visibility 0s;
+}
+.ie-qm-names {
+  display: none;
+}
+.ie-qm-list {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ie-qm-list > li {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+}
+.ie-qm-item {
+  position: relative;
+  flex: 1;
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ie-ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  cursor: pointer;
+  padding: 0 4px;
+}
+.ie-qm-item[aria-current='location'] {
+  font-weight: 600;
+}
+.ie-qm-item[aria-current='location']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 20%;
+  right: 20%;
+  height: 2px;
+  background: var(--ie-ink);
+}
+.ie-qm-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.ie-qm-rsvp-wrap {
+  justify-content: center;
+  align-items: center;
+}
+.ie-qm-rsvp {
+  min-width: 80px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ie-ink);
+  color: var(--ie-bg);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ie-qm button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.ie-qm-rsvp:focus-visible {
+  outline-color: var(--ie-ink);
+}
+[data-ie-focus]:focus {
+  outline: none;
+}
+
+@media (min-width: 760px) {
+  .ie-qm {
+    top: 0;
+    bottom: auto;
+    height: 56px;
+    padding: 0 24px;
+    border-top: 0;
+    border-bottom: 1px solid var(--ie-line);
+    justify-content: center;
+  }
+  .ie-qm-inner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    max-width: 960px;
+  }
+  .ie-qm-list {
+    flex: 1;
+    justify-content: center;
+    gap: 12px;
+  }
+  .ie-qm-list > li {
+    flex: 0 0 auto;
+  }
+  .ie-qm-item {
+    flex-direction: row;
+    font-size: 16px;
+    padding: 0 6px;
+  }
+  .ie-qm-item .ie-qm-icon {
+    display: none;
+  }
+  .ie-qm-item[aria-current='location']::before {
+    top: auto;
+    bottom: 4px;
+    left: 6px;
+    right: 6px;
+  }
+  .ie-qm-rsvp {
+    min-width: 120px;
+    font-size: 16px;
+  }
+}
+@media (min-width: 1024px) {
+  .ie-qm-names {
+    display: block;
+    flex: none;
+    font-family: var(--ie-heading);
+    font-size: 26px;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .ie-qm-list {
+    gap: 24px;
+  }
+}
+@media (max-width: 759.98px) {
+  .ie-qm-inner {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+  }
+  .ie-qm.ie-kb {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ie-qm,
+  .ie-qm.ie-on {
+    transition: none;
+  }
+}
+@media print {
+  .ie-qm {
+    display: none !important;
+  }
+}

@@ -17,6 +17,7 @@ import { paperHex, SealOverlay } from './WaxSeal';
 import { BirthdayHero, sealFor, SOLO_HIDDEN } from './BirthdayHero';
 import { useSite } from '../../lib/site';
 import { LiveEditor, markedT, orderCss, useLiveState } from './LiveEdit';
+import { InviteExtras } from './extras/InviteExtras';
 
 /**
  * /w/:slug/?g=<token>: the invitation. The design view is generated (guest/generated/InvitationView);
@@ -93,6 +94,8 @@ function Loaded({ slug, data: saved, preview, welcome = false, editing = false }
       {backdropCss(data.content.images?.backdrop, data.content.backdrop?.where, data.content.backdrop?.veil, th.b1 ?? '#fbf8f2') && (
         <style>{backdropCss(data.content.images?.backdrop, data.content.backdrop?.where, data.content.backdrop?.veil, th.b1 ?? '#fbf8f2')}</style>
       )}
+      {/* Guest extras the couple switched on (Iris's Jobs 54-57): nothing at all while they're off. */}
+      <InviteExtras data={data} phase={phase} solo={!!solo} t={editing ? tLive : tSaved} />
       {editing && <LiveEditor keys={keys.current} text={tLive} onText={(k, value) => live && setLive({ ...live, texts: { ...live.texts, [k]: value } })} />}
       {/* The app's quiet advert, on Free plans only, once the envelope is open (switched off for all in the company portal). */}
       {site?.madeWith && data.branded && phase >= 3 && (
@@ -134,7 +137,7 @@ function Loaded({ slug, data: saved, preview, welcome = false, editing = false }
       {/* Once the envelope is open: a guest with their own link can write to the couple (Account → Messages), and
           the wedding party has a link to their own run sheet. */}
       {welcome && phase >= 3 && (
-        <div role="status" className="fixed z-50 inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] mx-auto max-w-[520px] flex items-center gap-3 p-4 rounded-[18px] bg-[#33402f] text-[#fbf8f2] shadow-[0_12px_30px_rgba(0,0,0,.3)]">
+        <div role="status" data-welcome-banner className="fixed z-50 inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] mx-auto max-w-[520px] flex items-center gap-3 p-4 rounded-[18px] bg-[#33402f] text-[#fbf8f2] shadow-[0_12px_30px_rgba(0,0,0,.3)]">
           <span className="flex-1 text-[15px] leading-snug">
             This is your invitation, as a guest will see it. Change the words, colours, photos and music any time.
           </span>
@@ -147,6 +150,7 @@ function Loaded({ slug, data: saved, preview, welcome = false, editing = false }
       {token && phase >= 3 && inParty && (
         <a
           href={`/w/${encodeURIComponent(slug)}/party?g=${encodeURIComponent(token)}`}
+          data-party-link
           className="fixed z-40 top-[max(14px,env(safe-area-inset-top))] right-4 py-[9px] px-4 rounded-full text-[15px] no-underline shadow-[0_6px_18px_rgba(30,30,30,.2)]"
           style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", background: themeOf(data.wedding.theme, data.content.custom).dg ?? '#33402f', color: '#fbf8f2' }}
         >

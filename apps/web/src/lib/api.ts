@@ -292,6 +292,10 @@ export const api = {
 
 export interface PagesData {
   version: number;
+  /** Guest extras (Jobs 54-57) can be switched on (false: the owner's own invitation). */
+  inviteExtrasAllowed?: boolean;
+  /** Their role here: a viewer sees the settings but can't change them. */
+  role?: Role;
   slug: string;
   theme: string;
   /** The couple's names and monogram (the invitation, texts and the admin's title all use them). */

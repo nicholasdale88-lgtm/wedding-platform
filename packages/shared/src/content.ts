@@ -118,6 +118,11 @@ export const InvitationContent = z
      * The thank-you page (/w/:slug/thanks), sent after the day: their words, and the photos when they're ready
      * (`ready`: show the photo buttons; `gallery`: the photographer's gallery link). Its photo is images.thanks.
      */
+    /**
+     * Guest extras (Iris's Jobs 54-57, Nick 31 Dec): each its own object, off unless `enabled` is exactly true.
+     * Switched off, its content is kept. Job 54, the quick menu: a bar of links to the sections a guest can see.
+     */
+    quickMenu: z.object({ enabled: z.boolean() }).strict(),
     thanks: z
       .object({
         heading: z.string().max(120),
@@ -130,6 +135,24 @@ export const InvitationContent = z
   })
   .partial();
 export type InvitationContent = z.infer<typeof InvitationContent>;
+
+/** The guest extras (Jobs 54-57) that have shipped, in build order. */
+export const INVITE_EXTRAS = ['quickMenu'] as const;
+export type InviteExtra = (typeof INVITE_EXTRAS)[number];
+/** Whether an extra is on: only the exact value true. */
+export const extraOn = (inv: Partial<Record<InviteExtra, { enabled?: unknown } | undefined>> | undefined, k: InviteExtra) => inv?.[k]?.enabled === true;
+/** The invitation without its guest extras (an invitation they're not allowed on). */
+export function withoutExtras<T extends object>(inv: T): T {
+  const out = { ...inv } as Record<string, unknown>;
+  for (const k of INVITE_EXTRAS) delete out[k];
+  return out as T;
+}
+/** The invitation as a guest gets it: extras that are off left out (their content stays with the couple). */
+export function extrasForGuests<T extends object>(inv: T): T {
+  const out = { ...inv } as Record<string, unknown>;
+  for (const k of INVITE_EXTRAS) if (!extraOn(out as never, k)) delete out[k];
+  return out as T;
+}
 
 /** Design parts that are per event: in this template the first event is "W", the second "B". */
 const PART_EVENT: Record<string, 0 | 1> = { wDisp: 0, invW: 0, bSecDisp: 1, bFaqDisp: 1, bDisp: 1, rideDisp: 1, invB: 1 };
