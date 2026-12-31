@@ -1436,3 +1436,29 @@ test('Nick, 31 Dec (DESIGN_DEVIATIONS P1): the RSVP form has a small Privacy Pol
   await tab.close();
   expect(problems).toEqual([]);
 });
+
+test('Sentinel, 1 Jan: the front page tour’s pictures open full size (readable at 375 and 390), with a 44px Close', async ({ page }) => {
+  const problems = await watch(page);
+  await page.goto('/');
+  const open = page.getByRole('button', { name: 'Enlarge: The guest list' });
+  await open.scrollIntoViewIfNeeded();
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'The guest list' });
+  await expect(dialog).toBeVisible();
+  const img = dialog.getByRole('img');
+  await expect(img).toBeVisible();
+  // Shown at its own size on a phone (scroll to see it all), at the width there is on a computer.
+  const w = (await img.boundingBox())!.width;
+  expect(w).toBeGreaterThanOrEqual(Math.min(1000, page.viewportSize()!.width - 40));
+  const close = dialog.getByRole('button', { name: 'Close' });
+  expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  await close.click();
+  await expect(dialog).toBeHidden();
+  // A guest's view (a phone capture) opens at a phone's width.
+  await page.getByRole('button', { name: 'Enlarge: The night before' }).click();
+  const phoneShot = page.getByRole('dialog', { name: 'The night before' }).getByRole('img');
+  expect((await phoneShot.boundingBox())!.width).toBeGreaterThanOrEqual(Math.min(390, page.viewportSize()!.width - 32) - 1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'The night before' })).toBeHidden();
+  expect(problems).toEqual([]);
+});

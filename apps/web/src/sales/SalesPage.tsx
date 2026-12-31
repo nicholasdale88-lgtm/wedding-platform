@@ -128,6 +128,65 @@ const HOW: { title: string; line: string }[] = [
   { title: 'Seat them, and plan the day', line: 'The seating plan, your budget, a checklist counted back from your date, and signs to print.' },
 ];
 
+/**
+ * Tap to enlarge (Sentinel, 1 Jan: the tour's pictures were too small to read at 375 and 390px): the picture is a
+ * button that opens it full size in a dialog, scrollable both ways on a phone, with a 44px Close (Esc closes too).
+ */
+function Enlarge({ label, big, alt, wide, children }: { label: string; big: string; alt: string; wide: boolean; children: ReactNode }) {
+  const box = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const d = box.current;
+    if (!d) return;
+    if (open && !d.open) {
+      if (typeof d.showModal === 'function') d.showModal();
+      else d.setAttribute('open', '');
+    }
+    if (!open && d.open) {
+      if (typeof d.close === 'function') d.close();
+      else d.removeAttribute('open');
+    }
+  }, [open]);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} aria-label={`Enlarge: ${label}`} className="group relative block w-full p-0 border-0 bg-transparent cursor-zoom-in text-left" data-enlarge>
+        {children}
+        <span aria-hidden className={`absolute ${wide ? 'right-2 bottom-2 px-3' : 'right-[6%] bottom-[4%] w-[30px] justify-center'} inline-flex items-center h-[30px] rounded-full text-[13px] font-semibold shadow-[0_4px_12px_rgba(46,36,48,.2)]`} style={{ background: INK, color: '#fbf1e8' }}>
+          {wide ? (
+            'Tap to enlarge'
+          ) : (
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <circle cx="8.5" cy="8.5" r="5.5" />
+              <path d="M12.5 12.5L17 17M8.5 6v5M6 8.5h5" />
+            </svg>
+          )}
+        </span>
+      </button>
+      <dialog
+        ref={box}
+        onClose={() => setOpen(false)}
+        onClick={(e) => e.target === e.currentTarget && setOpen(false)}
+        aria-label={label}
+        className="m-0 p-0 w-screen h-[100dvh] max-w-none max-h-none border-0 bg-[rgba(30,24,28,.92)] backdrop:bg-transparent"
+      >
+        {open && (
+          <div className="relative w-full h-full flex flex-col">
+            <div className="flex-none flex items-center justify-between gap-3 px-4 py-2" style={{ color: '#fbf1e8' }}>
+              <span className="text-[15px] leading-[1.4] min-w-0">{label}</span>
+              <button type="button" onClick={() => setOpen(false)} className="flex-none min-h-[44px] min-w-[44px] px-4 rounded-full border-0 text-[15px] font-semibold cursor-pointer" style={{ background: '#fbf1e8', color: INK }}>
+                Close
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-auto overscroll-contain px-4 pb-4">
+              <img src={big} alt={alt} width={wide ? 1280 : 780} height={wide ? 800 : 1688} className={`block mx-auto h-auto rounded-[8px] ${wide ? 'w-[1280px] max-w-none sm:max-w-full' : 'w-[min(390px,100%)]'}`} />
+            </div>
+          </div>
+        )}
+      </dialog>
+    </>
+  );
+}
+
 /** A capture of the sample couple's app on a computer (1280 × 800), in a plain frame. */
 function Screen({ src, alt }: { src: string; alt: string }) {
   return (
@@ -154,7 +213,7 @@ const COUPLE_FEATURES: { title: string; line: string }[] = [
   { title: 'Invitations', line: 'An opening envelope, sealed with your initials, in your design’s colours and words. One for each household.' },
   { title: 'RSVPs', line: 'Guests reply on their phone, for each event they’re invited to, with meals and dietary needs.' },
   { title: 'Guest list', line: 'Who’s coming, who’s still to reply and who’s missing a mobile or email, with seats and dietary needs beside them.' },
-  { title: 'Save the date', line: 'Switch on save the date cards and tick off each invitation as they arrive.' },
+  { title: 'Save the date', line: 'Switch on save the date cards and tick off each invitation as each one arrives.' },
   { title: 'Seating', line: 'Tables in your room, guests dragged to their seats or auto-seated, and checks on who should sit together.' },
   { title: 'Money', line: 'Your budget, the totals first, then every line grouped by category.' },
   { title: 'Planner', line: 'A checklist counted back from your date, and your vendors and their quotes in one place.' },
@@ -227,15 +286,21 @@ function Tour() {
           </h3>
           <div className="grid gap-5 md:grid-cols-3">
             <figure className="m-0 flex flex-col gap-2 min-w-0">
-              <Screen src="tour-guests" alt="The sample couple’s guest list on a computer: 50 guests on 30 invitations, who’s attending and who’s still to reply" />
+              <Enlarge label="The guest list" big="/marketing/tour-guests-1280.webp" alt="The sample couple’s guest list on a computer: 50 guests on 30 invitations, who’s attending and who’s still to reply" wide>
+                <Screen src="tour-guests" alt="The sample couple’s guest list on a computer: 50 guests on 30 invitations, who’s attending and who’s still to reply" />
+              </Enlarge>
               <figcaption className="text-[14px] leading-[1.5]" style={{ color: SOFT }}>The guest list</figcaption>
             </figure>
             <figure className="m-0 flex flex-col gap-2 min-w-0">
-              <Screen src="tour-seating" alt="The sample seating plan: 33 of 48 guests seated across seven round tables and a bridal table, with rules and checks beside it" />
+              <Enlarge label="The seating plan" big="/marketing/tour-seating-1280.webp" alt="The sample seating plan: 33 of 48 guests seated across seven round tables and a bridal table, with rules and checks beside it" wide>
+                <Screen src="tour-seating" alt="The sample seating plan: 33 of 48 guests seated across seven round tables and a bridal table, with rules and checks beside it" />
+              </Enlarge>
               <figcaption className="text-[14px] leading-[1.5]" style={{ color: SOFT }}>The seating plan</figcaption>
             </figure>
             <figure className="m-0 flex flex-col gap-2 min-w-0">
-              <Screen src="tour-editor" alt="The sample invitation editor: design, the essentials, extras and every word guests read, with a phone preview" />
+              <Enlarge label="Your invitation, as you make it" big="/marketing/tour-editor-1280.webp" alt="The sample invitation editor: design, the essentials, extras and every word guests read, with a phone preview" wide>
+                <Screen src="tour-editor" alt="The sample invitation editor: design, the essentials, extras and every word guests read, with a phone preview" />
+              </Enlarge>
               <figcaption className="text-[14px] leading-[1.5]" style={{ color: SOFT }}>Your invitation, as you make it</figcaption>
             </figure>
           </div>
@@ -263,7 +328,9 @@ function Tour() {
           <ul className="m-0 p-0 list-none grid grid-cols-3 gap-3 sm:gap-8 max-w-[760px]">
             {GUEST_VIEWS.map((g) => (
               <li key={g.src} className="flex flex-col items-center gap-2 text-center min-w-0">
-                <Phone src={g.src} alt={g.alt} w="min(200px, 28vw)" sizes="(max-width: 639px) 28vw, 200px" />
+                <Enlarge label={g.title} big={`/marketing/${g.src}-780.webp`} alt={g.alt} wide={false}>
+                  <Phone src={g.src} alt={g.alt} w="min(200px, 28vw)" sizes="(max-width: 639px) 28vw, 200px" />
+                </Enlarge>
                 <h4 className="m-0 mt-1 text-[17px] sm:text-[20px] leading-[1.25] font-normal" style={{ fontFamily: serif, color: INK }}>
                   {g.title}
                 </h4>
@@ -308,8 +375,8 @@ const COMPARE: { what: string; sample: string; yours: string }[] = [
   { what: 'Look around every page', sample: 'Yes', yours: 'Yes' },
   { what: 'Your own invitation, saved', sample: 'No, it’s a made-up wedding', yours: 'Yes' },
   { what: 'Send to your guests and collect their replies', sample: 'No, nothing is sent', yours: 'Yes' },
-  { what: 'Guest list, meals, seating, budget, planner and signs', sample: 'To try', yours: 'Yours to keep' },
-  { what: 'Access', sample: 'Any time', yours: 'Until 12 months after your wedding' },
+  { what: 'Guest list, meals, seating, budget, planner and signs', sample: 'To try', yours: 'Yes, for 12 months after your wedding' },
+  { what: 'Access', sample: 'Any time', yours: 'For 12 months after your wedding' },
 ];
 
 function Included() {
@@ -319,10 +386,10 @@ function Included() {
         <div className="flex flex-col items-center gap-3 text-center">
           <Eyebrow both>One plan</Eyebrow>
           <h2 id="included-title" className="m-0 text-[32px] sm:text-[40px] leading-[1.1] font-light" style={{ fontFamily: serif, color: INK }}>
-            One payment, <em className="italic" style={{ color: WINE }}>everything in it.</em>
+            One payment, <em className="italic" style={{ color: WINE }}>texts at cost.</em>
           </h2>
           <p className="m-0 text-[15px] leading-[1.6] max-w-[560px]" style={{ color: SOFT }}>
-            Set everything up first, and pay once when you’re ready to send your invitations. No subscription, and nothing renews. Texts to guests are charged at cost.
+            Texts to guests aren’t included: they’re charged at cost. Set everything up first, and pay once when you’re ready to send your invitations. No subscription, and nothing renews.
           </p>
         </div>
         <div className="w-full overflow-hidden rounded-[16px] border" style={{ borderColor: '#ecdcd3', background: PAPER }}>
@@ -863,7 +930,7 @@ export function SalesPage() {
                   </Benefit>
                 </ul>
                 <p className="m-0 text-[14px] leading-[1.5] opacity-[.88]" style={{ color: CREAM_TEXT }}>
-                  Give your couples 10% off with your partner code.
+                  Your couples get 10% off with your partner code. You pay nothing.
                 </p>
                 <VendorWaitlist gold={GOLD_ON_PLUM} plum={PLUM} cream={CREAM_TEXT} />
               </div>

@@ -104,6 +104,20 @@ describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () =>
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('Sentinel, 1 Jan: every tour picture can be opened full size (readable on a phone), and closed again', () => {
+    const { container } = page();
+    const tour = container.querySelector('#tour') as HTMLElement;
+    const buttons = within(tour).getAllByRole('button', { name: /^Enlarge: / });
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Enlarge: The guest list', 'Enlarge: The seating plan', 'Enlarge: Your invitation, as you make it', 'Enlarge: Their own invitation', 'Enlarge: A reply in a minute', 'Enlarge: The night before']);
+    fireEvent.click(buttons[0]!);
+    const big = tour.querySelector('dialog[open] img')!;
+    expect(big).toHaveAttribute('src', '/marketing/tour-guests-1280.webp');
+    fireEvent.click(within(tour.querySelector('dialog[open]') as HTMLElement).getByRole('button', { name: 'Close' }));
+    expect(tour.querySelector('dialog[open]')).toBeNull();
+    fireEvent.click(buttons[5]!);
+    expect(tour.querySelector('dialog[open] img')).toHaveAttribute('src', '/marketing/tour-guide-780.webp');
+  });
+
   it('sales-02: how it works, the tour (couples, guests, vendors coming soon), what’s included beside the sample, questions with privacy, and a last call', () => {
     const { container } = page();
     const how = container.querySelector('#how-it-works') as HTMLElement;
@@ -124,8 +138,14 @@ describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () =>
     // What's included: the sample beside your wedding; 12 months; no new price wording.
     const inc = container.querySelector('#included') as HTMLElement;
     expect(within(inc).getByRole('columnheader', { name: 'The sample' })).toBeInTheDocument();
-    expect(inc.textContent).toContain('Until 12 months after your wedding');
-    expect(inc.textContent).toContain('Texts to guests are charged at cost.');
+    expect(inc.textContent).toContain('For 12 months after your wedding');
+    expect(inc.textContent).not.toMatch(/Yours to keep|everything in it/);
+    // Texts cost extra, said right under the heading (Sentinel, 1 Jan).
+    expect(within(inc).getByRole('heading', { level: 2 }).nextElementSibling!.textContent).toMatch(/^Texts to guests aren’t included: they’re charged at cost\./);
+    // Sentinel, 1 Jan: vendors pay nothing; their couples get the 10% off.
+    expect(document.body.textContent).toContain('Your couples get 10% off with your partner code. You pay nothing.');
+    expect(document.body.textContent).not.toMatch(/(vendors|you) get 10% off/i);
+    expect(document.body.textContent).toContain('tick off each invitation as each one arrives.');
     // Questions: privacy in plain words, linking to /privacy.
     const q = container.querySelector('#questions') as HTMLElement;
     expect(within(q).getByText('Is our information private?')).toBeInTheDocument();
