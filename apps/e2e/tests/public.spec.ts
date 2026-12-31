@@ -10,8 +10,10 @@ test.beforeEach(async ({ page }) => {
 test('front page (send-22): one headline, the one call to action, and it signs a couple up on /start', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('all in one beautiful link');
-  const start = page.getByRole('link', { name: 'Start your wedding' });
-  await expect(start).toHaveCount(1);
+  // The price card's button and the last call's (sales-02): the first is the one tapped here.
+  const starts = page.getByRole('link', { name: 'Start your wedding' });
+  await expect(starts).toHaveCount(2);
+  const start = starts.first();
   // The page never scrolls sideways on a phone.
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(wide).toBeLessThanOrEqual(1);

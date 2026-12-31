@@ -423,7 +423,7 @@ test('send-22: the front page’s first screen is the couple and one line; the r
   await expect.poll(() => hero.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true);
   expect((await hero.boundingBox())!.width).toBeLessThanOrEqual(1280.5);
   // The opened invitation, whole (never cropped), and the three steps side by side.
-  const invite = page.getByRole('img', { name: /^The sample invitation, opened/ });
+  const invite = page.getByRole('img', { name: /^The sample invitation, opened/ }).first();
   await invite.scrollIntoViewIfNeeded();
   await expect.poll(() => invite.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true);
   const ib = (await invite.boundingBox())!;
@@ -678,10 +678,10 @@ test('sales page (send-22): A$87 once only, one filled button, no was-price or u
   const body = await page.locator('body').innerText();
   expect(body.match(/A\$87/g) ?? []).toHaveLength(1);
   expect(body).toContain('Access for 12 months after your wedding.');
-  // One filled button for couples, to the sign-up page.
+  // The couple's button, in the price card and again in the last call to start (sales-02), both to the sign-up page.
   const start = page.getByRole('link', { name: 'Start your wedding' });
-  await expect(start).toHaveCount(1);
-  await expect(start).toHaveAttribute('href', '/start');
+  await expect(start).toHaveCount(2);
+  for (const s of await start.all()) await expect(s).toHaveAttribute('href', '/start');
   // The vendor band: Coming soon, and its button opens the waitlist, which keeps it and sends nothing.
   const band = page.locator('#vendors');
   await band.scrollIntoViewIfNeeded();
