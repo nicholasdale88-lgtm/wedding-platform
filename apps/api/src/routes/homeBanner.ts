@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { imageType } from '../lib/images';
-import { MAX_HOME_BANNER, readBytes } from '../lib/security';
+import { isBusy, MAX_HOME_BANNER, readBytes } from '../lib/security';
 import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './auth';
 
 /**
@@ -27,8 +27,16 @@ const keyOf = async (db: D1Database, wid: string) => (await db.prepare(`SELECT h
 async function swap(db: D1Database, media: R2Bucket | undefined, wid: string, key: string | null, at: string | null): Promise<boolean> {
   for (let tries = 0; tries < 6; tries++) {
     const was = await keyOf(db, wid);
-    const r = await db.prepare(`UPDATE wedding SET home_banner_key = ?, home_banner_at = ? WHERE id = ? AND home_banner_key IS ?`).bind(key, at, wid, was).run();
-    if (!r.meta.changes) continue;
+    let changed: boolean;
+    try {
+      changed = !!(await db.prepare(`UPDATE wedding SET home_banner_key = ?, home_banner_at = ? WHERE id = ? AND home_banner_key IS ?`).bind(key, at, wid, was).run()).meta.changes;
+    } catch (e) {
+      // Busy: the change may have landed all the same. If it did, the one it replaced is deleted here (a retry would
+      // find this photo already showing and stop, leaving that one in storage: the 31 Dec stress run, wedding 649).
+      if (!isBusy(e)) throw e;
+      changed = (await keyOf(db, wid).catch(() => undefined)) === key;
+    }
+    if (!changed) continue;
     if (was && was !== key) await media?.delete(was);
     return true;
   }
