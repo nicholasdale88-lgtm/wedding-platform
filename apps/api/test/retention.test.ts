@@ -1,0 +1,151 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import seedJson from '../../../seed/sophie-nicholas.json';
+import type { Env } from '../src/env';
+import { createApp, scheduled } from '../src/index';
+import { hashPasscode } from '../src/lib/auth';
+import { dueBefore, dueWeddings, eraseWedding, runRetention } from '../src/lib/retention';
+import { buildSeed } from '../src/seed/build';
+import { testD1 } from './support/d1';
+import { FakeProvider, fakeClock } from './support/fakes';
+import { D1SmsStore } from '../src/db/smsStore';
+import type { EngineDeps } from '../src/sms/engine';
+
+/** A stand-in for R2: list by prefix, delete one or many. */
+class Bucket {
+  files = new Map<string, Uint8Array>();
+  async put(key: string, bytes: Uint8Array) {
+    this.files.set(key, bytes);
+  }
+  async list({ prefix = '' }: { prefix?: string; cursor?: string }) {
+    return { objects: [...this.files.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false };
+  }
+  async delete(keys: string | string[]) {
+    for (const k of Array.isArray(keys) ? keys : [keys]) this.files.delete(k);
+  }
+}
+
+/** Pre-launch privacy (Forge, after send-24): a wedding's data is deleted 90 days after the couple's access ends. */
+describe('retention: a wedding deleted 90 days after access ends', () => {
+  let t: Awaited<ReturnType<typeof testD1>>;
+  let env: Env;
+  let bucket: Bucket;
+  const ids: Record<'old' | 'live', string> = { old: '', live: '' };
+  const NOW = new Date('2026-12-31T03:00:00Z');
+  const app = createApp();
+  const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext;
+
+  /** Every table with a wedding_id, and how many rows each wedding has in it. */
+  const rowsOf = async (wid: string) => {
+    const tables = (await t.db.prepare(`SELECT m.name AS t FROM sqlite_master m WHERE m.type = 'table' AND EXISTS (SELECT 1 FROM pragma_table_info(m.name) p WHERE p.name = 'wedding_id') AND m.name NOT LIKE '\\_cf\\_%' ESCAPE '\\'`).all<{ t: string }>()).results.map((r) => r.t);
+    const out: Record<string, number> = {};
+    for (const tb of tables) out[tb] = (await t.db.prepare(`SELECT COUNT(*) AS n FROM "${tb}" WHERE wedding_id = ?`).bind(wid).first<{ n: number }>())!.n;
+    return out;
+  };
+  /** Rows under the wedding's invitations, events and campaigns (no wedding_id of their own). */
+  const underneath = async (wid: string) => {
+    const one = async (sql: string) => (await t.db.prepare(sql).bind(wid).first<{ n: number }>())!.n;
+    return {
+      person: await one(`SELECT COUNT(*) AS n FROM person WHERE invitation_id IN (SELECT id FROM invitation WHERE wedding_id = ?)`),
+      rsvp: await one(`SELECT COUNT(*) AS n FROM rsvp WHERE invitation_id IN (SELECT id FROM invitation WHERE wedding_id = ?)`),
+      inviteEvent: await one(`SELECT COUNT(*) AS n FROM invite_event WHERE invitation_id IN (SELECT id FROM invitation WHERE wedding_id = ?)`),
+      slots: await one(`SELECT COUNT(*) AS n FROM campaign_slot WHERE campaign_id IN (SELECT id FROM campaign WHERE wedding_id = ?)`),
+    };
+  };
+
+  beforeEach(async () => {
+    t = await testD1();
+    bucket = new Bucket();
+    for (const [k, slug, email] of [['old', 'ada-and-bo', 'old@example.com'], ['live', 'cy-and-di', 'live@example.com']] as const) {
+      const seed = { ...seedJson, wedding: { ...seedJson.wedding, slug, name1: 'Ada Old', name2: 'Bo Old' } };
+      const stmts = buildSeed(seed, { ownerEmail: email, ownerPassHash: await hashPasscode('valley-2027'), adminMobile: '0411000000' });
+      await t.db.batch(stmts.map((s) => t.db.prepare(s.sql).bind(...s.params)));
+      ids[k] = (await t.db.prepare(`SELECT id FROM wedding WHERE slug = ?`).bind(slug).first<{ id: string }>())!.id;
+    }
+    env = { DB: t.db, MEDIA: bucket as unknown as R2Bucket, PUBLIC_BASE_URL: 'https://example.com', SESSION_SECRET: 'test-secret-for-sessions-000000' };
+    const at = NOW.toISOString();
+    for (const [k, wid] of Object.entries(ids)) {
+      // The old wedding was on 1 Oct 2025: access ended 1 Oct 2026; due from 31 Dec 2026. The live one: next year.
+      await t.db.prepare(`UPDATE event SET starts_at = ? WHERE wedding_id = ?`).bind(k === 'old' ? '2025-10-01T05:00:00.000Z' : '2027-03-20T05:00:00.000Z', wid).run();
+      await t.db.batch([
+        t.db.prepare(`INSERT INTO planner_doc (wedding_id, kind, scope, data, version, updated_at) VALUES (?, 'ceremony', '', '{"vows":{"p1":{"text":"My words"}}}', 1, ?)`).bind(wid, at),
+        t.db.prepare(`INSERT INTO audit (id, wedding_id, user_id, action, target, detail, at) VALUES (?, ?, NULL, 'plan.paid', 'cs_1', '{"amount":8700}', ?)`).bind(`${k}-paid`, wid, at),
+        t.db.prepare(`INSERT INTO audit (id, wedding_id, user_id, action, target, detail, at) VALUES (?, ?, NULL, 'guest.edit', 'x', '{"name":"Robin Hart"}', ?)`).bind(`${k}-edit`, wid, at),
+        t.db.prepare(`INSERT INTO media (id, wedding_id, kind, key, content_type, bytes, created_at) VALUES (?, ?, 'photo', ?, 'image/jpeg', 3, ?)`).bind(`${k}-m`, wid, `w/${wid}/photos/a.jpg`, at),
+        t.db.prepare(`UPDATE wedding SET home_banner_key = ? WHERE id = ?`).bind(`w/${wid}/home-banner/b.jpg`, wid),
+      ]);
+      for (const f of [`w/${wid}/photos/a.jpg`, `w/${wid}/home-banner/b.jpg`, `tender-quotes/${wid}/lead/q.pdf`]) await bucket.put(f, new Uint8Array([1, 2, 3]));
+    }
+    await bucket.put('venue-photos/v1/x.jpg', new Uint8Array([1]));
+  });
+  afterEach(() => t.dispose());
+
+  it('due: the last event more than 12 months and 90 days ago; never one with its date to be set', async () => {
+    expect(dueBefore(NOW)).toBe('2025-10-02');
+    expect(await dueWeddings(t.db, NOW)).toEqual([ids.old]);
+    // A day earlier, not yet.
+    expect(await dueWeddings(t.db, new Date('2026-12-29T03:00:00Z'))).toEqual([]);
+    // A later event (the 30th, a year on) keeps the whole wedding.
+    await t.db.prepare(`UPDATE event SET starts_at = '2026-06-01T05:00:00.000Z' WHERE wedding_id = ? AND sort = 1`).bind(ids.old).run();
+    expect(await dueWeddings(t.db, NOW)).toEqual([]);
+    await t.db.prepare(`UPDATE event SET starts_at = '2025-10-01T05:00:00.000Z' WHERE wedding_id = ?`).bind(ids.old).run();
+    await t.db.prepare(`UPDATE wedding SET content = json_set(content, '$.dateToBeSet', json('true')) WHERE id = ?`).bind(ids.old).run();
+    expect(await dueWeddings(t.db, NOW)).toEqual([]);
+  });
+
+  it('deletes every row of the wedding and its files; keeps its payment records and an emptied row; the other wedding untouched', async () => {
+    const liveBefore = await rowsOf(ids.live);
+    const liveUnder = await underneath(ids.live);
+    const oldBefore = await rowsOf(ids.old);
+    expect(oldBefore.invitation).toBeGreaterThan(0);
+    expect((await underneath(ids.old)).person).toBeGreaterThan(0);
+
+    expect(await runRetention(env, NOW)).toEqual({ erased: 1, failed: [] });
+
+    const after = await rowsOf(ids.old);
+    for (const [table, n] of Object.entries(after)) expect(n, table).toBe(table === 'audit' ? 2 : 0);
+    const kept = (await t.db.prepare(`SELECT action FROM audit WHERE wedding_id = ? ORDER BY action`).bind(ids.old).all<{ action: string }>()).results.map((r) => r.action);
+    expect(kept).toEqual(['plan.paid', 'wedding.erased']);
+    expect(await underneath(ids.old)).toEqual({ person: 0, rsvp: 0, inviteEvent: 0, slots: 0 });
+    const w = await t.db.prepare(`SELECT slug, name1, name2, content, admin_mobile, home_banner_key, deleted_at FROM wedding WHERE id = ?`).bind(ids.old).first<Record<string, string | null>>();
+    expect(w).toEqual({ slug: `deleted-${ids.old}`, name1: '', name2: '', content: '{}', admin_mobile: null, home_banner_key: null, deleted_at: NOW.toISOString() });
+    // Nothing of theirs is left anywhere in the database: their address (slug) and their vows.
+    const tables = (await t.db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'`).all<{ name: string }>()).results.map((r) => r.name);
+    for (const tb of tables) {
+      const cols = (await t.db.prepare(`SELECT name, type FROM pragma_table_info(?)`).bind(tb).all<{ name: string; type: string }>()).results.filter((c) => /TEXT/i.test(c.type));
+      if (!cols.length) continue;
+      const hits = (await t.db.prepare(`SELECT * FROM "${tb}" WHERE ${cols.map((c) => `instr("${c.name}", ?1) > 0`).join(' OR ')}`).bind('ada-and-bo').all()).results;
+      expect(hits, `their address in ${tb}`).toEqual([]);
+    }
+    const vows = (await t.db.prepare(`SELECT wedding_id FROM planner_doc WHERE instr(data, 'My words') > 0`).all<{ wedding_id: string }>()).results.map((r) => r.wedding_id);
+    expect(vows).toEqual([ids.live]);
+    // Their files have gone; the other wedding's, and anyone else's, stay.
+    expect([...bucket.files.keys()].filter((k) => k.includes(ids.old))).toEqual([]);
+    expect([...bucket.files.keys()].filter((k) => k.includes(ids.live))).toHaveLength(3);
+    expect(bucket.files.has('venue-photos/v1/x.jpg')).toBe(true);
+    // The other wedding is exactly as it was.
+    expect(await rowsOf(ids.live)).toEqual(liveBefore);
+    expect(await underneath(ids.live)).toEqual(liveUnder);
+    // Again: nothing more to do.
+    expect(await runRetention(env, NOW)).toEqual({ erased: 0, failed: [] });
+  });
+
+  it('afterwards no one can open it: the owner’s sign-in doesn’t list it, its page is gone, its old address finds nothing', async () => {
+    await eraseWedding(env, ids.old, 'expired', NOW);
+    const login = await app.request('/api/a/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'old@example.com', passcode: 'valley-2027' }) }, env, ctx);
+    const body = (await login.json().catch(() => ({}))) as { weddings?: { id: string }[] };
+    expect((body.weddings ?? []).map((x) => x.id)).not.toContain(ids.old);
+    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0]!;
+    if (cookie) expect((await app.request(`/api/a/w/${ids.old}/overview`, { headers: { cookie } }, env, ctx)).status).toBeGreaterThanOrEqual(400);
+    expect((await app.request('/api/p/ada-and-bo/save-the-date', {}, env, ctx)).status).toBe(404);
+    expect((await app.request(`/api/p/deleted-${ids.old}/save-the-date`, {}, env, ctx)).status).toBe(404);
+  });
+
+  it('runs in the scheduled job', async () => {
+    const clock = fakeClock('2026-12-31T14:00');
+    const provider = new FakeProvider();
+    await scheduled(env, (e: Env): EngineDeps => ({ store: new D1SmsStore(e.DB, e.PUBLIC_BASE_URL), provider, now: clock.now, uuid: () => crypto.randomUUID() }));
+    // Whatever else the run did, the due wedding went.
+    const w = await t.db.prepare(`SELECT deleted_at FROM wedding WHERE id = ?`).bind(ids.old).first<{ deleted_at: string | null }>();
+    expect(w?.deleted_at).toBeTruthy();
+  });
+});
