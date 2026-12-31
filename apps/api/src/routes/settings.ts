@@ -5,6 +5,7 @@ import type { Env } from '../env';
 import { afterCommit, isBusy, readJson, safeJson } from '../lib/security';
 import { allow } from '../lib/rateLimit';
 import { backUpNow, backupLink, weddingBackup } from '../lib/backup';
+import { eraseWedding } from '../lib/retention';
 import { activeLinks, setUpFolders } from '../photos/store';
 import { emailReady } from '../lib/email';
 import { creditsOf, siteAccount } from '../lib/smsAccount';
@@ -204,6 +205,18 @@ export function settingsRoutes(deps: (env: Env) => EngineDeps) {
         'content-disposition': `attachment; filename="${w.slug}-backup-${out.exportedAt.slice(0, 10)}.json"`,
       },
     });
+  });
+
+  /**
+   * Delete the wedding (owners; Forge after send-24): typed "DELETE" to confirm. Everything of it goes now, the
+   * same as 90 days after access ends (lib/retention.ts): its guests, replies, plans, messages, photos and files,
+   * every event in it. Its payment records stay (tax law), with nothing else. It can't be undone.
+   */
+  app.post('/delete', requireMember('owner'), async (c) => {
+    const b = z.object({ confirm: z.string() }).strict().safeParse(await readJson(c.req.raw));
+    if (!b.success || b.data.confirm.trim() !== 'DELETE') return err(c, 400, 'confirm', 'Type DELETE to confirm.');
+    await eraseWedding(c.env, wid(c), 'asked');
+    return c.json({ ok: true });
   });
 
   /** Automatic backups: when the last one went, where, and any problem (owners). */

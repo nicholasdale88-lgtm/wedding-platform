@@ -437,6 +437,8 @@ export const settingsApi = {
   get: (wid: string) => request<SettingsData>(`${w(wid)}/settings`),
   save: (wid: string, version: number, body: SettingsPut) => send<SettingsData>('PUT', `${w(wid)}/settings`, body, version),
   backupUrl: (wid: string) => `/api${w(wid)}/settings/backup`,
+  /** Delete the wedding, everything of it, now (owners; it can't be undone). */
+  deleteWedding: (wid: string) => send<{ ok: true }>('POST', `${w(wid)}/settings/delete`, { confirm: 'DELETE' }),
   changePasscode: (current: string, next: string) => send<{ ok: true }>('POST', '/a/auth/passcode', { current, next }),
 };
 
