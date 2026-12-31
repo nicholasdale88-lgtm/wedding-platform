@@ -140,6 +140,36 @@ describe('retention: a wedding deleted 90 days after access ends', () => {
     expect((await app.request(`/api/p/deleted-${ids.old}/save-the-date`, {}, env, ctx)).status).toBe(404);
   });
 
+  it('Delete wedding (the couple): owners only, DELETE typed; then it all goes at once, the same way', async () => {
+    const login = async (email: string, pass: string) =>
+      ((await app.request('/api/a/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, passcode: pass }) }, env, ctx)).headers.get('set-cookie') ?? '').split(';')[0]!;
+    await t.db.batch([
+      t.db.prepare(`INSERT INTO user (id, email, pass_hash, created_at) VALUES ('ued', 'editor@example.com', ?, ?)`).bind(await hashPasscode('editor-pass-1'), NOW.toISOString()),
+      t.db.prepare(`INSERT INTO membership (wedding_id, user_id, role) VALUES (?, 'ued', 'editor')`).bind(ids.live),
+    ]);
+    const owner = await login('live@example.com', 'valley-2027');
+    const editor = await login('editor@example.com', 'editor-pass-1');
+    const del = (cookie: string, body: unknown) =>
+      app.request(`/api/a/w/${ids.live}/settings/delete`, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(body) }, env, ctx);
+    expect((await del(editor, { confirm: 'DELETE' })).status).toBe(403);
+    expect((await del(owner, {})).status).toBe(400);
+    expect((await del(owner, { confirm: 'delete' })).status).toBe(400);
+    expect((await t.db.prepare(`SELECT deleted_at FROM wedding WHERE id = ?`).bind(ids.live).first<{ deleted_at: string | null }>())!.deleted_at).toBeNull();
+    // Someone else's wedding, even as an owner of theirs: not found.
+    expect((await app.request(`/api/a/w/${ids.old}/settings/delete`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: owner }, body: JSON.stringify({ confirm: 'DELETE' }) }, env, ctx)).status).toBeGreaterThanOrEqual(403);
+    expect((await t.db.prepare(`SELECT deleted_at FROM wedding WHERE id = ?`).bind(ids.old).first<{ deleted_at: string | null }>())!.deleted_at).toBeNull();
+    expect((await del(owner, { confirm: 'DELETE' })).status).toBe(200);
+    const after = await rowsOf(ids.live);
+    for (const [table, n] of Object.entries(after)) expect(n, table).toBe(table === 'audit' ? 2 : 0);
+    const kept = (await t.db.prepare(`SELECT action, detail FROM audit WHERE wedding_id = ? ORDER BY action`).bind(ids.live).all<{ action: string; detail: string }>()).results;
+    expect(kept).toEqual([{ action: 'plan.paid', detail: '{"amount":8700}' }, { action: 'wedding.erased', detail: '{"why":"asked"}' }]);
+    expect([...bucket.files.keys()].filter((k) => k.includes(ids.live))).toEqual([]);
+    // They're signed in still, and the wedding has gone from their list; the old wedding is untouched.
+    const me = (await (await app.request('/api/a/me', { headers: { cookie: owner } }, env, ctx)).json()) as { weddings: { id: string }[] };
+    expect(me.weddings.map((x) => x.id)).not.toContain(ids.live);
+    expect((await rowsOf(ids.old)).invitation).toBeGreaterThan(0);
+  });
+
   it('runs in the scheduled job', async () => {
     const clock = fakeClock('2026-12-31T14:00');
     const provider = new FakeProvider();
