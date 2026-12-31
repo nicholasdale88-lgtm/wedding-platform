@@ -6,8 +6,11 @@ import { safeJson } from './security';
 /**
  * Backups. A wedding's backup is one JSON file: every table that belongs to it (found by its wedding_id,
  * so new features are included without changes here) plus the rows that hang off those (people, replies,
- * seats, send dates). Never in it: sign-in secrets (passcode hashes, sessions, the linked-storage keys)
- * and big file bytes (photos and planning files are kept in their own places; their details are listed).
+ * seats, send dates), every column of them, the planner's words (planner_doc.data) and the planning files
+ * kept in the database (as base64) included (Keeper's brief, 31 Dec: it had dropped every column named data).
+ * Never in it, by exact table and column: sign-in secrets (passcode and link hashes, sessions, the linked-storage
+ * keys), what's a vendor's own (their notes and stage on an enquiry, their list of couples) and the company's
+ * notes on feedback; nor anyone else's private vows. Photos stay in their own storage; their details are listed.
  *
  * Automatic: every day, each wedding with a linked Google Drive, Dropbox or OneDrive gets a backup in
  * its "Backups" folder there. The couple can also back up now, or download one, from Settings → Backup.
@@ -15,8 +18,20 @@ import { safeJson } from './security';
 
 /** Tables that are never in a backup (sign-in and housekeeping). */
 const SKIP_TABLES = /^(_cf_|sqlite_|d1_)|^(session|user_session|party_session|account_session|rate_limit|oauth_state|photo_thumb)$/;
-/** Columns that are never in a backup: secrets and file bytes. */
-const SKIP_COLUMN = /hash|secret|refresh_enc|^data$|^password|^user_id$|^expires_at$/i;
+/** A vendor's own list of their couples: in the vendor's side (the platform backup), not the couple's copy. */
+const SKIP_COUPLE_COPY = new Set(['vendor_couple']);
+/** Columns never in a couple's backup, by table: credentials, a vendor's own notes, the company's notes. */
+const SKIP_COLUMNS: Record<string, readonly string[]> = {
+  member_invite: ['token_hash'],
+  party_account: ['pass_hash', 'invite_hash', 'reset_hash'],
+  photo_link: ['refresh_enc'],
+  vendor_proposal: ['token'],
+  vendor_enquiry: ['stage', 'note', 'follow_up_on', 'read'],
+  feedback: ['note', 'assignee', 'updated_by', 'status'],
+  wedding: [],
+};
+/** A column of any table that's a secret wherever it is (none today: a safety net for a new table). */
+const SECRET = /^(pass_hash|password|secret|.*_secret|refresh_enc|token_hash|reset_hash|invite_hash)$/i;
 /** Rows that belong to a wedding through another table. */
 const CHILDREN: [string, string][] = [
   ['person', `SELECT p.* FROM person p JOIN invitation i ON i.id = p.invitation_id WHERE i.wedding_id = ?`],
@@ -31,7 +46,25 @@ const CHILDREN: [string, string][] = [
 /** If the tables can't be listed: the ones known to belong to a wedding. */
 const KNOWN = ['audit', 'board_post', 'campaign', 'event', 'inbox_email', 'invitation', 'media', 'member_invite', 'membership', 'message', 'party_account', 'photo_link', 'planner_doc', 'planner_file', 'seat_area', 'seat_table', 'seat_version', 'shuttle_booking', 'sms_in', 'sms_out', 'song_request', 'vendor_use'];
 
-const strip = (rows: Record<string, unknown>[]) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k, v]) => !SKIP_COLUMN.test(k) && !(v instanceof ArrayBuffer) && !ArrayBuffer.isView(v))));
+/** The columns that hold file bytes (D1 hands them back as an array of numbers). */
+const BLOBS: Record<string, readonly string[]> = { planner_file: ['data'], quote_media: ['data'] };
+/** File bytes kept in the database (a planning file, a quote photo): as base64, so the backup restores them. */
+const bytesOut = (v: ArrayBuffer | ArrayBufferView) => {
+  const b = v instanceof ArrayBuffer ? new Uint8Array(v) : new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+  let bin = '';
+  for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return { base64: btoa(bin) };
+};
+const strip = (table: string, rows: Record<string, unknown>[]) => {
+  const skip = new Set(SKIP_COLUMNS[table] ?? []);
+  return rows.map((r) =>
+    Object.fromEntries(
+      Object.entries(r)
+        .filter(([k]) => !skip.has(k) && !SECRET.test(k))
+        .map(([k, v]) => [k, v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? bytesOut(v) : BLOBS[table]?.includes(k) && Array.isArray(v) ? bytesOut(new Uint8Array(v as number[])) : v]),
+    ),
+  );
+};
 
 /**
  * The ceremony's private vows in a backup (send-24 item 1): only the words of whoever asked for it (`viewer`, their
@@ -59,11 +92,11 @@ export async function weddingBackup(db: D1Database, weddingId: string, viewer = 
     .all<{ t: string }>()
     .then((r) => r.results.map((x) => x.t))
     .catch(() => KNOWN);
-  const own = tables.filter((t) => !SKIP_TABLES.test(t) && /^[a-z_0-9]+$/.test(t));
+  const own = tables.filter((t) => !SKIP_TABLES.test(t) && !SKIP_COUPLE_COPY.has(t) && /^[a-z_0-9]+$/.test(t));
   const asked: [string, string][] = [...own.map((t): [string, string] => [t, `SELECT * FROM "${t}" WHERE wedding_id = ?`]), ...CHILDREN];
   const res = await db.batch(asked.map(([, sql]) => db.prepare(sql).bind(weddingId)));
   const data: Record<string, Record<string, unknown>[]> = {};
-  asked.forEach(([t], i) => (data[t] = strip((res[i]?.results ?? []) as Record<string, unknown>[])));
+  asked.forEach(([t], i) => (data[t] = strip(t, (res[i]?.results ?? []) as Record<string, unknown>[])));
   // The first version's layout (guests, replies, texts, seating, photos), then everything else by table.
   const take = (t: string) => {
     const rows = data[t] ?? [];
@@ -72,9 +105,9 @@ export async function weddingBackup(db: D1Database, weddingId: string, viewer = 
   };
   return {
     format: 'wedding-backup',
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
-    wedding: strip([w])[0]!,
+    wedding: strip('wedding', [w])[0]!,
     events: take('event'),
     invitations: take('invitation'),
     people: take('person'),

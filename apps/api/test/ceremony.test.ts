@@ -112,10 +112,10 @@ describe('planner: ceremony', () => {
       const stale = await save(who, { ...doc.data, notes: 'x' }, doc.version - 1);
       expect(stale.status).toBe(409);
       expect(leaks(await stale.text(), who), `${who}: the conflict reply`).toBe(false);
-      // The backup download (any owner can download one). Planner documents' words aren't in a backup today (their
-      // data column is left out), so neither partner's vows are; the filter is there for when they are.
+      // The backup download (any owner can download one): the planner's words are in it (Keeper's brief, 31 Dec),
+      // their own private vows included, never the other partner's.
       const backup = await (await as(who, '/settings/backup')).text();
-      expect(backup.includes(who === 'owner' ? MINE : THEIRS), `${who}: the backup today holds no ceremony words`).toBe(false);
+      expect(backup.includes(who === 'owner' ? MINE : THEIRS), `${who}: their own vows are in their backup`).toBe(true);
       expect(leaks(backup, who), `${who}: the backup`).toBe(false);
       // Changing them: overwriting the words, making them not private, emptying them. All kept as they were.
       for (const attempt of [{ text: 'Overwritten', private: true }, { text: 'Unhidden', private: false }, { text: '', private: false }]) {
