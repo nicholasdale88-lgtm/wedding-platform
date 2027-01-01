@@ -1482,6 +1482,10 @@ test('Iris’s Job 54: the quick menu, switched on in the sample app, docks afte
   const problems = await watch(page);
   await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
   await page.goto('/admin/demo/wedding/pages');
+  // The invitation's Extras section starts folded: open it, then the Guest extras card.
+  const extras = page.getByRole('button', { name: /^\d?\s*Extras/ }).first();
+  await expect(extras).toBeVisible({ timeout: 20_000 });
+  if ((await extras.getAttribute('aria-expanded')) !== 'true') await extras.click();
   await page.getByRole('button', { name: /Guest extras/ }).first().click({ timeout: 20_000 });
   await page.getByRole('switch', { name: /^Quick menu/ }).check();
   await expect(page.getByText(/^Guests will see: /)).toBeVisible();
