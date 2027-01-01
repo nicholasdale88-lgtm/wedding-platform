@@ -38,6 +38,13 @@ const PAPER = TOKENS.paper;
 const IVORY = TOKENS.paperBright;
 const CREAM_TEXT = '#fbf1e8';
 const serif = "'Cormorant Garamond', Georgia, serif";
+/**
+ * Bought texts (Nick, 1 Jan): the page promises texts at cost only once text credits are live (a card payment
+ * needs STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET on the live API). Until then it says texting is coming soon.
+ * Switch to true when they are, and the copy below swaps.
+ */
+const TEXTS_LIVE = false;
+const TEXTS_SOON = 'Texting your guests is coming soon. Until then, send invitations from your own phone or by email, free.';
 /** The plum along the top of the hero, under the header (see the hero). */
 const HEADER_VEIL = 'linear-gradient(180deg, rgba(46,29,40,.78) 0px, rgba(46,29,40,.78) 72px, rgba(46,29,40,0) 140px)';
 const sans = "'DM Sans Variable', 'DM Sans', system-ui, sans-serif";
@@ -388,10 +395,10 @@ function Included() {
         <div className="flex flex-col items-center gap-3 text-center">
           <Eyebrow both>One plan</Eyebrow>
           <h2 id="included-title" className="m-0 text-[32px] sm:text-[40px] leading-[1.1] font-light" style={{ fontFamily: serif, color: INK }}>
-            One payment, <em className="italic" style={{ color: WINE }}>texts at cost.</em>
+            One payment, <em className="italic" style={{ color: WINE }}>{TEXTS_LIVE ? 'texts at cost.' : 'everything in it.'}</em>
           </h2>
           <p className="m-0 text-[15px] leading-[1.6] max-w-[560px]" style={{ color: SOFT }}>
-            Texts to guests aren’t included: they’re charged at cost. Set everything up first, and pay once when you’re ready to send your invitations. No subscription, and nothing renews.
+            {TEXTS_LIVE ? 'Texts to guests aren’t included: they’re charged at cost. ' : `${TEXTS_SOON} `}Set everything up first, and pay once when you’re ready to send your invitations. No subscription, and nothing renews.
           </p>
         </div>
         <div className="w-full overflow-hidden rounded-[16px] border" style={{ borderColor: '#ecdcd3', background: PAPER }}>
@@ -431,7 +438,7 @@ function Included() {
 }
 
 const FAQ: { q: string; a: ReactNode }[] = [
-  { q: 'What does it cost?', a: 'One payment for your wedding, the price above, in Australian dollars. Texts to guests are charged at cost, and you see the rate before you buy. There’s no subscription and nothing renews.' },
+  { q: 'What does it cost?', a: `One payment for your wedding, the price above, in Australian dollars. ${TEXTS_LIVE ? 'Texts to guests are charged at cost, and you see the rate before you buy.' : TEXTS_SOON} There’s no subscription and nothing renews.` },
   { q: 'How long can we use it?', a: 'Until 12 months after your wedding, so there’s time for thank-yous and photos. Download anything you want to keep before then.' },
   {
     q: 'Can we try it first?',
@@ -879,7 +886,7 @@ export function SalesPage() {
               Invitations, guest list and seating, in one payment.
             </p>
             <p className="m-0 text-[14px] leading-[1.55]" style={{ color: WINE }}>
-              Texts to guests are charged at cost; you see the rate before you buy.
+              {TEXTS_LIVE ? 'Texts to guests are charged at cost; you see the rate before you buy.' : TEXTS_SOON}
             </p>
             <p className="m-0 text-[14px] leading-[1.55]" style={{ color: INK }}>
               Access for 12 months after your wedding.
