@@ -2,7 +2,7 @@ import { DEFAULT_VENDOR_LOOK, VENDOR_MENU, type VendorLook, type VendorMenuKey }
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { directoryApi } from '../lib/api';
 import { base64Of, logoImage } from '../lib/shrinkFile';
-import { withHeic } from '../lib/photoFile';
+import { PhotoProblem, withHeic } from '../lib/photoFile';
 import { coloursOf, PLACE_LABEL, VENDOR_COLOURS, VendorLogo } from './VendorShell';
 
 const INK = '#33402f';
@@ -39,6 +39,8 @@ export function VendorLookPanel({
   const [note, setNote] = useState('');
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoNote, setLogoNote] = useState('');
+  // A logo that couldn't be added or taken off: kept beside the field, with Dismiss, like the other photo problems.
+  const [logoProblem, setLogoProblem] = useState('');
   const file = useRef<HTMLInputElement>(null);
   const dirty = JSON.stringify(look) !== JSON.stringify(saved);
   const c = coloursOf(look);
@@ -66,13 +68,14 @@ export function VendorLookPanel({
     if (!f) return;
     setLogoBusy(true);
     setLogoNote('');
+    setLogoProblem('');
     try {
       const img = await logoImage(f);
       const r = await directoryApi.setLogo(img.type, await base64Of(new File([img.blob], 'logo', { type: img.type })));
       onLogo(r.logo);
       setLogoNote('Logo added. It shows in your menu and on your directory page.');
     } catch (e) {
-      setLogoNote((e as Error).message);
+      setLogoProblem((e as Error).message);
     } finally {
       setLogoBusy(false);
       if (file.current) file.current.value = '';
@@ -80,12 +83,14 @@ export function VendorLookPanel({
   };
   const remove = async () => {
     setLogoBusy(true);
+    setLogoNote('');
+    setLogoProblem('');
     try {
       await directoryApi.removeLogo();
       onLogo(undefined);
       setLogoNote('Logo taken off: your initials show instead.');
     } catch (e) {
-      setLogoNote((e as Error).message);
+      setLogoProblem((e as Error).message);
     } finally {
       setLogoBusy(false);
     }
@@ -139,6 +144,7 @@ export function VendorLookPanel({
             {logoNote}
           </p>
         )}
+        {logoProblem && <PhotoProblem onDismiss={() => setLogoProblem('')}>{logoProblem}</PhotoProblem>}
         <span className="text-[14px] font-semibold">Logo shape</span>
         {choice(look.logoShape, [['square', 'Square'], ['round', 'Round'], ['wide', 'Wide']], (v) => put({ logoShape: v }), 'Logo shape')}
       </Section>
