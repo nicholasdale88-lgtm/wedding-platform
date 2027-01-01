@@ -47,12 +47,20 @@ export function scenarioPart(partNo: number, numbers: number[]) {
     let driveIds = 0;
 
     const send = async (path: string, init: Init = {}, cookie = '', ip = nextIp()) => {
-      const r = await app.request(
-        `/api${path}`,
-        { method: init.method ?? 'GET', ...(init.body !== undefined ? { body: init.body } : {}), headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip, ...(cookie ? { cookie } : {}), ...init.headers } },
-        env,
-        ctx,
-      );
+      const once = () =>
+        app.request(
+          `/api${path}`,
+          { method: init.method ?? 'GET', ...(init.body !== undefined ? { body: init.body } : {}), headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip, ...(cookie ? { cookie } : {}), ...init.headers } },
+          env,
+          ctx,
+        );
+      let r = await once();
+      // "Busy, try again" (503) on a read: the page asks again up to three times (web lib/api.ts), as here; only the
+      // final answer counts, so one that stays busy still fails.
+      for (let i = 0; i < 3 && r.status === 503 && (init.method ?? 'GET') === 'GET'; i++) {
+        await new Promise((res) => setTimeout(res, 300 * (i + 1)));
+        r = await once();
+      }
       seen.push({ status: r.status, what: `${init.method ?? 'GET'} ${path.slice(0, 100)}` });
       return r;
     };
