@@ -822,11 +822,16 @@ test('the sample app on a phone: the guest filters, Filters and Help’s buttons
   await page.goto('/admin/demo/account/help');
   await check(page.getByRole('button', { name: /^Watch:/ }).first());
   await check(page.getByRole('radio', { name: 'An idea' }));
+  // 1 January: the button's own box is 44px, not only its edge (Help's Tell us was 37px, Recommend us 39px).
+  const own = async (t: import('@playwright/test').Locator) => expect((await t.boundingBox())!.height, (await t.textContent())?.trim() ?? '').toBeGreaterThanOrEqual(43.5);
+  for (const name of ['An idea', 'Something’s wrong', 'Something I love']) await own(page.getByRole('radio', { name }));
   // The vendor sample: the couples' filter chips and Recommend us's buttons.
   await page.goto('/vendors/me?sample=1&tab=couples');
   await check(page.getByRole('button', { name: /^Booked you/ }));
   await page.goto('/vendors/me?sample=1&tab=recommend');
   await check(page.getByRole('button', { name: 'Copy your link' }));
+  for (const name of ['Send to a couple', 'Copy a message', 'Copy your link', 'Print cards for your counter']) await own(page.getByRole('button', { name }));
+  await own(page.getByRole('link', { name: 'See what couples see' }));
   // 1 December: Recommend us's "The message" (21px), the calendar's month arrows (40px), Couples' search and
   // invite boxes and Send an invitation (40 to 43px), and the × on Your listing's venue chips (36px).
   await check(page.locator('summary', { hasText: 'The message' }));
