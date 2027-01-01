@@ -2796,8 +2796,8 @@ function differs(a: unknown, b: unknown, path = ''): string {
 
 /**
  * 12t. Deleting a wedding (nightly 1 Jan 2027; Settings → Delete your wedding). A few of the batch's weddings, once
- * everything else is checked: refused without DELETE typed, signed out, to another couple and to a helper who isn't an
- * owner; then deleted, half of them while guests are replying and posting and a second tap lands at the same moment.
+ * everything else is checked: refused without DELETE typed, signed out and to another couple;
+ * then deleted, half of them while guests are replying and posting and a second tap lands at the same moment.
  * Nobody gets a server error. Afterwards every link of theirs is dead, the couple's sign-in works and doesn't list it,
  * and after the next scheduled run not one row in any table (or stored file) names the wedding or anything in it, but
  * the note that it was deleted and its payment records. The weddings that stay are exactly as they were.

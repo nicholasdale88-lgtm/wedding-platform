@@ -181,7 +181,14 @@ export function adminRoutes(deps: (env: Env) => EngineDeps) {
     // The planner lives with the first event: its reminders show in Account and in that event.
     const first = data.events[0];
     if (first && (!ov.focus || ov.focus === first.key)) {
-      ov.needsYou.push(...(await plannerNeedsYou(c.env.DB, wid(c), { key: first.key, starts_at: first.startsAt }, now, w.timezone).catch(() => [])));
+      // A busy database is tried again, then answered as busy (the page retries): the planner's reminders once went
+      // missing from Home without a word (1 Jan 2027, the stress run). Anything else still opens Home without them.
+      const fromPlanner = await afterCommit(() => plannerNeedsYou(c.env.DB, wid(c), { key: first.key, starts_at: first.startsAt }, now, w.timezone)).catch((e: unknown) => {
+        if (isBusy(e)) throw e;
+        console.error('overview: planner reminders', String(e));
+        return [];
+      });
+      ov.needsYou.push(...fromPlanner);
       // The couple's celebrant comes here for the ceremony: it's the first thing they see.
       const me = await c.env.DB.prepare(`SELECT relation FROM membership WHERE wedding_id = ? AND user_id = ?`).bind(wid(c), c.get('user').id).first<{ relation: string }>();
       if (me?.relation === 'celebrant') {

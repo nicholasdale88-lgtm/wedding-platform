@@ -477,6 +477,25 @@ describe('planner: wedding party', () => {
     const ov = (await (await app.request(`/api/a/w/${wid}/overview`, { headers: { cookie } }, env, ctx)).json()) as { needsYou: { kind: string; title: string; detail: string; link: string }[] };
     expect(ov.needsYou.find((n) => n.kind === 'plan-overdue')).toMatchObject({ title: 'Overdue: Lodge the NOI', link: 'planner?view=checklist' });
     expect(ov.needsYou.find((n) => n.kind === 'payments-due')).toMatchObject({ detail: 'Cake $700', link: 'planner?view=payments' });
+    // 1 January: a database busy for a moment doesn't drop them from Home (it did, without a word).
+    let failed = 0;
+    const DB = new Proxy(t.db, {
+      get(o, k) {
+        if (k === 'prepare')
+          return (sql: string) => {
+            if (/FROM song_request/.test(sql) && failed < 2) {
+              failed++;
+              throw new Error('D1_ERROR: database is locked: SQLITE_BUSY');
+            }
+            return o.prepare(sql);
+          };
+        const v = Reflect.get(o, k) as unknown;
+        return typeof v === 'function' ? (v as (...x: unknown[]) => unknown).bind(o) : v;
+      },
+    });
+    const busy = await app.request(`/api/a/w/${wid}/overview`, { headers: { cookie } }, { ...env, DB }, ctx);
+    expect(failed).toBe(2);
+    expect(((await busy.json()) as typeof ov).needsYou.map((n) => n.kind)).toEqual(ov.needsYou.map((n) => n.kind));
   });
 
   it('the couple’s day lists move into the one planning checklist, once: whose, done, time and tip kept, nothing twice', async () => {
