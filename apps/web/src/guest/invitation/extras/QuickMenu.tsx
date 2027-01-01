@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { prefersLessMotion } from '../openings';
 
@@ -84,7 +84,6 @@ export function QuickMenu({
   const [visible, setVisible] = useState(false);
   const [active, setActive] = useState<MenuKey | null>(null);
   const [keyboard, setKeyboard] = useState(false);
-  const docked = useRef(false);
 
   useEffect(() => {
     const mq = window.matchMedia?.(MQ);
@@ -160,12 +159,24 @@ export function QuickMenu({
   const on = visible && items.length > 0 && !(keyboard && !wide);
 
   // Docked on a computer: the scroll area starts below the row, so what they were reading stays where it was.
+  // Kept on the scroll area itself (not this component), so it's moved once however often the menu is drawn
+  // again, and put back if the menu goes.
   useLayoutEffect(() => {
     const sc = document.getElementById('inv-scroll');
-    if (!sc || !wide || docked.current === on) return;
-    docked.current = on;
-    sc.scrollTop += on ? 56 : -56;
+    const want = on && wide;
+    if (!sc || (sc.dataset.ieDocked === '1') === want) return;
+    sc.dataset.ieDocked = want ? '1' : '';
+    sc.scrollTop += want ? 56 : -56;
   }, [on, wide]);
+  useLayoutEffect(
+    () => () => {
+      const sc = document.getElementById('inv-scroll');
+      if (sc?.dataset.ieDocked !== '1') return;
+      delete sc.dataset.ieDocked;
+      sc.scrollTop -= 56;
+    },
+    [],
+  );
 
   const go = (it: Item) => {
     const sc = document.getElementById('inv-scroll');

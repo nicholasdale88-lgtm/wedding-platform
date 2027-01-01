@@ -1,5 +1,5 @@
 import { HTTPException } from 'hono/http-exception';
-import { allows, dateIn, dropControls, GUIDE_PAGE, guidesOf, InvitationContent, isToken, listsFor, PARTY_ROLES, PartySetup, sideOf, splitDiet, textsFor, type TableShape, isPaid, planOf } from '@wp/shared';
+import { allows, dateIn, dropControls, extraOn, INVITE_EXTRAS, GUIDE_PAGE, guidesOf, InvitationContent, isToken, listsFor, PARTY_ROLES, PartySetup, sideOf, splitDiet, textsFor, type TableShape, isPaid, planOf } from '@wp/shared';
 import { Hono, type Context } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { z } from 'zod';
@@ -149,14 +149,18 @@ async function invitePayload(c: C, w: WeddingRow, invId: string | null) {
     .bind(w.id)
     .all<{ scope: string }>();
   const shuttles = new Set(withShuttles.map((r) => r.scope));
+  // Guest extras (Jobs 54-57): only those switched on, and none on the owner's own invitation. Their words
+  // (inv.ie.*) go only with an extra that's on, so an invitation without any gets exactly what it got before.
+  const guestInv = forGuests(inv.success ? inv.data : {}, extrasAllowed(c.env, w));
+  const anyExtra = INVITE_EXTRAS.some((k) => extraOn(guestInv as Parameters<typeof extraOn>[0], k));
+  const allTexts = textsFor('inv', withDefaults(content.texts as Record<string, string> | undefined, { tz: w.timezone, events: content.dateToBeSet ? events.map((e) => ({ ...e, starts_at: '' })) : events, rsvpClose: inv.success ? inv.data.rsvpClose : undefined }), slots);
   return {
     wedding: { slug: w.slug, name1: w.name1, name2: w.name2, monogram: w.monogram, theme: w.theme, timezone: w.timezone },
     // The small "Made with" line under the invitation: Free plans only. Paid invitations carry no advert.
     branded: planOf(w.plan) === 'free',
     // Music is the link set in Setup (MP3 or YouTube): there are no uploaded music files to point at.
-    // Guest extras (Jobs 54-57): only those switched on, and none on the owner's own invitation.
-    content: { ...forGuests(inv.success ? inv.data : {}, extrasAllowed(c.env, w)), lists: listsFor(inv.success ? inv.data.lists : undefined, slots) },
-    texts: textsFor('inv', withDefaults(content.texts as Record<string, string> | undefined, { tz: w.timezone, events: content.dateToBeSet ? events.map((e) => ({ ...e, starts_at: '' })) : events, rsvpClose: inv.success ? inv.data.rsvpClose : undefined }), slots),
+    content: { ...guestInv, lists: listsFor(inv.success ? inv.data.lists : undefined, slots) },
+    texts: anyExtra ? allTexts : Object.fromEntries(Object.entries(allTexts).filter(([k]) => !k.startsWith('inv.ie.'))),
     // Where and when, for Add to calendar (no calendar while the date is still to be set).
     events: visibleEvents.map((e) => ({ key: e.key, name: e.name, startsAt: e.starts_at, slot: events.indexOf(e), questions: json(e.questions, []), shuttles: shuttles.has(e.key), venue: e.venue ?? '', address: e.address ?? '', ...(content.dateToBeSet ? { tbc: true } : {}) })),
     invitation,

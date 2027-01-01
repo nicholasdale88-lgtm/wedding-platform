@@ -76,7 +76,10 @@
   padding: 0 4px;
 }
 .ie-qm-item[aria-current='location'] {
-  font-weight: 600;
+  /* Heavier without getting wider: a bold weight would shift the row as they scroll. */
+  text-shadow:
+    0.35px 0 0 currentColor,
+    -0.35px 0 0 currentColor;
 }
 .ie-qm-item[aria-current='location']::before {
   content: '';
