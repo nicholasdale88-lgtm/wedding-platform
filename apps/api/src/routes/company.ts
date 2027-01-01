@@ -1,4 +1,5 @@
 import { companyHelpFor, FEEDBACK_REWARD_CREDITS, FEEDBACK_REWARD_MIN, vendorCode, VendorProspects, PersonTargets, CustomRole, CustomRoles, isBuiltInRole, roleName, todoList, TodoItem, Todos, CompanyAccount, CompanyAccounts, STARTER_ACCOUNTS, looksLikeSecret, basQuarter, chargeCents, PRICE_CENTS, EVENT_ADDON_CENTS, dateIn, Expense, Expenses, FeedbackIn, FeedbackUpdate, financialYear, TaxSettings, PLAN_INFO, planOf, Promo, Promos, randomToken, SiteSettings, WaitlistIn, STAFF_INFO, StaffInviteIn, type PROMO_FOR, type StaffAccess } from '@wp/shared';
+import { cardOn } from '../lib/card';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { Env } from '../env';
@@ -1266,7 +1267,7 @@ export function siteRoutes() {
   app.get('/', async (c) => {
     const s = await readSetting(c.env.DB, 'site', SiteSettings);
     // gst: whether prices may say "GST included" (only once registered; the site says none is charged until then).
-    return c.json({ social: s.social, supportEmail: s.supportEmail, banner: s.banner.on && s.banner.text ? { text: s.banner.text, link: s.banner.link } : null, madeWith: s.madeWith, gst: await gstNow(c.env.DB), partnersPage: s.partnersPage, partnerCodes: s.partnerCodes }, 200, { 'cache-control': 'public, max-age=300' });
+    return c.json({ social: s.social, supportEmail: s.supportEmail, banner: s.banner.on && s.banner.text ? { text: s.banner.text, link: s.banner.link } : null, madeWith: s.madeWith, gst: await gstNow(c.env.DB), partnersPage: s.partnersPage, partnerCodes: s.partnerCodes, payments: cardOn(c.env) }, 200, { 'cache-control': 'public, max-age=300' });
   });
   return app;
 }

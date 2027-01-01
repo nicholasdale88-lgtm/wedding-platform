@@ -5,7 +5,6 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetSite } from '../src/lib/site';
 import { PLAN_PRICE_AUD } from '@wp/shared';
-import { CLOSED_STILL } from '../src/sales/PhoneFrame';
 import { SalesPage } from '../src/sales/SalesPage';
 import { DemoPage } from '../src/sales/Demo';
 
@@ -22,9 +21,11 @@ describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () =>
     vi.unstubAllGlobals();
   });
 
-  it('leads with the couple and one line, then the real invitation and three steps; the filled button goes to /start', () => {
+  it('leads with the couple, one line and what The Yes List is; then the ten-step walkthrough; the filled button goes to /start', () => {
     const { container } = page();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Your wedding, your people, all in one beautiful link.');
+    // Nick, 1 Jan: what it is, in one line, above the fold.
+    expect(container.querySelector('[data-what-it-is]')).toHaveTextContent('The Yes List is one place to plan your wedding: invitations and RSVPs, your guest list, seating, budget and planner.');
     expect(screen.getByText('Invitations · RSVPs · Seating')).toBeInTheDocument();
     // Every photo says what it is (nobody shown is a customer).
     expect(screen.getAllByText('Illustrative image, AI-generated')).toHaveLength(2);
@@ -33,12 +34,42 @@ describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () =>
     const start = screen.getAllByRole('link', { name: 'Start your wedding' });
     expect(start).toHaveLength(2);
     for (const s of start) expect(s).toHaveAttribute('href', '/start');
-    // The invitation, whole, and the three steps: real captures of the live sample, in fixed frames.
-    expect(screen.getByRole('heading', { name: 'Sealed for every guest.' })).toBeInTheDocument();
-    expect(screen.getAllByRole('img', { name: /^The sample invitation, opened/ })[0]).toHaveAttribute('src', '/marketing/sales-invite-open-390.webp');
-    for (const line of ['Each guest gets their own invite.', 'They RSVP on their phone.', 'Replies land on your list.']) expect(screen.getAllByText(line).length).toBeGreaterThanOrEqual(1);
-    for (const still of screen.getAllByRole('img', { name: /^The sample invitation, closed/ })) expect(still).toHaveAttribute('src', CLOSED_STILL);
-    expect(container.querySelectorAll('[data-phone-frame]').length).toBeGreaterThanOrEqual(4);
+    // The walkthrough: ten numbered steps of a couple's journey, in order.
+    const how = container.querySelector('#how-it-works') as HTMLElement;
+    const titles = within(how).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(titles).toEqual([
+      'Step 1: Create your wedding',
+      'Step 2: Design and send your invitations',
+      'Step 3: Guests RSVP',
+      'Step 4: Manage the guest list',
+      'Step 5: Plan the seating',
+      'Step 6: Money and budget',
+      'Step 7: Your vendors',
+      'Step 8: Planner and checklists',
+      'Step 9: Signs and cards for the day',
+      'Step 10: After the wedding',
+    ]);
+    // Each step with a picture has the sample's real screen on a phone and on a computer; the three the sample can't show say so.
+    const steps = [...how.querySelectorAll<HTMLElement>('li[data-step]')];
+    expect(steps).toHaveLength(10);
+    for (const st of steps) {
+      const imgs = [...st.querySelectorAll('img')];
+      if (['6', '7', '8'].includes(st.dataset.step!)) {
+        expect(imgs).toHaveLength(0);
+        expect(st.textContent).toContain('The sample doesn’t have this one to try');
+        continue;
+      }
+      expect(st.querySelector('[data-phone-frame]')).not.toBeNull();
+      expect(st.querySelector('[data-screen-frame]')).not.toBeNull();
+      for (const img of st.querySelectorAll('[data-phone-frame] img, [data-screen-frame] img')) {
+        expect(img.getAttribute('src')).toMatch(/^\/marketing\/(journey|sales)-[a-z-]+-(390|640)\.webp$/);
+        expect(img.getAttribute('srcset')).toMatch(/ (780|1280)w$/);
+        expect(img.getAttribute('width')).toBeTruthy();
+        expect(img.getAttribute('height')).toBeTruthy();
+        expect(img).toHaveAttribute('loading', 'lazy');
+        expect(img.parentElement!.querySelector('source[type="image/avif"]')).not.toBeNull();
+      }
+    }
     // Below the hero, everything loads lazily; the hero doesn't.
     for (const img of container.querySelectorAll('img')) if (!/sales-hero/.test(img.getAttribute('src') ?? '') && !img.getAttribute('src')?.startsWith('data:')) expect(img).toHaveAttribute('loading', 'lazy');
     // The sample guests' names are never on the sales page.
@@ -63,6 +94,26 @@ describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () =>
     // The privacy clause, beside the button.
     expect(within(card as HTMLElement).getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
     expect(card.textContent).toMatch(/never sold, never used for advertising/);
+  });
+
+  it('sales-03: while card payments are off on the live site, the price card says so calmly (no error); once on, nothing', async () => {
+    for (const payments of [false, true]) {
+      resetSite();
+      vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ social: {}, supportEmail: '', banner: null, madeWith: true, gst: false, payments }), { status: 200, headers: { 'content-type': 'application/json' } }));
+      const { container, unmount } = page();
+      const card = container.querySelector('#pricing') as HTMLElement;
+      // The button always starts a wedding (free to set up), never a checkout.
+      expect(within(card).getByRole('link', { name: 'Start your wedding' })).toHaveAttribute('href', '/start');
+      if (!payments) {
+        expect(await within(card).findByRole('status')).toHaveTextContent('Payments aren’t switched on yet. You can start your wedding and set everything up now, and pay once they are.');
+      } else {
+        await new Promise((r) => setTimeout(r, 20));
+        expect(within(card).queryByRole('status')).toBeNull();
+      }
+      expect(within(card).queryAllByRole('alert')).toHaveLength(0);
+      unmount();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('the header: For vendors (to the vendor band) and Sign in; the footer: the sample wedding, Privacy Policy, Terms, Contact', () => {
@@ -106,37 +157,38 @@ describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () =>
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('Sentinel, 1 Jan: every tour picture can be opened full size (readable on a phone), and closed again', () => {
-    const { container } = page();
-    const tour = container.querySelector('#tour') as HTMLElement;
-    const buttons = within(tour).getAllByRole('button', { name: /^Enlarge: / });
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Enlarge: The guest list', 'Enlarge: The seating plan', 'Enlarge: Your invitation, as you make it', 'Enlarge: Their own invitation', 'Enlarge: A reply in a minute', 'Enlarge: The night before']);
-    fireEvent.click(buttons[0]!);
-    const big = tour.querySelector('dialog[open] img')!;
-    expect(big).toHaveAttribute('src', '/marketing/tour-guests-1280.webp');
-    fireEvent.click(within(tour.querySelector('dialog[open]') as HTMLElement).getByRole('button', { name: 'Close' }));
-    expect(tour.querySelector('dialog[open]')).toBeNull();
-    fireEvent.click(buttons[5]!);
-    expect(tour.querySelector('dialog[open] img')).toHaveAttribute('src', '/marketing/tour-guide-780.webp');
-  });
-
-  it('sales-02: how it works, the tour (couples, guests, vendors coming soon), what’s included beside the sample, questions with privacy, and a last call', () => {
+  it('Sentinel, 1 Jan: every walkthrough and guest picture can be opened full size (readable on a phone), and closed again', () => {
     const { container } = page();
     const how = container.querySelector('#how-it-works') as HTMLElement;
-    expect(within(how).getAllByRole('listitem')).toHaveLength(6);
-    const tour = container.querySelector('#tour') as HTMLElement;
-    const titles = within(tour).getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
-    for (const t of ['Invitations', 'RSVPs', 'Guest list', 'Save the date', 'Seating', 'Money', 'Planner', 'Signs and cards', 'Private vows', 'Their own invitation', 'A reply in a minute', 'The night before', 'Enquiries', 'Itemised quotes', 'Video calls', 'Your profile’s look']) expect(titles).toContain(t);
-    // Vendors: marked coming soon, to the waitlist.
-    const vendors = within(tour).getByRole('heading', { name: 'For wedding vendors' }).parentElement!;
-    expect(vendors.textContent).toMatch(/Coming soon/i);
-    expect(within(tour).getByRole('link', { name: /join the waitlist/ })).toHaveAttribute('href', '#vendors');
-    // Real captures of the sample, sized (no jump), lazy.
-    for (const img of tour.querySelectorAll('img')) {
-      expect(img.getAttribute('src')).toMatch(/^\/marketing\/(tour|sales)-[a-z-]+-(390|640)\.webp$/);
-      expect(img).toHaveAttribute('loading', 'lazy');
-      expect(img.getAttribute('width')).toBeTruthy();
-    }
+    // Each pictured step: the phone's screen (shown on a phone) and the computer's (shown on a computer).
+    const buttons = within(how).getAllByRole('button', { name: /^Enlarge: / });
+    expect(buttons).toHaveLength(14);
+    const guests = buttons.filter((b) => b.getAttribute('aria-label') === 'Enlarge: Manage the guest list');
+    expect(guests).toHaveLength(2);
+    fireEvent.click(guests[1]!);
+    expect(how.querySelector('dialog[open] img')).toHaveAttribute('src', '/marketing/journey-guests-1280.webp');
+    fireEvent.click(within(how.querySelector('dialog[open]') as HTMLElement).getByRole('button', { name: 'Close' }));
+    expect(how.querySelector('dialog[open]')).toBeNull();
+    fireEvent.click(guests[0]!);
+    expect(how.querySelector('dialog[open] img')).toHaveAttribute('src', '/marketing/journey-guests-780.webp');
+    const strip = container.querySelector('#guests') as HTMLElement;
+    const views = within(strip).getAllByRole('button', { name: /^Enlarge: / });
+    expect(views.map((b) => b.getAttribute('aria-label'))).toEqual(['Enlarge: Their own invitation', 'Enlarge: A reply in a minute', 'Enlarge: The night before']);
+    fireEvent.click(views[2]!);
+    expect(strip.querySelector('dialog[open] img')).toHaveAttribute('src', '/marketing/tour-guide-780.webp');
+  });
+
+  it('sales-03: the walkthrough’s words, for guests, what’s included beside the sample, vendors, questions with privacy, and a last call', () => {
+    const { container } = page();
+    const how = container.querySelector('#how-it-works') as HTMLElement;
+    // Sentinel, sales-02: save the dates are ticked off as each one arrives.
+    expect(how.textContent).toContain('tick off each invitation as each one arrives.');
+    // Only what's live: no plus-ones, no photo uploads, no texting claimed in the walkthrough.
+    expect(how.textContent).not.toMatch(/plus-one|plus one|\+1|upload|photo wall|by text\b/i);
+    // For guests: no app, no account, their own link.
+    const strip = container.querySelector('#guests') as HTMLElement;
+    expect(within(strip).getByRole('heading', { level: 2 })).toHaveTextContent('Nothing to download, nothing to sign up to.');
+    expect(within(strip).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Their own invitation', 'A reply in a minute', 'The night before']);
     // What's included: the sample beside your wedding; 12 months; no new price wording.
     const inc = container.querySelector('#included') as HTMLElement;
     expect(within(inc).getByRole('columnheader', { name: 'The sample' })).toBeInTheDocument();
@@ -145,10 +197,11 @@ describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () =>
     // "Everything in it", with texting coming soon said right under it (Sentinel and Nick, 1 Jan).
     expect(within(inc).getByRole('heading', { level: 2 }).textContent).toBe('One payment, everything in it.');
     expect(within(inc).getByRole('heading', { level: 2 }).nextElementSibling!.textContent).toMatch(/^Texting your guests is coming soon\. Until then, send invitations from your own phone or by email, free\./);
-    // Sentinel, 1 Jan: vendors pay nothing; their couples get the 10% off.
-    expect(document.body.textContent).toContain('Your couples get 10% off with your partner code. You pay nothing.');
+    // Sentinel, 1 Jan: vendors pay nothing; their couples get the 10% off. The waitlist: coming soon.
+    const band = container.querySelector('#vendors') as HTMLElement;
+    expect(band.textContent).toContain('Your couples get 10% off with your partner code. You pay nothing.');
     expect(document.body.textContent).not.toMatch(/(vendors|you) get 10% off/i);
-    expect(document.body.textContent).toContain('tick off each invitation as each one arrives.');
+    expect(band.textContent).toMatch(/Coming soon/);
     // Questions: privacy in plain words, linking to /privacy.
     const q = container.querySelector('#questions') as HTMLElement;
     expect(within(q).getByText('Is our information private?')).toBeInTheDocument();
@@ -161,6 +214,8 @@ describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () =>
     const text = container.textContent ?? '';
     expect(text).not.toMatch(/\breviews?\b|testimonial|★|\d[\d,]* couples|trusted by|\brated\b|5 stars/i);
     expect(text).not.toMatch(/assistant|AI planner/i);
+    // No stock: every photo is our own (the AI-made two say so), the rest are real captures of the sample.
+    for (const img of container.querySelectorAll('img')) expect(img.getAttribute('src') ?? '').toMatch(/^(\/marketing\/(sales|journey|tour)-|data:)/);
     expect(text).not.toMatch(/ABN|62\s?989/);
   });
 

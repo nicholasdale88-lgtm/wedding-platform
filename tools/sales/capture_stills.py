@@ -109,6 +109,7 @@ def main():
     ap.add_argument('--base', default='https://wedding-platform-nd.pages.dev')
     ap.add_argument('--chrome', default='')
     ap.add_argument('--tour', action='store_true')
+    ap.add_argument('--journey', action='store_true')
     a = ap.parse_args()
     port = 9333
     profile = tempfile.mkdtemp(prefix='yl-capture-')
@@ -161,6 +162,8 @@ def main():
 
         if a.tour:
             return tour(ws, go, js, shot_as, a.base)
+        if a.journey:
+            return journey(ws, go, js, shot_as, a.base)
         # 1. The invitation, opened by a tap on the seal (the card in full view).
         go(f'{a.base}/demo?embed=1&sales=1', 5)
         tap(W / 2, H / 2)
@@ -196,6 +199,36 @@ def tour(ws, go, js, shot_as, base):
     for name, path in (('tour-guests', 'guests'), ('tour-seating', 'seating'), ('tour-editor', 'pages')):
         go(f'{base}/admin/demo/wedding/{path}', 7)
         js('document.querySelectorAll(\'[role=region][aria-label="Sample wedding"]\').forEach(e => e.style.visibility = "hidden")')
+        shot_as(name, (640, 1280))
+
+
+def journey(ws, go, js, shot_as, base):
+    """The walkthrough's stills (sales-03): each step's screen in the sample, on a phone (390 x 844, 2x) and on a
+    computer (1280 x 800). journey-<step>-390/780 (phone) and -640/1280 (computer). Only the sample."""
+    hide = ('document.querySelectorAll(\'[role=region][aria-label="Sample wedding"],[data-sample-banner],[data-music],button[aria-label^=Music]\')'
+            '.forEach(e => e.style.visibility = "hidden")')
+    steps = (
+        ('journey-home', '/admin/demo/wedding/overview', 7),
+        ('journey-editor', '/admin/demo/wedding/pages', 8),
+        ('journey-meals', '/admin/demo/wedding/dietary', 7),
+        ('journey-guests', '/admin/demo/wedding/guests', 7),
+        ('journey-seating', '/admin/demo/wedding/seating', 8),
+        ('journey-print', '/demo/seating-pdf', 6),
+        ('journey-thanks', '/demo/thanks', 7),
+    )
+    go(f'{base}/admin/demo/wedding/overview', 2)
+    js("localStorage.setItem('yl.trial','1')")
+    for name, path, wait in steps:
+        go(f'{base}{path}', wait)
+        js(hide)
+        time.sleep(0.5)
+        shot_as(name, (W, W * SCALE))
+    ws.call('Emulation.setDeviceMetricsOverride', width=1280, height=800, deviceScaleFactor=1, mobile=False)
+    ws.call('Emulation.setTouchEmulationEnabled', enabled=False)
+    for name, path, wait in steps:
+        go(f'{base}{path}', wait)
+        js(hide)
+        time.sleep(0.5)
         shot_as(name, (640, 1280))
 
 

@@ -16,6 +16,8 @@ export interface Site {
   partnersPage?: boolean;
   /** Vendors' partner codes are checked at checkout (send-22; off by default, on in the samples). */
   partnerCodes?: boolean;
+  /** Paying by card is switched on (Stripe set up on the live site). False: the front page says so, calmly. */
+  payments?: boolean;
 }
 let cache: Promise<Site | null> | null = null;
 /** The public settings, fetched once per visit (null when they can't be read). */

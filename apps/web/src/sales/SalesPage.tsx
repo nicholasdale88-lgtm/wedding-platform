@@ -7,18 +7,16 @@ import { Link, useNavigate } from 'react-router-dom';
 import { gstWords, PLAN_PRICE_AUD } from '@wp/shared';
 import { rememberRef, useSite } from '../lib/site';
 import { Wordmark } from './Art';
-import { sealBadge } from './Stills';
-import { CLOSED_STILL } from './PhoneFrame';
-import { SAMPLE } from './sample';
 import { VendorWaitlist } from './VendorWaitlist';
 import { TOKENS } from './tokens';
 import { BRAND } from './brand';
 
 /**
  * The front page (/), send-22: the sales page as sales-concept-v4 (docs/specs/sales), with v5's vendor band.
- * Short on purpose (about 3.5 phone screens): the couple at full bleed with one line, the real invitation and
- * three steps, one price card with the one filled button, the vendors' plum band (a waitlist: vendor accounts
- * are coming soon) and the footer. Nothing floats, nothing moves by itself, no countdowns or urgency.
+ * sales-03 (Nick, 1 Jan: walk a couple through what it does): the couple at full bleed with one line and what The Yes
+ * List is, a numbered walkthrough of a couple's journey with the sample's real screens, a strip for guests, one
+ * price card with the one filled button and what's included, the vendors' plum band (a waitlist: vendor accounts
+ * are coming soon), questions with the privacy summary, a last call and the footer. Nothing floats, nothing moves by itself, no countdowns or urgency.
  * Only what's live is claimed. The price comes from the shared config, the same one checkout charges.
  * Photos: our own originals (gfx/sales-v3, AI-generated, labelled so), as AVIF and WebP; the hero is
  * preloaded (functions/_middleware.ts), everything below it loads lazily. The phones are real captures of
@@ -98,45 +96,6 @@ function Phone({ src, still, alt, w, sizes = w }: { src?: string; still?: string
   );
 }
 
-const STEPS: { n: string; line: string; src?: string; still?: string; alt: string }[] = [
-  { n: '1', line: 'Each guest gets their own invite.', still: CLOSED_STILL, alt: `The sample invitation, closed: a sealed envelope for ${SAMPLE.couple}` },
-  { n: '2', line: 'They RSVP on their phone.', src: 'sales-step-rsvp', alt: 'The reply on the sample invitation: yes or sorry, a note, and Send RSVP' },
-  { n: '3', line: 'Replies land on your list.', src: 'sales-step-list', alt: 'The sample couple’s guest list: 50 guests on 30 invitations, who’s coming and who’s still to reply' },
-];
-
-function Steps({ w, numeral, line, className }: { w: string; numeral: string; line: string; className: string }) {
-  return (
-    <ol className={`m-0 p-0 list-none grid grid-cols-3 w-full ${className}`}>
-      {STEPS.map((s) => (
-        <li key={s.n} className="flex flex-col items-center gap-2 sm:gap-3 text-center">
-          <Phone src={s.src} still={s.still} alt={s.alt} w={w} />
-          <span className={`italic leading-none ${numeral}`} style={{ fontFamily: serif, color: WINE }}>
-            {s.n}
-          </span>
-          <span className={`leading-[1.3] ${line}`} style={{ fontFamily: serif, color: INK }}>
-            {s.line}
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/**
- * The expanded front page (Forge, 31 Dec: "Also sales page needs to be expanded"), after the invitation and its three
- * steps: how it works, a tour of what's in it (for the two of you, for your guests, and for vendors, coming soon),
- * what the one payment includes beside the free-to-look sample, questions (privacy among them), and a last call to
- * start. Only what's live on main; real captures of the sample (Harriet & Theo, made-up guests), never stock.
- */
-const HOW: { title: string; line: string }[] = [
-  { title: 'Start your wedding', line: 'Your names, the date (or “to be set”) and about how many guests. Set everything up before you pay.' },
-  { title: 'Make the invitation yours', line: 'Pick a design, then change the words, the colours, the seal and the photo.' },
-  { title: 'Add your guests', line: 'Type them in, or bring in a spreadsheet or your phone’s contacts. Households stay together on one invitation.' },
-  { title: 'Send each guest their link', line: 'From your own phone, by email, or by text. Each link opens only that guest’s invitation.' },
-  { title: 'Watch the replies arrive', line: 'Who’s coming to each event, meals, dietary needs and messages, on one list.' },
-  { title: 'Seat them, and plan the day', line: 'The seating plan, your budget, a checklist counted back from your date, and signs to print.' },
-];
-
 /**
  * Tap to enlarge (Sentinel, 1 Jan: the tour's pictures were too small to read at 375 and 390px): the picture is a
  * button that opens it full size in a dialog, scrollable both ways on a phone, with a 44px Close (Esc closes too).
@@ -201,11 +160,11 @@ function Screen({ src, alt }: { src: string; alt: string }) {
   return (
     <span className="block w-full rounded-[12px] overflow-hidden border border-[#e5d6cb] bg-[#f6f0e2] shadow-[0_18px_40px_rgba(46,36,48,.12)]" data-screen-frame>
       <picture>
-        <source type="image/avif" srcSet={`/marketing/${src}-640.avif 640w, /marketing/${src}-1280.avif 1280w`} sizes="(max-width: 767px) 92vw, 560px" />
+        <source type="image/avif" srcSet={`/marketing/${src}-640.avif 640w, /marketing/${src}-1280.avif 1280w`} sizes="(max-width: 1023px) 92vw, 600px" />
         <img
           src={`/marketing/${src}-640.webp`}
           srcSet={`/marketing/${src}-640.webp 640w, /marketing/${src}-1280.webp 1280w`}
-          sizes="(max-width: 767px) 92vw, 560px"
+          sizes="(max-width: 1023px) 92vw, 600px"
           alt={alt}
           width={1280}
           height={800}
@@ -218,54 +177,117 @@ function Screen({ src, alt }: { src: string; alt: string }) {
   );
 }
 
-const COUPLE_FEATURES: { title: string; line: string }[] = [
-  { title: 'Invitations', line: 'An opening envelope, sealed with your initials, in your design’s colours and words. One for each household.' },
-  { title: 'RSVPs', line: 'Guests reply on their phone, for each event they’re invited to, with meals and dietary needs.' },
-  { title: 'Guest list', line: 'Who’s coming, who’s still to reply and who’s missing a mobile or email, with seats and dietary needs beside them.' },
-  { title: 'Save the date', line: 'Switch on save the date cards and tick off each invitation as each one arrives.' },
-  { title: 'Seating', line: 'Tables in your room, guests dragged to their seats or auto-seated, and checks on who should sit together.' },
-  { title: 'Money', line: 'Your budget, the totals first, then every line grouped by category.' },
-  { title: 'Planner', line: 'A checklist counted back from your date, and your vendors and their quotes in one place.' },
-  { title: 'Signs and cards', line: 'Welcome signs, table numbers, menus and place cards in your invitation’s colours, ready to print.' },
-  { title: 'Private vows', line: 'Write your vows here. Mark them private and only you can read them, not even your partner.' },
-];
-const GUEST_VIEWS: { src: string; title: string; line: string; alt: string }[] = [
-  { src: 'sales-invite-open', title: 'Their own invitation', line: 'Opened from their link, with their names on it.', alt: 'The sample invitation, opened: Dear Harriet & Theo, you are invited to celebrate the wedding of Harriet Lane and Theo Marsh, Saturday 20 March 2027, Hunter Valley' },
-  { src: 'sales-step-rsvp', title: 'A reply in a minute', line: 'Yes or sorry for each event, meals and a note.', alt: 'The reply on the sample invitation: yes or sorry, a note, and Send RSVP' },
-  { src: 'tour-guide', title: 'The night before', line: 'When to arrive, the times of the day, and their table.', alt: 'The sample night-before guide: Saturday 20 March 2027, arrive 1:30pm, vows 2pm, reception 5:30pm, table 3' },
-];
-const VENDOR_FEATURES: { title: string; line: string }[] = [
-  { title: 'Enquiries', line: 'Quote requests from couples, with their date, guest count and venue.' },
-  { title: 'Itemised quotes', line: 'A price broken into lines that add up to the total, with a deposit.' },
-  { title: 'Video calls', line: 'Send a Google Meet, Microsoft Teams or Zoom link with a day and time.' },
-  { title: 'Your profile’s look', line: 'Your colours, a cover photo and a layout for your public page.' },
+/**
+ * The walkthrough (Nick, 1 Jan, sales-03): a couple's journey, step by step, each with one plain line on what it does
+ * and why it helps, and the real screen from the sample wedding (Harriet & Theo, made-up guests), on a phone or a
+ * computer as the visitor has. Only what's live on main. Steps the sample can't show (it has no money, vendors or
+ * planner to try) say so instead of a picture.
+ */
+const JOURNEY: { title: string; line: string; phone?: string; desk?: string; alt?: string }[] = [
+  {
+    title: 'Create your wedding',
+    line: 'Your names, the date (or “to be set”) and about how many guests. Home then shows who’s replied and the next three things to do, so nothing slips.',
+    phone: 'journey-home',
+    desk: 'journey-home',
+    alt: 'The sample couple’s Home: 43 guests coming, 5 still to reply, 2 can’t come, and the next three things to do',
+  },
+  {
+    title: 'Design and send your invitations',
+    line: 'Pick a design, then make the words, colours, seal and photo yours. Switch on save the dates and tick off each invitation as each one arrives. Each guest gets their own link, sent from your phone or by email.',
+    phone: 'sales-invite-open',
+    desk: 'journey-editor',
+    alt: 'The sample invitation: the editor on a computer with a phone preview, and the opened invitation on a phone, for Harriet Lane and Theo Marsh, Saturday 20 March 2027',
+  },
+  {
+    title: 'Guests RSVP',
+    line: 'Each guest replies on their phone, for everyone on their invitation and every event they’re asked to, with meals and dietary needs. No app and no account, and the caterer’s list builds itself.',
+    phone: 'sales-step-rsvp',
+    desk: 'journey-meals',
+    alt: 'The reply on the sample invitation (yes or sorry, a note, Send RSVP), and the sample’s meals and allergies for the caterer',
+  },
+  {
+    title: 'Manage the guest list',
+    line: 'Who’s coming, who’s still to reply and who’s missing a mobile or email, on one list. Households stay together, and guests come in from a spreadsheet or your phone’s contacts.',
+    phone: 'journey-guests',
+    desk: 'journey-guests',
+    alt: 'The sample guest list: 50 guests on 30 invitations, who’s attending and who’s still to reply',
+  },
+  {
+    title: 'Plan the seating',
+    line: 'Lay out your tables, drag guests to their seats or fill the gaps with auto-seat, and see who should sit together before you publish it.',
+    phone: 'journey-seating',
+    desk: 'journey-seating',
+    alt: 'The sample seating plan: 33 of 48 guests seated across six round tables and a bridal table, with rules and checks',
+  },
+  { title: 'Money and budget', line: 'Your budget with the totals first, then every line by category, and payments with a reminder before each one is due.' },
+  { title: 'Your vendors', line: 'Every vendor in one place: their quotes side by side, contracts and arrival times, and a contact sheet for the day.' },
+  { title: 'Planner and checklists', line: 'A month-by-month checklist that’s already filled in, counted back from your date, so you always know what’s next.' },
+  {
+    title: 'Signs and cards for the day',
+    line: 'Welcome signs, table numbers, menus and place cards in your invitation’s colours, ready to print, and the seating plan for your caterer.',
+    phone: 'journey-print',
+    desk: 'journey-print',
+    alt: 'The sample seating plan as printed for the caterer: 57 of 59 guests seated, 6 tables, 17 dietary needs, 3 serious allergies, and the room',
+  },
+  {
+    title: 'After the wedding',
+    line: 'A thank-you page for your guests in your own words. Your wedding stays open for 12 months after the day, so there’s time for the thank-yous.',
+    phone: 'journey-thanks',
+    desk: 'journey-thanks',
+    alt: 'The sample thank-you page: Thank you, dear Harriet & Theo, with love from the couple',
+  },
 ];
 
-function HowItWorks() {
+function Journey() {
   return (
     <section id="how-it-works" aria-labelledby="how-title" className="px-4 py-12 sm:px-[64px] sm:py-[72px]" style={{ background: IVORY }}>
-      <div className="max-w-[1152px] mx-auto flex flex-col items-center gap-8 sm:gap-10">
-        <div className="flex flex-col items-center gap-3 text-center max-w-[640px]">
+      <div className="max-w-[1152px] mx-auto flex flex-col gap-10 sm:gap-14">
+        <div className="flex flex-col items-center gap-3 text-center max-w-[680px] mx-auto">
           <Eyebrow both>How it works</Eyebrow>
           <h2 id="how-title" className="m-0 text-[34px] sm:text-[44px] leading-[1.1] font-light" style={{ fontFamily: serif, color: INK }}>
-            From <em className="italic" style={{ color: WINE }}>yes</em> to the day, in six steps.
+            From <em className="italic" style={{ color: WINE }}>yes</em> to the day, step by step.
           </h2>
+          <p className="m-0 text-[15px] leading-[1.6]" style={{ color: SOFT }}>
+            Real screens from the sample wedding. Every name in them is made up.
+          </p>
         </div>
-        <ol className="m-0 p-0 list-none w-full grid gap-4 sm:grid-cols-2 lg:grid-cols-3 sm:gap-5">
-          {HOW.map((s, i) => (
-            <li key={s.title} className="flex gap-4 items-start rounded-[16px] border px-5 py-5 min-w-0" style={{ background: PAPER, borderColor: '#ecdcd3' }}>
-              <span aria-hidden className="flex-none w-[44px] h-[44px] rounded-full inline-flex items-center justify-center text-[22px] italic" style={{ fontFamily: serif, color: WINE, border: `1px solid ${GOLD}` }}>
-                {i + 1}
-              </span>
-              <span className="flex flex-col gap-1 min-w-0">
-                <h3 className="m-0 text-[22px] leading-[1.2] font-normal" style={{ fontFamily: serif, color: INK }}>
-                  <span className="sr-only">Step {i + 1}: </span>
-                  {s.title}
-                </h3>
-                <span className="text-[14.5px] leading-[1.6]" style={{ color: INK }}>
-                  {s.line}
+        <ol className="m-0 p-0 list-none flex flex-col gap-10 sm:gap-14">
+          {JOURNEY.map((s, i) => (
+            <li key={s.title} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,600px)] lg:gap-12 lg:items-center min-w-0" data-step={i + 1}>
+              <div className="flex gap-4 items-start min-w-0">
+                <span aria-hidden className="flex-none w-[44px] h-[44px] rounded-full inline-flex items-center justify-center text-[22px] italic" style={{ fontFamily: serif, color: WINE, border: `1px solid ${GOLD}` }}>
+                  {i + 1}
                 </span>
-              </span>
+                <span className="flex flex-col gap-2 min-w-0">
+                  <h3 className="m-0 text-[24px] sm:text-[28px] leading-[1.2] font-normal" style={{ fontFamily: serif, color: INK }}>
+                    <span className="sr-only">Step {i + 1}: </span>
+                    {s.title}
+                  </h3>
+                  <p className="m-0 text-[15px] leading-[1.6]" style={{ color: INK }}>
+                    {s.line}
+                  </p>
+                  {!s.desk && (
+                    <p className="m-0 text-[14px] leading-[1.5]" style={{ color: SOFT }}>
+                      The sample doesn’t have this one to try: it’s there when you start your own wedding.
+                    </p>
+                  )}
+                </span>
+              </div>
+              {s.desk && s.phone && s.alt && (
+                <div className="min-w-0">
+                  {/* A phone sees the phone's screen, a computer the computer's: each loads only when it's shown. */}
+                  <div className="sm:hidden flex justify-center">
+                    <Enlarge label={s.title} big={`/marketing/${s.phone}-780.webp`} alt={s.alt} wide={false}>
+                      <Phone src={s.phone} alt={s.alt} w="min(260px, 68vw)" sizes="(max-width: 639px) 68vw, 260px" />
+                    </Enlarge>
+                  </div>
+                  <div className="hidden sm:block">
+                    <Enlarge label={s.title} big={`/marketing/${s.desk}-1280.webp`} alt={s.alt} wide>
+                      <Screen src={s.desk} alt={s.alt} />
+                    </Enlarge>
+                  </div>
+                </div>
+              )}
             </li>
           ))}
         </ol>
@@ -274,106 +296,41 @@ function HowItWorks() {
   );
 }
 
-function Tour() {
-  const card = 'rounded-[16px] border px-5 py-5 flex flex-col gap-1 min-w-0';
+const GUEST_VIEWS: { src: string; title: string; line: string; alt: string }[] = [
+  { src: 'sales-invite-open', title: 'Their own invitation', line: 'Opened from their link, with their names on it.', alt: 'The sample invitation, opened: Dear Harriet & Theo, you are invited to celebrate the wedding of Harriet Lane and Theo Marsh, Saturday 20 March 2027, Hunter Valley' },
+  { src: 'sales-step-rsvp', title: 'A reply in a minute', line: 'Yes or sorry for each event, meals and a note.', alt: 'The reply on the sample invitation: yes or sorry, a note, and Send RSVP' },
+  { src: 'tour-guide', title: 'The night before', line: 'When to arrive, the times of the day, and their table.', alt: 'The sample night-before guide: Saturday 20 March 2027, arrive 1:30pm, vows 2pm, reception 5:30pm, table 3' },
+];
+
+/** For guests (sales-03): a short strip, what a guest sees, on their phone. */
+function ForGuests() {
   return (
-    <section id="tour" aria-labelledby="tour-title" className="px-4 py-12 sm:px-[64px] sm:py-[72px]" style={{ background: PAPER }}>
-      <div className="max-w-[1152px] mx-auto flex flex-col gap-12 sm:gap-16">
-        <div className="flex flex-col items-center gap-3 text-center max-w-[680px] mx-auto">
-          <Eyebrow both>What’s in it</Eyebrow>
-          <h2 id="tour-title" className="m-0 text-[34px] sm:text-[44px] leading-[1.1] font-light" style={{ fontFamily: serif, color: INK }}>
-            Everything for the wedding, <em className="italic" style={{ color: WINE }}>in one place.</em>
+    <section id="guests" aria-labelledby="for-guests" className="px-4 py-12 sm:px-[64px] sm:py-[64px]" style={{ background: PAPER }}>
+      <div className="max-w-[1152px] mx-auto flex flex-col items-center gap-6 sm:gap-8">
+        <div className="flex flex-col items-center gap-3 text-center max-w-[640px]">
+          <Eyebrow both>For your guests</Eyebrow>
+          <h2 id="for-guests" className="m-0 text-[32px] sm:text-[40px] leading-[1.1] font-light" style={{ fontFamily: serif, color: INK }}>
+            Nothing to download, <em className="italic" style={{ color: WINE }}>nothing to sign up to.</em>
           </h2>
           <p className="m-0 text-[15px] leading-[1.6]" style={{ color: SOFT }}>
-            Real screens from the sample wedding. Every name in them is made up.
+            Each guest opens their own link on their phone, and sees only their own invitation.
           </p>
         </div>
-
-        <div className="flex flex-col gap-6" aria-labelledby="tour-couple">
-          <h3 id="tour-couple" className="m-0 text-[28px] sm:text-[32px] leading-[1.15] font-normal" style={{ fontFamily: serif, color: INK }}>
-            For the two of you
-          </h3>
-          <div className="grid gap-5 md:grid-cols-3">
-            <figure className="m-0 flex flex-col gap-2 min-w-0">
-              <Enlarge label="The guest list" big="/marketing/tour-guests-1280.webp" alt="The sample couple’s guest list on a computer: 50 guests on 30 invitations, who’s attending and who’s still to reply" wide>
-                <Screen src="tour-guests" alt="The sample couple’s guest list on a computer: 50 guests on 30 invitations, who’s attending and who’s still to reply" />
+        <ul className="m-0 p-0 list-none grid grid-cols-3 gap-3 sm:gap-8 w-full max-w-[760px]">
+          {GUEST_VIEWS.map((g) => (
+            <li key={g.src} className="flex flex-col items-center gap-2 text-center min-w-0">
+              <Enlarge label={g.title} big={`/marketing/${g.src}-780.webp`} alt={g.alt} wide={false}>
+                <Phone src={g.src} alt={g.alt} w="min(200px, 28vw)" sizes="(max-width: 639px) 28vw, 200px" />
               </Enlarge>
-              <figcaption className="text-[14px] leading-[1.5]" style={{ color: SOFT }}>The guest list</figcaption>
-            </figure>
-            <figure className="m-0 flex flex-col gap-2 min-w-0">
-              <Enlarge label="The seating plan" big="/marketing/tour-seating-1280.webp" alt="The sample seating plan: 33 of 48 guests seated across seven round tables and a bridal table, with rules and checks beside it" wide>
-                <Screen src="tour-seating" alt="The sample seating plan: 33 of 48 guests seated across seven round tables and a bridal table, with rules and checks beside it" />
-              </Enlarge>
-              <figcaption className="text-[14px] leading-[1.5]" style={{ color: SOFT }}>The seating plan</figcaption>
-            </figure>
-            <figure className="m-0 flex flex-col gap-2 min-w-0">
-              <Enlarge label="Your invitation, as you make it" big="/marketing/tour-editor-1280.webp" alt="The sample invitation editor: design, the essentials, extras and every word guests read, with a phone preview" wide>
-                <Screen src="tour-editor" alt="The sample invitation editor: design, the essentials, extras and every word guests read, with a phone preview" />
-              </Enlarge>
-              <figcaption className="text-[14px] leading-[1.5]" style={{ color: SOFT }}>Your invitation, as you make it</figcaption>
-            </figure>
-          </div>
-          <ul className="m-0 p-0 list-none grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {COUPLE_FEATURES.map((f) => (
-              <li key={f.title} className={card} style={{ background: IVORY, borderColor: '#ecdcd3' }}>
-                <h4 className="m-0 text-[21px] leading-[1.2] font-normal" style={{ fontFamily: serif, color: INK }}>
-                  {f.title}
-                </h4>
-                <p className="m-0 text-[14.5px] leading-[1.6]" style={{ color: INK }}>
-                  {f.line}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="flex flex-col gap-6" aria-labelledby="tour-guests">
-          <h3 id="tour-guests" className="m-0 text-[28px] sm:text-[32px] leading-[1.15] font-normal" style={{ fontFamily: serif, color: INK }}>
-            For your guests
-          </h3>
-          <p className="m-0 -mt-3 text-[15px] leading-[1.6]" style={{ color: SOFT }}>
-            No app and no account: each guest opens their own link on their phone.
-          </p>
-          <ul className="m-0 p-0 list-none grid grid-cols-3 gap-3 sm:gap-8 max-w-[760px]">
-            {GUEST_VIEWS.map((g) => (
-              <li key={g.src} className="flex flex-col items-center gap-2 text-center min-w-0">
-                <Enlarge label={g.title} big={`/marketing/${g.src}-780.webp`} alt={g.alt} wide={false}>
-                  <Phone src={g.src} alt={g.alt} w="min(200px, 28vw)" sizes="(max-width: 639px) 28vw, 200px" />
-                </Enlarge>
-                <h4 className="m-0 mt-1 text-[17px] sm:text-[20px] leading-[1.25] font-normal" style={{ fontFamily: serif, color: INK }}>
-                  {g.title}
-                </h4>
-                <p className="m-0 hidden sm:block text-[14px] leading-[1.5]" style={{ color: SOFT }}>
-                  {g.line}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="flex flex-col gap-6" aria-labelledby="tour-vendors">
-          <div className="flex flex-wrap items-center gap-3">
-            <h3 id="tour-vendors" className="m-0 text-[28px] sm:text-[32px] leading-[1.15] font-normal" style={{ fontFamily: serif, color: INK }}>
-              For wedding vendors
-            </h3>
-            <SoonTag />
-          </div>
-          <ul className="m-0 p-0 list-none grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {VENDOR_FEATURES.map((f) => (
-              <li key={f.title} className={card} style={{ background: IVORY, borderColor: '#ecdcd3' }}>
-                <h4 className="m-0 text-[21px] leading-[1.2] font-normal" style={{ fontFamily: serif, color: INK }}>
-                  {f.title}
-                </h4>
-                <p className="m-0 text-[14.5px] leading-[1.6]" style={{ color: INK }}>
-                  {f.line}
-                </p>
-              </li>
-            ))}
-          </ul>
-          <a href="#vendors" className="self-start inline-flex items-center min-h-[44px] text-[15px] font-semibold underline underline-offset-[5px]" style={{ color: PLUM }}>
-            Vendor accounts are coming soon: join the waitlist
-          </a>
-        </div>
+              <h3 className="m-0 mt-1 text-[17px] sm:text-[20px] leading-[1.25] font-normal" style={{ fontFamily: serif, color: INK }}>
+                {g.title}
+              </h3>
+              <p className="m-0 hidden sm:block text-[14px] leading-[1.5]" style={{ color: SOFT }}>
+                {g.line}
+              </p>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );
@@ -518,7 +475,7 @@ function LastCall() {
           Your guests are waiting <em className="italic" style={{ color: GOLD_ON_PLUM }}>to say yes.</em>
         </h2>
         <p className="m-0 text-[15px] leading-[1.6]" style={{ color: CREAM_TEXT }}>
-          Set up your wedding today and pay once, when you’re ready to send.
+          Set up your wedding, look around as much as you like, and pay once, when you’re ready to send.
         </p>
         <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
           <Link to="/start" className="inline-flex items-center justify-center w-full sm:w-[240px] h-[52px] rounded-full no-underline text-[16px] font-semibold" style={{ background: GOLD_ON_PLUM, color: PLUM_DEEP }}>
@@ -810,55 +767,34 @@ export function SalesPage() {
                 top, under the header, held at .78 for the header's 72px then fading out by 140px, so its cream words and
                 the gold Yes are 4.5:1 or better over the brightest sky at every width (tools/sales/header_contrast.py;
                 DESIGN_DEVIATIONS H1). */}
-            <span aria-hidden data-header-veil={HEADER_VEIL} className="absolute inset-0 hidden sm:block" style={{ background: `linear-gradient(90deg, ${PLUM_DEEP} 0%, rgba(46,29,40,.9) 30%, rgba(46,29,40,.55) 48%, rgba(46,29,40,0) 66%), ${HEADER_VEIL}` }} />
-            <span aria-hidden data-header-veil={HEADER_VEIL} className="absolute inset-0 sm:hidden" style={{ background: `linear-gradient(0deg, ${PLUM_DEEP} 0%, rgba(46,29,40,.94) 30%, rgba(46,29,40,.6) 46%, rgba(46,29,40,0) 64%), ${HEADER_VEIL}` }} />
+            <span aria-hidden data-header-veil={HEADER_VEIL} className="absolute inset-0 hidden sm:block" style={{ background: `linear-gradient(90deg, ${PLUM_DEEP} 0%, rgba(46,29,40,.9) 30%, rgba(46,29,40,.64) 48%, rgba(46,29,40,0) 68%), ${HEADER_VEIL}` }} />
+            <span aria-hidden data-header-veil={HEADER_VEIL} className="absolute inset-0 sm:hidden" style={{ background: `linear-gradient(0deg, ${PLUM_DEEP} 0%, rgba(46,29,40,.94) 40%, rgba(46,29,40,.8) 52%, rgba(46,29,40,.45) 62%, rgba(46,29,40,0) 76%), ${HEADER_VEIL}` }} />
             {/* Wider than 1,280 the photo isn't enlarged: its edges fade into the plum. */}
             <span aria-hidden className="absolute inset-y-0 right-0 w-[80px] hidden min-[1281px]:block" style={{ background: `linear-gradient(90deg, rgba(46,29,40,0), ${PLUM_DEEP})` }} />
           </div>
           {/* Placed from the top (not the bottom) at every width: when the headline's font arrives after the first paint
               on a slow phone, the words reflow downwards and nothing above them moves (no layout shift). */}
-          <div className="absolute z-[2] inset-x-0 top-[462px] min-[376px]:top-[466px] sm:top-[218px]" style={words}>
+          <div className="absolute z-[2] inset-x-0 top-[340px] min-[376px]:top-[344px] sm:top-[196px]" style={words}>
             <div className="max-w-[1280px] mx-auto px-6 sm:px-[64px] flex flex-col gap-4 sm:gap-6">
               <Eyebrow on="plum">Invitations · RSVPs · Seating</Eyebrow>
               <h1 id="hero-line" className="m-0 max-w-[640px] text-[44px] leading-[1.08] sm:text-[clamp(56px,6.25vw,80px)] sm:leading-[1.04] font-light" style={{ fontFamily: serif, color: IVORY }}>
                 {/* The concept's line breaks on a computer; a phone wraps where it fits. */}
                 Your wedding,<br className="hidden sm:inline" /> your people, all in<br className="hidden sm:inline" /> one <em className="italic font-light">beautiful</em> link.
               </h1>
+              {/* What The Yes List is, in one line, above the fold (Nick, 1 Jan). */}
+              <p className="m-0 max-w-[560px] text-[16px] sm:text-[19px] leading-[1.5]" style={{ color: CREAM_TEXT }} data-what-it-is>
+                {BRAND} is one place to plan your wedding: invitations and RSVPs, your guest list, seating, budget and planner.
+              </p>
             </div>
           </div>
           <AiCaption className="right-3 bottom-3 sm:right-[max(16px,calc(50%-624px))] sm:bottom-4" />
         </section>
 
-        {/* 3–4. The invitation, whole, beside its heading; then three steps in one row (no swiping). */}
-        <section aria-labelledby="your-invitation" className="px-4 sm:px-[64px] pt-12 pb-14 sm:pt-[72px] sm:pb-[72px]">
-          <div className="max-w-[1152px] mx-auto flex flex-col items-center gap-8 sm:grid sm:grid-cols-[minmax(0,340px)_minmax(0,1fr)] sm:items-center sm:gap-x-[56px] lg:gap-x-[72px]">
-            <div className="order-2 sm:order-none [--inv-w:min(300px,78vw)] sm:[--inv-w:min(340px,38vw)]">
-              <Phone
-                src="sales-invite-open"
-                alt="The sample invitation, opened: Dear Harriet & Theo, you are invited to celebrate the wedding of Harriet Lane and Theo Marsh, Saturday 20 March 2027, Hunter Valley"
-                w="var(--inv-w)"
-                sizes="(max-width: 639px) 300px, 340px"
-              />
-            </div>
-            <div className="order-1 sm:order-none flex flex-col items-center sm:items-start gap-8 w-full min-w-0">
-              <div className="flex flex-col items-center sm:flex-row sm:items-center gap-3 sm:gap-5 text-center sm:text-left" style={words}>
-                <img src={sealBadge('H & T', '#6e2a45')} alt="" aria-hidden width={64} height={64} className="w-[56px] h-[56px] sm:w-[64px] sm:h-[64px]" />
-                <div className="flex flex-col items-center sm:items-start gap-2">
-                  <Eyebrow>Your invitation</Eyebrow>
-                  <h2 id="your-invitation" className="m-0 text-[34px] sm:text-[44px] leading-[1.1] font-light" style={{ fontFamily: serif, color: INK }}>
-                    Sealed for every <em className="italic" style={{ color: WINE }}>guest.</em>
-                  </h2>
-                </div>
-              </div>
-              <Steps w="min(176px, 15vw)" numeral="text-[26px]" line="text-[17px] max-w-[170px]" className="hidden sm:grid gap-6 max-w-[600px]" />
-            </div>
-            <Steps w="min(108px, 28vw)" numeral="text-[22px]" line="text-[15px]" className="order-3 sm:hidden gap-3 max-w-[360px]" />
-          </div>
-        </section>
+        {/* 3. The walkthrough: a couple's journey in ten steps, with the sample's real screens (sales-03). */}
+        <Journey />
 
-        {/* How it works, and what's in it (sales-02). */}
-        <HowItWorks />
-        <Tour />
+        {/* 4. For guests: what they see, on their phone (sales-03). */}
+        <ForGuests />
 
         {/* 5–6. One price, on the stationery photo, and the one filled button. */}
         <section id="pricing" aria-labelledby="one-price" className="relative px-4 py-12 sm:py-[64px] overflow-hidden" style={{ background: '#efe6da' }}>
@@ -897,6 +833,12 @@ export function SalesPage() {
             <Link to="/start" className="mt-2 inline-flex items-center justify-center w-full sm:w-[260px] h-[52px] rounded-full no-underline text-[16px] font-semibold" style={{ background: PLUM, color: CREAM_TEXT }}>
               Start your wedding
             </Link>
+            {/* While card payments are off on the live site (Stripe not set up): said calmly, never as an error (sales-03). */}
+            {site?.payments === false && (
+              <p role="status" data-payments-off className="m-0 text-[14px] leading-[1.5] max-w-[420px]" style={{ color: INK }}>
+                Payments aren’t switched on yet. You can start your wedding and set everything up now, and pay once they are.
+              </p>
+            )}
             {/* The privacy clause (send-22). */}
             <p className="m-0 mt-1 text-[13px] leading-[1.5] max-w-[420px]" style={{ color: SOFT }}>
               Your details and your guests’ stay private: never sold, never used for advertising. See our{' '}
@@ -953,11 +895,9 @@ export function SalesPage() {
           </div>
         </section>
 
-        {/* 8. The privacy summary (Forge, after send-24). */}
-        <PrivacySummary />
-
-        {/* Questions, and the last call to start (sales-02). */}
+        {/* Questions, with the privacy summary in plain words and the full policy a tap away; then the last call. */}
         <Questions />
+        <PrivacySummary />
         <LastCall />
       </main>
 

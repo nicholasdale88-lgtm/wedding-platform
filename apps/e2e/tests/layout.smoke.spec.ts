@@ -411,7 +411,7 @@ test('VS-02: on the sample, the bar and Music never cover the card, the reply or
   expect(problems).toEqual([]);
 });
 
-test('send-22: the front page’s first screen is the couple and one line; the real invitation follows, whole, then three steps in one row', async ({ page }) => {
+test('send-22 and sales-03: the front page’s first screen is the couple, one line and what The Yes List is; then the ten-step walkthrough, each picture whole', async ({ page }) => {
   const problems = await watch(page);
   await page.goto('/');
   const h1 = page.getByRole('heading', { level: 1 });
@@ -422,16 +422,23 @@ test('send-22: the front page’s first screen is the couple and one line; the r
   const hero = page.getByRole('img', { name: /A couple at a valley lookout/ });
   await expect.poll(() => hero.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true);
   expect((await hero.boundingBox())!.width).toBeLessThanOrEqual(1280.5);
-  // The opened invitation, whole (never cropped), and the three steps side by side.
-  const invite = page.getByRole('img', { name: /^The sample invitation, opened/ }).first();
-  await invite.scrollIntoViewIfNeeded();
-  await expect.poll(() => invite.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true);
-  const ib = (await invite.boundingBox())!;
-  expect(Math.abs(ib.width / ib.height - 390 / 844), 'the invitation keeps its shape').toBeLessThan(0.01);
-  const steps = page.locator('section[aria-labelledby="your-invitation"] ol:visible > li');
-  await expect(steps).toHaveCount(3);
-  const tops = await steps.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-  expect(new Set(tops).size, 'the three steps are in one row').toBe(1);
+  // sales-03: what The Yes List is, in one line, in the first screen, clear of the photo's caption.
+  const what = page.locator('[data-what-it-is]');
+  await expect(what).toBeVisible();
+  const wb = (await what.boundingBox())!;
+  expect(wb.y + wb.height, 'what it is: in the first screen').toBeLessThanOrEqual(Math.min(fold, 720));
+  const cap = (await page.getByText('Illustrative image, AI-generated').first().boundingBox())!;
+  expect(wb.y + wb.height <= cap.y || wb.x + wb.width <= cap.x, 'what it is: clear of the caption').toBe(true);
+  // The walkthrough: ten numbered steps; each picture keeps its shape (never cropped or squashed).
+  const steps = page.locator('#how-it-works li[data-step]');
+  await expect(steps).toHaveCount(10);
+  for (const img of await page.locator('#how-it-works img:visible').all()) {
+    await img.scrollIntoViewIfNeeded();
+    await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true);
+    const b = (await img.boundingBox())!;
+    const shape = (await img.evaluate((el) => (el as HTMLImageElement).naturalWidth / (el as HTMLImageElement).naturalHeight)) as number;
+    expect(Math.abs(b.width / b.height - shape), 'a step’s picture keeps its shape').toBeLessThan(0.02);
+  }
   expect(await sideways(page), 'scrolls sideways').toBeLessThanOrEqual(1);
   expect(problems).toEqual([]);
 });
@@ -1440,16 +1447,17 @@ test('Nick, 31 Dec (DESIGN_DEVIATIONS P1): the RSVP form has a small Privacy Pol
 test('Sentinel, 1 Jan: the front page tour’s pictures open full size (readable at 375 and 390), with a 44px Close', async ({ page }) => {
   const problems = await watch(page);
   await page.goto('/');
-  const open = page.getByRole('button', { name: 'Enlarge: The guest list' });
+  const open = page.getByRole('button', { name: 'Enlarge: Manage the guest list' });
   await open.scrollIntoViewIfNeeded();
   await open.click();
-  const dialog = page.getByRole('dialog', { name: 'The guest list' });
+  const dialog = page.getByRole('dialog', { name: 'Manage the guest list' });
   await expect(dialog).toBeVisible();
   const img = dialog.getByRole('img');
   await expect(img).toBeVisible();
-  // Shown at its own size on a phone (scroll to see it all), at the width there is on a computer.
+  // A computer opens the computer's screen at the width there is; a phone, the phone's screen at a phone's width.
   const w = (await img.boundingBox())!.width;
-  expect(w).toBeGreaterThanOrEqual(Math.min(1000, page.viewportSize()!.width - 40));
+  const vw = page.viewportSize()!.width;
+  expect(w).toBeGreaterThanOrEqual(vw >= 640 ? Math.min(1000, vw - 40) : Math.min(390, vw - 32) - 1);
   const close = dialog.getByRole('button', { name: 'Close' });
   expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
   await close.click();
