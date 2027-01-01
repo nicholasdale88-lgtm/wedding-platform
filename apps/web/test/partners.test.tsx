@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetSite } from '../src/lib/site';
@@ -51,7 +51,8 @@ describe('the partners page (/for-vendors)', () => {
     }
     expect(imgs[0]!.getAttribute('loading')).toBe('eager');
     for (const img of imgs.slice(1)) expect(img.getAttribute('loading')).toBe('lazy');
-    expect(document.title).toBe('For venues & vendors · The Yes List');
+    // The title is set just after the page shows (this failed now and then, read too soon).
+    await waitFor(() => expect(document.title).toBe('For venues & vendors · The Yes List'));
     // FAQ: four to six questions.
     const faq = container.querySelectorAll('details');
     expect(faq.length).toBeGreaterThanOrEqual(4);

@@ -225,14 +225,15 @@ describe('retention: a wedding deleted 60 days after access ends (backups 30 mor
     expect(missed).toEqual([]);
   });
 
-  /** The database, but the first batch of `min` statements or more goes through `first` instead. */
-  const meddled = (min: number, first: (stmts: D1PreparedStatement[]) => Promise<D1Result[]>): D1Database => {
+  /** The database, but the first batch of `min` statements or more (after `skip` of them) goes through `first` instead. */
+  const meddled = (min: number, first: (stmts: D1PreparedStatement[]) => Promise<D1Result[]>, skip = 0): D1Database => {
+    let passed = 0;
     let done = false;
     return new Proxy(t.db, {
       get(o, k) {
         if (k === 'batch')
           return (stmts: D1PreparedStatement[]) => {
-            if (done || stmts.length < min) return o.batch(stmts);
+            if (done || stmts.length < min || passed++ < skip) return o.batch(stmts);
             done = true;
             return first(stmts);
           };
@@ -249,7 +250,7 @@ describe('retention: a wedding deleted 60 days after access ends (backups 30 mor
     const busy = meddled(10, async (stmts) => {
       await t.db.batch(stmts);
       throw new Error('D1_ERROR: database is locked: SQLITE_BUSY');
-    });
+    }, 1); // the first big batch only reads which tables are the wedding's; the second is the deletion
     const r = await app.request(`/api/a/w/${ids.live}/settings/delete`, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ confirm: 'DELETE' }) }, { ...env, DB: busy }, ctx);
     expect(r.status).toBe(200);
     expect(await count(`SELECT COUNT(*) AS n FROM audit WHERE action = 'wedding.erased' AND target = ?`, ids.live)).toBe(1);
