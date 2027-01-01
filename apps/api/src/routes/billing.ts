@@ -2,6 +2,7 @@ import { chargeCents, dateIn, EVENT_ADDON, PLAN_INFO, planOf, promoPrice, TEXT_R
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Env } from '../env';
+import { cardOn } from '../lib/card';
 import { allow } from '../lib/rateLimit';
 import { readJson, readText } from '../lib/security';
 import { safeEqual } from '../sms/webhook';
@@ -23,7 +24,6 @@ const STRIPE_CHECKOUT = 'https://api.stripe.com/v1/checkout/sessions';
 /** Stripe's own advice: refuse signatures more than five minutes old, so a captured request can't be replayed later. */
 const TOLERANCE_S = 300;
 
-const cardOn = (env: Env) => !!env.STRIPE_SECRET_KEY && !!env.STRIPE_WEBHOOK_SECRET;
 
 /** textsAck: they ticked "I understand text messages aren't included" (kept with the payment). */
 const Checkout = z.object({ what: z.enum(['basic', 'essentials', 'complete', 'event']), code: z.string().trim().max(30).default(''), textsAck: z.boolean().default(false) }).strict();

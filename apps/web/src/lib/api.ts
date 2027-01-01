@@ -408,6 +408,8 @@ export interface SettingsData {
   connected?: boolean;
   /** Texts can be bought here (the site's texting service is set up). */
   canBuy?: boolean;
+  /** Paying by card is switched on (Stripe set up). False: nothing can be bought yet. */
+  canPay?: boolean;
   /** Text credits left: bought by the couple, one per text part. */
   credits?: number;
   rate?: { centsPerCredit: number; serviceFeePct: number; minCredits: number; maxCredits: number; sendCreditsPerGuest?: number; replyCreditsPerGuest?: number; creditsPerGuest: number };

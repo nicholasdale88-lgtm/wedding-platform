@@ -1462,3 +1462,47 @@ test('Sentinel, 1 Jan: the front page tour’s pictures open full size (readable
   await expect(page.getByRole('dialog', { name: 'The night before' })).toBeHidden();
   expect(problems).toEqual([]);
 });
+
+test('Forge, 1 Jan: with payments off (no Stripe), Go live, text credits and the front page never open a checkout or show an error; each says so calmly', async ({ page }, info) => {
+  const problems = await watch(page);
+  const CALM = 'Payments aren’t switched on yet. Everything else works, and you can keep setting up.';
+  const URGENT = /hurry|today only|limited time|ends soon|last chance|only \d+ left|don’t miss|act now/i;
+  const checkouts: string[] = [];
+  page.on('request', (r) => {
+    if (/checkout|stripe\.com/.test(r.url())) checkouts.push(r.url());
+  });
+  const n = Date.now() % 1_000_000;
+  const res = await page.request.post('/api/a/signup', {
+    headers: { 'CF-Connecting-IP': `10.78.${n % 250}.${(n >> 8) % 250}` },
+    data: { firstName: 'Harriet', partnerName: 'Theo', email: `payoff-${n}@example.com`, passcode: 'payoff-passcode-1', date: '2027-03-20', guests: 80 },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+  const wid = ((await res.json()) as { weddingId: string }).weddingId;
+  /** The calm note, no alert or urgency, nothing sideways. */
+  const calm = async (where: ReturnType<typeof page.locator>, what: string) => {
+    await expect(where.locator('[data-payments-off]').first(), what).toHaveText(new RegExp(`^${CALM.replace(/[.]/g, '\\.')}`), { timeout: 20_000 });
+    await expect(where.getByRole('alert'), `${what}: no error`).toHaveCount(0);
+    expect(await where.innerText(), `${what}: no urgency`).not.toMatch(URGENT);
+    expect(await sideways(page), `${what}: nothing sideways`).toBeLessThanOrEqual(1);
+  };
+  for (const width of phone(info.project.name) ? [375, 390] : [1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    // Go live (the A$87 plan): no Pay or payment-link button.
+    await page.goto(`/admin/${wid}/settings?view=plan`);
+    const live = page.getByRole('region', { name: 'Go live' }).first();
+    await calm(live, `Go live at ${width}`);
+    await expect(live.getByRole('button', { name: /Pay|payment link/ })).toHaveCount(0);
+    // Text credits: no Buy or Top up.
+    await page.goto(`/admin/${wid}/settings?view=credits`);
+    const credits = page.getByRole('region', { name: 'Text credits' });
+    await calm(credits, `Text credits at ${width}`);
+    await expect(credits.getByRole('button', { name: /Buy|Top up/ })).toHaveCount(0);
+  }
+  // The front page's pay button starts a wedding (free), never a checkout.
+  await page.goto('/');
+  const start = page.locator('#pricing').getByRole('link', { name: 'Start your wedding' });
+  await expect(start).toHaveAttribute('href', '/start');
+  expect(await page.locator('#pricing').innerText(), 'the price card: no urgency').not.toMatch(URGENT);
+  expect(checkouts, 'no checkout opened anywhere').toEqual([]);
+  expect(problems).toEqual([]);
+});

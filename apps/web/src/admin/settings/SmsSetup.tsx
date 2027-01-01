@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, backupsApi, settingsApi, textsApi, type BackupStatus, type SettingsData, type SettingsPut } from '../../lib/api';
 import { fmtWhen } from '../../lib/format';
 import { useUnsavedChanges } from '../leave';
+import { PaymentsOff, payProblem } from '../paymentsOff';
 import { useAdmin } from '../Shell';
 import { inputCls, Label, Pill, Rollup, SaveBar, useToast } from '../ui';
 
@@ -90,7 +91,7 @@ export function SmsSetup({ credits: showCredits = true }: { credits?: boolean } 
         >
           {s.connected === false && (
             <div role="status" className="flex flex-col gap-2 p-3 rounded-[12px] bg-[#fbf3e1] border border-[#ecd9ae] text-[14px]">
-              <strong>{s.canBuy ? 'Buy texts first (above) to send texts automatically.' : 'Automatic texts aren’t available on this site yet.'}</strong>
+              <strong>{s.canBuy && s.canPay !== false ? 'Buy texts first (above) to send texts automatically.' : 'Automatic texts aren’t available on this site yet.'}</strong>
               <span>
                 You don’t need texts to start: send every guest their invitation free from your own phone (Guests → More → Text from my own phone), or by email from your wedding’s address. Replies still land in your guest list.
               </span>
@@ -336,7 +337,7 @@ export function TextCredits({ s, wid, unlimited = false }: { s: SettingsData; wi
     try {
       window.location.assign((await api.buyTexts(wid, need)).url);
     } catch (e) {
-      toast((e as Error).message);
+      toast(payProblem(e));
       setBusy(false);
     }
   };
@@ -357,7 +358,8 @@ export function TextCredits({ s, wid, unlimited = false }: { s: SettingsData; wi
       <p role="note" className="m-0 p-3 rounded-[10px] bg-white border border-[#ecd9ae] text-[14px] leading-snug">
         <strong>Texts aren’t included in your plan.</strong> {s.costNote ?? ''}
       </p>
-      {s.canBuy ? (
+      {/* Texts can be bought only with the texting service and card payments both set up (Forge, 1 Jan). */}
+      {s.canBuy && s.canPay !== false ? (
         <div className="flex flex-col gap-2">
           <Label text="How many guests will you text? (one text goes to each mobile)">
             <input type="number" inputMode="numeric" min={1} max={3000} value={guests} onChange={(e) => setGuests(e.target.value)} placeholder={planned ? 'Or leave it: we’ve counted your planned texts' : 'e.g. 120'} className={`${inputCls} max-w-[260px]`} />
@@ -375,7 +377,7 @@ export function TextCredits({ s, wid, unlimited = false }: { s: SettingsData; wi
           </div>
         </div>
       ) : (
-        <p className="m-0 text-[14px] text-[var(--adm-muted,#5b6a52)]">Card payments for text credits aren’t switched on yet. Send free from your own phone or by email meanwhile.</p>
+        <PaymentsOff more="Meanwhile, send invitations from your own phone or by email, free." />
       )}
       <p className="m-0 text-[13px] text-[var(--adm-muted,#5b6a52)]">
         One credit per text of up to 160 characters (a longer one, with a link, usually uses 2). Credits never expire. When they run out, automatic texts stop until you buy more: nothing is ever charged without you choosing to.

@@ -8,6 +8,7 @@ import { backUpNow, backupLink, weddingBackup } from '../lib/backup';
 import { activeLinks, setUpFolders } from '../photos/store';
 import { emailReady } from '../lib/email';
 import { creditsOf, siteAccount } from '../lib/smsAccount';
+import { cardOn } from '../lib/card';
 import { estimateAll, type EngineDeps, type Estimate } from '../sms/engine';
 import { DEFAULT_REPLIES } from '../sms/inbound';
 import { jsonWritesOnly, requireMember, requireUser, type AdminEnv } from './auth';
@@ -108,6 +109,8 @@ export function settingsRoutes(deps: (env: Env) => EngineDeps) {
       connected: texto ? !!c.env.TEXTO_API_KEY : !!siteAccount(c.env) && credits > 0,
       /** Whether texts can be bought here at all (the site's texting service is set up). */
       canBuy: !texto && !!siteAccount(c.env),
+      /** Whether paying by card is switched on (Stripe set up): without it, nothing can be bought yet. */
+      canPay: cardOn(c.env),
       credits,
       rate: TEXT_RATE,
       /** Credits the texts planned so far need, for the guests on the list now. */
