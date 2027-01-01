@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, settingsApi } from '../../lib/api';
+import { accountApi, settingsApi } from '../../lib/api';
 import { DEMO_WID } from '../../try/demoMode';
 import { useAdmin } from '../Shell';
 import { inputCls, Pill } from '../ui';
@@ -20,7 +20,7 @@ export function DeleteWedding() {
   useEffect(() => {
     if (wid === DEMO_WID) return; // the sample: nothing to delete
     let live = true;
-    api
+    accountApi
       .members(wid)
       .then((m) => live && setOwner(m.you.role === 'owner'))
       .catch(() => undefined);
