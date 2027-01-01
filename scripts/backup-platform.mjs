@@ -155,6 +155,14 @@ async function cloudflare(path) {
   if (!r.ok || !j.success) throw new Error(`Cloudflare ${path.split('?')[0]}: ${r.status}`);
   return j.result;
 }
+/** The account, read from the token when there's no CLOUDFLARE_ACCOUNT_ID secret, as the deploy does (scripts/deploy.sh). */
+async function findTheAccount() {
+  if (process.env.CLOUDFLARE_ACCOUNT_ID) return;
+  const r = await fetch('https://api.cloudflare.com/client/v4/accounts', { headers: { authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` } });
+  const id = (await r.json().catch(() => ({})))?.result?.[0]?.id;
+  if (!id) throw new Error('could not read the account from the token: add a CLOUDFLARE_ACCOUNT_ID secret');
+  process.env.CLOUDFLARE_ACCOUNT_ID = id; // wrangler reads it too
+}
 /** wrangler.toml carries a placeholder id (the deploy fills it in): the backup finds the real one the same way. */
 async function pointAtTheDatabase() {
   const found = (await cloudflare(`/d1/database?name=${DB_NAME}`)).find((d) => d.name === DB_NAME);
@@ -168,7 +176,7 @@ const wrangler = (...args) => {
 };
 
 export async function backup(outDir, opts = {}) {
-  needEnv(opts.sqlFile ? ['BACKUP_PASSPHRASE'] : ['BACKUP_PASSPHRASE', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']);
+  needEnv(opts.sqlFile ? ['BACKUP_PASSPHRASE'] : ['BACKUP_PASSPHRASE', 'CLOUDFLARE_API_TOKEN']);
   const pass = process.env.BACKUP_PASSPHRASE;
   const at = new Date();
   const stamp = stampOf(at);
@@ -176,6 +184,7 @@ export async function backup(outDir, opts = {}) {
   let sqlFile = opts.sqlFile;
   let restorePoint = null;
   if (!sqlFile) {
+    await findTheAccount();
     await pointAtTheDatabase();
     const tt = wrangler('d1', 'time-travel', 'info', DB_NAME, '--json');
     if (tt.ok) restorePoint = JSON.parse(tt.out).bookmark ?? null;
@@ -223,6 +232,11 @@ const CHILDREN = [
   ['tender_reply_token', 'enquiry_id', 'vendor_enquiry', 'id'],
   ['vendor_special_audit', 'special_id', 'vendor_specials', 'id'],
   ['vendor_suggestion_sightings', 'suggestion_id', 'vendor_suggestions', 'id'],
+  ['board_like', 'post_id', 'board_post', 'id'],
+  ['board_like', 'invitation_id', 'invitation', 'id'],
+  ['photo_copy', 'media_id', 'media', 'id'],
+  ['photo_copy', 'link_id', 'photo_link', 'id'],
+  ['weather_cache', 'event_id', 'event', 'id'],
 ];
 /** Every row of one wedding (or vendor), in a scratch database: the same walk as lib/retention.ts. */
 function eraseIn(db, wid, kind = 'wedding') {

@@ -18,7 +18,7 @@ A couple's backup includes every part of their wedding, every column: guests, re
 ### How the 12-hourly export works (Keeper's brief, 31 Dec)
 - **Every table:** the export is opened (sqlite3) and every table listed from `sqlite_master` (only `sqlite_*` and `_cf_*` left out; no list to keep up), with its row count and a SHA-256 of its rows. If the tables can't be listed, the run fails.
 - **Encrypted, always:** AES-256-GCM with a key from `BACKUP_PASSPHRASE` (scrypt). A changed file is refused on decrypt. (`age` was asked for, but it can't take a passphrase without a person at a keyboard.) Older copies made with OpenSSL still decrypt until they expire.
-- **Nothing half-done:** if `BACKUP_PASSPHRASE`, `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID` is missing, it stops before exporting, uploads nothing and the run goes red. Plaintext copies are removed on every exit.
+- **Nothing half-done:** if `BACKUP_PASSPHRASE` or `CLOUDFLARE_API_TOKEN` is missing (the account is read from the token, as the deploy does), it stops before exporting, uploads nothing and the run goes red. Plaintext copies are removed on every exit.
 - **The database's id:** `apps/api/wrangler.toml` carries a placeholder (the deploy fills it in), so the backup looks the real one up first. Before 31 Dec it didn't, which is why the nightly said "Couldn't read the restore point".
 - **Alerts:** a failed backup or drill, or no backup kept for 26 hours (`.github/workflows/backup-watch.yml`, every 6 hours), opens or comments on one GitHub issue, **Backups need attention**; GitHub emails the owner. No secret or customer data is ever logged: table names, counts and checksums only.
 - **Deleted means deleted, backups included, within 90 days (fix 5; `apps/api/src/lib/retention.ts`):**
