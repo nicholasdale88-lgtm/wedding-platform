@@ -278,7 +278,9 @@ function Journey() {
                   {/* A phone sees the phone's screen, a computer the computer's: each loads only when it's shown. */}
                   <div className="sm:hidden flex justify-center">
                     <Enlarge label={s.title} big={`/marketing/${s.phone}-780.webp`} alt={s.alt} wide={false}>
-                      <Phone src={s.phone} alt={s.alt} w="min(260px, 68vw)" sizes="(max-width: 639px) 68vw, 260px" />
+                      <span className="flex justify-center">
+                        <Phone src={s.phone} alt={s.alt} w="min(260px, 68vw)" sizes="(max-width: 639px) 68vw, 260px" />
+                      </span>
                     </Enlarge>
                   </div>
                   <div className="hidden sm:block">
