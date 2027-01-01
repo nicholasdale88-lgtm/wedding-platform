@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { D1SmsStore } from '../../apps/api/src/db/smsStore';
 import type { Env } from '../../apps/api/src/env';
 import { createApp } from '../../apps/api/src/index';
-import { runRetention } from '../../apps/api/src/lib/retention';
+import { ownedRows, runRetention } from '../../apps/api/src/lib/retention';
 import { receiveEmail } from '../../apps/api/src/routes/inbox';
 import { testD1 } from '../../apps/api/test/support/d1';
 import { FakeProvider } from '../../apps/api/test/support/fakes';
@@ -2782,6 +2782,18 @@ async function crossProbes(b: Batch, ws: Wed[], check: (i: number) => Check) {
   }
 }
 
+/** Where two JSON answers first differ, as a path and both values ('' when they don't). */
+function differs(a: unknown, b: unknown, path = ''): string {
+  if (JSON.stringify(a) === JSON.stringify(b)) return '';
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const d = differs((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${path}.${k}`);
+      if (d) return d;
+    }
+  }
+  return `${path}: ${(JSON.stringify(a) ?? 'nothing').slice(0, 160)} became ${(JSON.stringify(b) ?? 'nothing').slice(0, 160)}`;
+}
+
 /**
  * 12t. Deleting a wedding (nightly 1 Jan 2027; Settings → Delete your wedding). A few of the batch's weddings, once
  * everything else is checked: refused without DELETE typed, signed out, to another couple and to a helper who isn't an
@@ -2796,14 +2808,21 @@ async function deletions(b: Batch, ws: Wed[], check: (i: number) => Check) {
   const staying = done.filter((w) => !going.includes(w));
   if (!going.length || !staying.length) return;
   const all = async <T>(sql: string, ...args: unknown[]) => (await b.t.db.prepare(sql).bind(...args).all<T>()).results;
-  const counts = async (w: Wed) => {
-    const r = await b.call(w.i, 'GET /a/w/:wid/overview', 'GET', `/a/w/${w.id}/overview`, { cookie: w.cookie });
+  // A wedding as it's stored (every row of it, in every table) and as its couple sees it.
+  const steps = await ownedRows(b.t.db);
+  const stored = async (w: Wed) => {
+    const out: Record<string, unknown> = { wedding: await all(`SELECT * FROM wedding WHERE id = ?1`, w.id) };
+    for (const t of steps) out[t.table] = (await all(`SELECT * FROM "${t.table}" WHERE ${t.where}`, w.id)).map((x) => JSON.stringify(x)).sort();
+    return out;
+  };
+  const seen = async (w: Wed) => {
+    const o = await b.call(w.i, 'GET /a/w/:wid/overview', 'GET', `/a/w/${w.id}/overview`, { cookie: w.cookie });
     const g = await b.call(w.i, 'GET /a/w/:wid/guests', 'GET', `/a/w/${w.id}/guests`, { cookie: w.cookie });
-    return `${r.status} ${r.text} ${g.status} ${g.text}`;
+    return { status: [o.status, g.status], overview: o.json<unknown>(), guests: g.json<unknown>() };
   };
   const watch = staying.slice(0, 3);
-  const before = new Map<number, string>();
-  for (const w of watch) before.set(w.i, await counts(w));
+  const before = new Map<number, { stored: unknown; seen: unknown; at: string }>();
+  for (const w of watch) before.set(w.i, { stored: await stored(w), seen: await seen(w), at: new Date().toISOString() });
   const tables = await all<{ t: string; c: string }>(
     `SELECT m.name AS t, p.name AS c FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' AND m.name NOT GLOB '_cf_*' AND m.name NOT GLOB 'sqlite_*' AND (p.name = 'id' OR p.name LIKE '%\\_id' ESCAPE '\\' OR p.name = 'target')`,
   );
@@ -2865,12 +2884,11 @@ async function deletions(b: Batch, ws: Wed[], check: (i: number) => Check) {
     c(!files.length, 'nothing of a deleted wedding is left in the stored files', () => files.slice(0, 3).join(', '));
   }
   for (const w of watch) {
-    const now = await counts(w);
-    check(w.i)(now === before.get(w.i), 'a wedding that stays is exactly as it was', () => {
-      const was = before.get(w.i)!;
-      const at = [...now].findIndex((ch, k) => ch !== was[k]);
-      return `…${was.slice(Math.max(0, at - 60), at + 80)}… now …${now.slice(Math.max(0, at - 60), at + 80)}…`;
-    });
+    const was = before.get(w.i)!;
+    const rows = differs(was.stored, await stored(w));
+    check(w.i)(!rows, 'deleting other weddings changes no row of one that stays', () => rows);
+    const page = differs(was.seen, await seen(w));
+    check(w.i)(!page, 'a wedding that stays looks exactly as it did', () => `${page} (${was.at} to ${new Date().toISOString()})`);
   }
 }
 
