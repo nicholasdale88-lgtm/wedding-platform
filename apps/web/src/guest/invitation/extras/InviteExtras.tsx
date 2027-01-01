@@ -20,7 +20,8 @@ const WORDS: Record<string, string> = {
   'inv.ie.rsvp': 'RSVP',
 };
 
-export function InviteExtras({ data, phase, solo, t }: { data: InvitePayload; phase: number; solo: boolean; t: (k: string) => string }) {
+/** top: where the page's own top ends (the sample's bar), so the row sits under it on a computer; 0 on a real invitation. */
+export function InviteExtras({ data, phase, solo, t, top = '0px' }: { data: InvitePayload; phase: number; solo: boolean; t: (k: string) => string; top?: string }) {
   const c = data.content;
   if (!extraOn(c, 'quickMenu')) return null;
   const word = (k: string) => {
@@ -30,5 +31,5 @@ export function InviteExtras({ data, phase, solo, t }: { data: InvitePayload; ph
   const vars = extrasVars(extrasTheme(data.wedding.theme, c.custom));
   const first = (n: string) => n.trim().split(/\s+/)[0] ?? '';
   const label = (k: MenuKey | 'nav', wide: boolean) => word(k === 'nav' ? 'inv.ie.menu' : k === 'stay' && wide ? 'inv.ie.stayWide' : `inv.ie.${k}`);
-  return <QuickMenu label={label} names={`${first(data.wedding.name1)} & ${first(data.wedding.name2)}`} phase={phase} solo={solo} vars={vars} />;
+  return <QuickMenu label={label} names={`${first(data.wedding.name1)} & ${first(data.wedding.name2)}`} phase={phase} solo={solo} vars={{ ...vars, '--ie-qm-top': top }} />;
 }

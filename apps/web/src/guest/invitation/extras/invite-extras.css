@@ -126,7 +126,8 @@
 
 @media (min-width: 760px) {
   .ie-qm {
-    top: 0;
+    /* Under the page's own top bar if it has one (the sample's), else at the very top. */
+    top: var(--ie-qm-top, 0px);
     bottom: auto;
     height: 56px;
     padding: 0 24px;

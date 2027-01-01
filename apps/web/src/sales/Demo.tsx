@@ -178,7 +178,7 @@ export function SampleInvitation({
       </div>
       <MotionPortal motion={data.content.motion} look={lookOf(data.wedding.theme, data.content.custom)} />
       {/* Guest extras the couple switched on in the sample app (kept in this tab only): the public sample has none. */}
-      {own && <InviteExtras data={data} phase={phase} solo={false} t={t} />}
+      {own && <InviteExtras data={data} phase={phase} solo={false} t={t} top={BAR_H} />}
       {scene === 'none' ? (
         <>
           <EnvelopeExtras
