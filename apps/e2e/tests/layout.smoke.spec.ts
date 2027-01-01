@@ -1477,5 +1477,7 @@ test('Sentinel, 1 Jan (login-01): placeholders 4.5:1 and borders 3:1 on sign-in,
   await expect(signIn).toHaveAttribute('href', '/vendors/me');
   const box = (await signIn.boundingBox())!;
   expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(43.5);
-  expect(problems.filter((p) => !/\/api\/a\/(me|auth)/.test(p))).toEqual([]);
+  // Signed out, with a made-up reset link: the server's 401s and 404s (and the browser's note of them) are expected.
+  // A page error or a server error is not.
+  expect(problems.filter((p) => !/^4\d\d from \/api\//.test(p) && !/Failed to load resource: the server responded with a status of 4\d\d/.test(p))).toEqual([]);
 });
