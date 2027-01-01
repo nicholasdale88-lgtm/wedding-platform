@@ -307,7 +307,14 @@ function Places({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
             </Link>
           </li>
         ))}
-        {!places.length && <li className="p-4 rounded-[16px] border border-[var(--adm-line,#e2d7bc)] text-[var(--adm-muted,#5b6a52)]">Nothing on this account yet. Start a wedding from the front page, or ask whoever invited you for a new link.</li>}
+        {!places.length && (
+          <li className="p-4 rounded-[16px] border border-[var(--adm-line,#e2d7bc)] text-[var(--adm-muted,#5b6a52)]">
+            <p className="m-0">Nothing on this account yet. Start a wedding with the same email and passcode, or ask whoever invited you for a new link.</p>
+            <Link to="/start" className="mt-3 inline-flex items-center min-h-[44px] px-5 rounded-full bg-[#33402f] !text-[#fbf8f2] no-underline text-[15px]">
+              Start a wedding
+            </Link>
+          </li>
+        )}
       </ul>
       <Pill onClick={onSignOut} className="self-start">
         Sign out

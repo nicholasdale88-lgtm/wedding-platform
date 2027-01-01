@@ -1,5 +1,6 @@
 import { addMonths } from '@wp/shared';
 import type { Env } from '../env';
+import { afterCommit } from './security';
 
 /**
  * Deleting a wedding's data (pre-launch privacy, Forge after send-24; the Privacy Policy, "How long we keep it").
@@ -54,6 +55,12 @@ const CHILDREN: [table: string, col: string, parent: string, ref: string][] = [
   ['tender_reply_token', 'enquiry_id', 'vendor_enquiry', 'id'],
   ['vendor_special_audit', 'special_id', 'vendor_specials', 'id'],
   ['vendor_suggestion_sightings', 'suggestion_id', 'vendor_suggestions', 'id'],
+  // Hearts on the message board, photos' copies to linked storage and the forecast (no foreign keys declared there).
+  ['board_like', 'post_id', 'board_post', 'id'],
+  ['board_like', 'invitation_id', 'invitation', 'id'],
+  ['photo_copy', 'media_id', 'media', 'id'],
+  ['photo_copy', 'link_id', 'photo_link', 'id'],
+  ['weather_cache', 'event_id', 'event', 'id'],
 ];
 
 /** What one deletion starts from: a wedding (wedding_id) or a vendor's listing (listing_id). */
@@ -65,7 +72,7 @@ const VENDOR: Root = { col: 'listing_id', skip: ['vendor_listing', 'audit', 'use
 type Step = { table: string; where: string; depth: number };
 
 /** Every table's rows that belong to one wedding or listing (`?1`), each table before any table it points at. */
-async function ownedRows(db: D1Database, root: Root = WEDDING): Promise<Step[]> {
+export async function ownedRows(db: D1Database, root: Root = WEDDING): Promise<Step[]> {
   const tables = (
     await db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all<{ name: string }>()
   ).results
@@ -154,6 +161,37 @@ async function filesOf(env: Env, weddingId: string): Promise<string[]> {
   return [...keys];
 }
 
+/** Files still to delete after their rows have gone (the storage had a problem): kept as a setting until they are. */
+const FILES_OWED = 'erase-files:';
+
+/** Deletes stored files whose rows have gone. What can't be deleted now is noted, and the scheduled run tries again. */
+async function dropFiles(env: Env, id: string, files: string[]) {
+  let i = 0;
+  try {
+    for (; i < files.length; i += 1000) await env.MEDIA!.delete(files.slice(i, i + 1000));
+  } catch (e) {
+    console.error('retention: files', String(e));
+    await afterCommit(() =>
+      env.DB.prepare(`INSERT INTO platform_setting (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (key) DO UPDATE SET value = ?2, updated_at = ?3`)
+        .bind(FILES_OWED + id, JSON.stringify(files.slice(i)), new Date().toISOString())
+        .run(),
+    );
+  }
+}
+
+/** The files noted above, tried again. */
+async function dropOwedFiles(env: Env) {
+  if (!env.MEDIA) return;
+  const { results } = await env.DB.prepare(`SELECT key, value FROM platform_setting WHERE key >= ?1 AND key < ?2 LIMIT 3`)
+    .bind(FILES_OWED, `${FILES_OWED}~`)
+    .all<{ key: string; value: string }>();
+  for (const r of results) {
+    const files = JSON.parse(r.value) as string[];
+    for (let i = 0; i < files.length; i += 1000) await env.MEDIA.delete(files.slice(i, i + 1000));
+    await env.DB.prepare(`DELETE FROM platform_setting WHERE key = ?`).bind(r.key).run();
+  }
+}
+
 /**
  * Deletes one wedding's data now (see the top). `why`: 'expired' (60 days after access ended) or 'asked' (the
  * couple deleted it). Safe to run twice. Returns what went.
@@ -163,7 +201,9 @@ export async function eraseWedding(env: Env, weddingId: string, why: 'expired' |
   const files = await filesOf(env, weddingId);
   const steps = await ownedRows(db);
   const at = now.toISOString();
-  const res = await db.batch([
+  // All or nothing, and safe to run twice: a busy database is tried again here. (The couple asking again couldn't
+  // be let in: with the wedding gone, so is their place in it.)
+  const res = await afterCommit(() => db.batch([
     // Checked once, at the end, as well as by the order (a key no one declared in order can't stop it part-way).
     db.prepare(`PRAGMA defer_foreign_keys = ON`),
     ...steps.map((s) => db.prepare(`DELETE FROM "${s.table}" WHERE ${s.where}`).bind(weddingId)),
@@ -176,11 +216,17 @@ export async function eraseWedding(env: Env, weddingId: string, why: 'expired' |
          WHERE id = ?1`,
       )
       .bind(weddingId, at),
-    db.prepare(`INSERT INTO audit (id, wedding_id, user_id, action, target, detail, at) VALUES (?, ?, NULL, 'wedding.erased', ?, ?, ?)`).bind(crypto.randomUUID(), weddingId, weddingId, JSON.stringify({ why }), at),
-  ]);
+    // Noted once, however many times it's run.
+    db
+      .prepare(
+        `INSERT INTO audit (id, wedding_id, user_id, action, target, detail, at)
+         SELECT ?1, ?2, NULL, 'wedding.erased', ?2, ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM audit WHERE action = 'wedding.erased' AND target = ?2)`,
+      )
+      .bind(crypto.randomUUID(), weddingId, JSON.stringify({ why }), at),
+  ]));
   const rows = res.slice(1, steps.length + 2).reduce((n, r) => n + (r.meta?.changes ?? 0), 0);
-  // The files go once the rows have (a file left behind is found again next time: its folder is the wedding's).
-  for (let i = 0; i < files.length; i += 1000) await env.MEDIA!.delete(files.slice(i, i + 1000));
+  // The files go once the rows have.
+  await dropFiles(env, weddingId, files);
   return { rows, files: files.length };
 }
 
@@ -242,7 +288,7 @@ export async function eraseVendor(env: Env, listingId: string, now = new Date())
     db.prepare(`INSERT INTO audit (id, wedding_id, user_id, action, target, detail, at) VALUES (?, NULL, NULL, 'vendor.erased', ?, '{"why":"asked"}', ?)`).bind(crypto.randomUUID(), listingId, at),
   ]);
   const rows = res.slice(1, -1).reduce((n, r) => n + (r.meta?.changes ?? 0), 0);
-  for (let i = 0; i < files.length; i += 1000) await env.MEDIA!.delete(files.slice(i, i + 1000));
+  await dropFiles(env, listingId, files);
   return { rows, files: files.length };
 }
 
@@ -255,10 +301,30 @@ export async function dueVendors(db: D1Database, now: Date, limit = PER_RUN): Pr
   return results.map((r) => r.id);
 }
 
+/**
+ * Weddings deleted in the last hour, gone over once more by each run: a guest's message or photo that was being
+ * saved at the very moment of the deletion can land just after it.
+ */
+async function justErased(db: D1Database, now: Date): Promise<string[]> {
+  const { results } = await db
+    .prepare(`SELECT id FROM wedding WHERE deleted_at > ?1 AND deleted_at <= ?2 ORDER BY deleted_at DESC LIMIT 5`)
+    .bind(new Date(now.getTime() - 3_600_000).toISOString(), now.toISOString())
+    .all<{ id: string }>();
+  return results.map((r) => r.id);
+}
+
 /** The scheduled run's part: a few due weddings and vendors deleted (the rest next time). A failure is kept for the log. */
 export async function runRetention(env: Env, now = new Date()) {
   const done: string[] = [];
   const failed: string[] = [];
+  await dropOwedFiles(env).catch((e) => failed.push(`files: ${String(e).slice(0, 200)}`));
+  for (const id of await justErased(env.DB, now)) {
+    try {
+      await eraseWedding(env, id, 'asked', now);
+    } catch (e) {
+      failed.push(`${id}: ${String(e).slice(0, 200)}`);
+    }
+  }
   for (const id of await dueWeddings(env.DB, now)) {
     try {
       await eraseWedding(env, id, 'expired', now);
@@ -277,4 +343,15 @@ export async function runRetention(env: Env, now = new Date()) {
     }
   }
   return { erased: done.length, vendors, failed };
+}
+
+/** Whether the wedding a request's address names (/api/p/:slug/… or /api/a/w/:wid/…) is deleted. */
+export async function weddingGone(db: D1Database, path: string): Promise<boolean> {
+  const m = /^\/api\/(p|a\/w)\/([^/]+)/.exec(path);
+  if (!m) return false;
+  try {
+    return !(await db.prepare(`SELECT 1 FROM wedding WHERE ${m[1] === 'p' ? 'slug' : 'id'} = ? AND deleted_at IS NULL`).bind(decodeURIComponent(m[2]!)).first());
+  } catch {
+    return false;
+  }
 }

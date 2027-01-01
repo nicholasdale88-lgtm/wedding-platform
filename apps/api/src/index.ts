@@ -33,7 +33,7 @@ import { billingRoutes, stripeHookRoutes } from './routes/billing';
 import { partyCalendarRoutes } from './routes/partyCalendar';
 import { vendorHubRoutes } from './routes/vendorHub';
 import { purgeExpired } from './lib/rateLimit';
-import { runRetention } from './lib/retention';
+import { runRetention, weddingGone } from './lib/retention';
 import { eventRoutes } from './routes/events';
 import { seatingRoutes } from './routes/seating';
 import { settingsRoutes } from './routes/settings';
@@ -149,8 +149,12 @@ export function createApp(deps: (env: Env) => EngineDeps = engineDeps) {
   app.route('/p/:slug/rfq', rfqRoutes());
   app.route('/p/:slug', guestRoutes(deps));
   app.notFound((c) => c.json({ error: { code: 'not_found', message: 'Not found' } }, 404));
-  app.onError((err, c) => {
+  app.onError(async (err, c) => {
     if (err instanceof HTTPException) return err.getResponse(); // an answer on purpose (e.g. an invitation not live yet)
+    // Saving to a wedding deleted a moment ago (Settings → Delete your wedding, while a guest was replying): not
+    // found, as it is from then on, rather than a fault.
+    if (/FOREIGN KEY constraint failed/i.test(String((err as Error)?.message ?? '')) && (await weddingGone(c.env.DB, new URL(c.req.url).pathname)))
+      return c.json({ error: { code: 'not_found', message: 'This wedding has been deleted.' } }, 404);
     console.error(err);
     // Kept for the company portal's Traffic & errors (the path without its query, which can hold a guest's link).
     if (!isBusy(err)) {

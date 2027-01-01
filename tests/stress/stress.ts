@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { D1SmsStore } from '../../apps/api/src/db/smsStore';
 import type { Env } from '../../apps/api/src/env';
 import { createApp } from '../../apps/api/src/index';
+import { runRetention } from '../../apps/api/src/lib/retention';
 import { receiveEmail } from '../../apps/api/src/routes/inbox';
 import { testD1 } from '../../apps/api/test/support/d1';
 import { FakeProvider } from '../../apps/api/test/support/fakes';
@@ -383,7 +384,8 @@ class Batch {
         put: async (k: string, v: Uint8Array | ArrayBuffer) => void bucket.set(k, v instanceof Uint8Array ? v : new Uint8Array(v)),
         get: async (k: string) => (bucket.has(k) ? { body: new Blob([bucket.get(k)!]).stream(), size: bucket.get(k)!.byteLength } : null),
         head: async (k: string) => (bucket.has(k) ? { size: bucket.get(k)!.byteLength } : null),
-        delete: async (k: string) => void bucket.delete(k),
+        delete: async (k: string | string[]) => void (Array.isArray(k) ? k : [k]).forEach((x) => bucket.delete(x)),
+        list: async ({ prefix = '' }: { prefix?: string }) => ({ objects: [...bucket.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
       } as unknown as R2Bucket,
       STRIPE_SECRET_KEY: 'sk_test_stress_only',
       STRIPE_WEBHOOK_SECRET: 'whsec_stress_only',
@@ -2419,6 +2421,33 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
     check((await call('GET /a/w/:wid/rehearsal', 'GET', `/a/w/${w.id}/rehearsal`)).status === 401, 'signed out, there’s no rehearsal');
   }
 
+  // 12s. The invitation's quick menu (nightly 1 Jan 2027; Guest pages → Extras). Off to begin with, and guests get
+  //      none of it, its words included. Anything but yes or no is refused. Switched on, guests get it with its
+  //      words; switched off again it's gone from their page, and the rest of the invitation is as it was.
+  if (w.houses.length && rng.chance(0.4)) {
+    type Pg = { version: number; invitation: { quickMenu?: { enabled: boolean } } };
+    type Inv = { content: Record<string, unknown>; texts: Record<string, string> };
+    const h = rng.pick(w.houses);
+    const page = async () => (await must(call('GET /p/:slug/invite', 'GET', `/p/${w.slug}/invite?g=${h.token}&preview=1`, { ip: b.ip() }), 200, 'the invitation')).json<Inv>();
+    const words = (p: Inv) => Object.keys(p.texts).filter((k) => k.startsWith('inv.ie.'));
+    const put = async (enabled: unknown) => {
+      const at = (await must(admin('/pages', 'GET', '/pages'), 200, 'pages')).json<Pg>();
+      return admin('/pages', 'PUT', '/pages', { invitation: { quickMenu: { enabled } } }, { 'If-Match': String(at.version) });
+    };
+    const p0 = await page();
+    check(!('quickMenu' in p0.content) && !words(p0).length, 'no quick menu until it’s switched on', () => words(p0).join());
+    const bad = await put(rng.pick(['yes', 1, null]));
+    check(bad.status === 400, 'a quick menu switch that isn’t yes or no is refused', () => `${bad.status} ${bad.text.slice(0, 120)}`);
+    check((await put(true)).status === 200, 'the quick menu switches on');
+    const p1 = await page();
+    check((p1.content.quickMenu as { enabled?: boolean } | undefined)?.enabled === true && words(p1).length > 0 && words(p1).every((k) => !!p1.texts[k]?.trim()), 'guests get the quick menu and its words', () => JSON.stringify({ q: p1.content.quickMenu, words: words(p1) }));
+    if (rng.chance(0.6)) {
+      check((await put(false)).status === 200, 'the quick menu switches off');
+      const p2 = await page();
+      check(JSON.stringify(p2.content) === JSON.stringify(p0.content) && JSON.stringify(p2.texts) === JSON.stringify(p0.texts), 'switched off, the invitation is exactly as it was');
+    }
+  }
+
   // 13. Everything agrees everywhere.
   await checkAll(b, w, check, guests);
   w.done = true;
@@ -2753,6 +2782,98 @@ async function crossProbes(b: Batch, ws: Wed[], check: (i: number) => Check) {
   }
 }
 
+/**
+ * 12t. Deleting a wedding (nightly 1 Jan 2027; Settings → Delete your wedding). A few of the batch's weddings, once
+ * everything else is checked: refused without DELETE typed, signed out, to another couple and to a helper who isn't an
+ * owner; then deleted, half of them while guests are replying and posting and a second tap lands at the same moment.
+ * Nobody gets a server error. Afterwards every link of theirs is dead, the couple's sign-in works and doesn't list it,
+ * and after the next scheduled run not one row in any table (or stored file) names the wedding or anything in it, but
+ * the note that it was deleted and its payment records. The weddings that stay are exactly as they were.
+ */
+async function deletions(b: Batch, ws: Wed[], check: (i: number) => Check) {
+  const done = ws.filter((w) => w.done && w.houses.length);
+  const going = done.filter((_, k) => k % 5 === 2);
+  const staying = done.filter((w) => !going.includes(w));
+  if (!going.length || !staying.length) return;
+  const all = async <T>(sql: string, ...args: unknown[]) => (await b.t.db.prepare(sql).bind(...args).all<T>()).results;
+  const counts = async (w: Wed) => {
+    const r = await b.call(w.i, 'GET /a/w/:wid/overview', 'GET', `/a/w/${w.id}/overview`, { cookie: w.cookie });
+    const g = await b.call(w.i, 'GET /a/w/:wid/guests', 'GET', `/a/w/${w.id}/guests`, { cookie: w.cookie });
+    return `${r.status} ${r.text} ${g.status} ${g.text}`;
+  };
+  const watch = staying.slice(0, 3);
+  const before = new Map<number, string>();
+  for (const w of watch) before.set(w.i, await counts(w));
+  const tables = await all<{ t: string; c: string }>(
+    `SELECT m.name AS t, p.name AS c FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' AND m.name NOT GLOB '_cf_*' AND m.name NOT GLOB 'sqlite_*' AND (p.name = 'id' OR p.name LIKE '%\\_id' ESCAPE '\\' OR p.name = 'target')`,
+  );
+  for (const w of going) {
+    const c = check(w.i);
+    const other = staying[w.i % staying.length]!;
+    const del = (body: unknown, cookie?: string) => b.call(w.i, 'POST /a/w/:wid/settings/delete', 'POST', `/a/w/${w.id}/settings/delete`, { ...(cookie ? { cookie } : {}), body });
+    c((await del({ confirm: 'DELETE' })).status === 401, 'signed out, a wedding can’t be deleted');
+    c((await del({ confirm: 'DELETE' }, other.cookie)).status === 404, 'another couple can’t delete a wedding');
+    c((await del({ confirm: 'delete' }, w.cookie)).status === 400, 'deleting needs DELETE typed');
+    // Everything of theirs, by id, to look for afterwards.
+    const ids = new Set([w.id]);
+    for (const t of ['event', 'invitation', 'media', 'campaign', 'board_post', 'seat_table', 'photo_link']) for (const r of await all<{ id: string }>(`SELECT id FROM "${t}" WHERE wedding_id = ?`, w.id)) ids.add(r.id);
+    for (const r of await all<{ id: string }>(`SELECT p.id FROM person p JOIN invitation i ON i.id = p.invitation_id WHERE i.wedding_id = ?`, w.id)) ids.add(r.id);
+
+    const busy = w.rng.chance(0.5);
+    const gs = w.houses.slice(0, 4);
+    const [first0, ...rest] = await Promise.all([
+      del({ confirm: 'DELETE' }, w.cookie),
+      ...(busy
+        ? [
+            del({ confirm: 'DELETE' }, w.cookie),
+            ...gs.map((h) => b.call(w.i, 'POST /p/:slug/rsvp', 'POST', `/p/${w.slug}/rsvp`, { ip: b.ip(), body: { token: h.token, events: Object.fromEntries(evKeys(w, h).map((k) => [k, { attending: true }])) } })),
+            ...gs.slice(0, 2).map((h) => b.call(w.i, 'POST /p/:slug/board', 'POST', `/p/${w.slug}/board`, { ip: b.ip(), body: { token: h.token, body: 'So happy for you both' } })),
+          ]
+        : []),
+    ]);
+    const second = rest[0];
+    c(first0!.status === 200 || second?.status === 200, 'the wedding is deleted', () => `${first0!.status} ${first0!.text.slice(0, 160)} / ${second?.status}`);
+    c([first0, second].every((r) => !r || r.status === 200 || r.status === 404), 'a second tap on Delete is told it’s done or gone', () => `${first0!.status} ${second?.status}`);
+
+    const h = w.houses[0]!;
+    c((await b.call(w.i, 'GET /p/:slug/invite', 'GET', `/p/${w.slug}/invite?g=${h.token}`, { ip: b.ip() })).status === 404, 'a deleted wedding’s invitation is gone');
+    c((await b.call(w.i, 'GET /p/:slug/calendar/mine.ics', 'GET', `/p/${w.slug}/calendar/mine.ics?g=${h.token}`, { ip: b.ip() })).status === 404, 'a deleted wedding’s calendars are gone');
+    c((await b.call(w.i, 'GET /a/w/:wid/overview', 'GET', `/a/w/${w.id}/overview`, { cookie: w.cookie })).status === 404, 'a deleted wedding doesn’t open');
+    if (w.memberCookie) c((await b.call(w.i, 'GET /a/w/:wid/overview', 'GET', `/a/w/${w.id}/overview`, { cookie: w.memberCookie })).status === 404, 'a deleted wedding doesn’t open for someone it was shared with');
+    if (w.calKey) c((await b.call(w.i, 'GET /cal/:wid/:key.ics', 'GET', `/cal/${w.id}/${w.calKey}.ics`)).status === 404, 'a deleted wedding’s planner calendar is gone');
+    const me = await b.call(w.i, 'GET /a/me', 'GET', '/a/me', { cookie: w.cookie });
+    c(me.status === 200 && !me.json<{ weddings: { id: string }[] }>().weddings.some((x) => x.id === w.id), 'the couple’s sign-in still works, without the wedding', () => `${me.status} ${me.text.slice(0, 160)}`);
+    if (w.vendor) {
+      const list = await b.call(w.i, 'GET /a/vendor/couples', 'GET', '/a/vendor/couples', { cookie: b.vendors[w.vendor.k]!.cookie });
+      c(list.status === 200 && !list.text.includes(w.id), 'a deleted wedding leaves its vendor’s list', () => `${list.status}`);
+    }
+    // The next scheduled run, then nothing of theirs anywhere.
+    const r = await runRetention(b.env);
+    c(!r.failed.length, 'the scheduled deletion run has no problems', () => r.failed.join('; '));
+    const idList = [...ids];
+    const left: string[] = [];
+    for (let s = 0; s < idList.length; s += 400) {
+      const part = JSON.stringify(idList.slice(s, s + 400));
+      for (const { t, c: col } of tables) {
+        const keep = t === 'wedding' ? ` AND "${col}" <> '${w.id}'` : t === 'audit' ? ` AND action NOT IN ('plan.paid', 'plan.refund', 'texts.paid', 'texts.refund', 'wedding.erased')` : '';
+        const n = (await all<{ n: number }>(`SELECT COUNT(*) AS n FROM "${t}" WHERE "${col}" IN (SELECT value FROM json_each(?))${keep}`, part))[0]!.n;
+        if (n) left.push(`${t}.${col}: ${n}`);
+      }
+    }
+    c(!left.length, 'nothing of a deleted wedding is left in any table', () => left.join(', '));
+    const files = [...b.bucket.keys()].filter((k) => k.includes(w.id));
+    c(!files.length, 'nothing of a deleted wedding is left in the stored files', () => files.slice(0, 3).join(', '));
+  }
+  for (const w of watch) {
+    const now = await counts(w);
+    check(w.i)(now === before.get(w.i), 'a wedding that stays is exactly as it was', () => {
+      const was = before.get(w.i)!;
+      const at = [...now].findIndex((ch, k) => ch !== was[k]);
+      return `…${was.slice(Math.max(0, at - 60), at + 80)}… now …${now.slice(Math.max(0, at - 60), at + 80)}…`;
+    });
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ the parts
 
 export function stressPart(part: number, parts: number) {
@@ -2829,6 +2950,14 @@ export function stressPart(part: number, parts: number) {
           }),
         );
         await crossProbes(b, ws, checkFor);
+        try {
+          await deletions(b, ws, checkFor);
+        } catch (e) {
+          // The test's local database bridge breaking (Miniflare), not the app: the batch is run again.
+          const why = `${String((e as Error)?.stack ?? e)} ${String((e as { cause?: unknown })?.cause ?? '')}`;
+          if (BRIDGE.test(why) || TRANSPORT.test(why)) b.transport = true;
+          failures.push({ wedding: ids[0]!, check: 'the deletions ran to the end', detail: why.slice(0, 500) });
+        }
         for (const w of ws) if (failures.some((f) => f.wedding === w.i) || serverErrors.some((x) => x.wedding === w.i)) weddingResults.set(w.i, false);
         await b.close();
         if (b.transport && attempt < 2) {

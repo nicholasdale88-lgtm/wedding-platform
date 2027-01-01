@@ -292,6 +292,31 @@ describe('your account', () => {
     await waitFor(() => expect(posted).toEqual([{ path: 'delete', body: { confirm: 'DELETE' } }]));
   });
 
+  it('Delete your wedding: already gone (deleted in another tab a moment ago) goes on to their weddings, not an error', async () => {
+    const members = () => json(200, { you: { id: 'u1', role: 'owner' }, main: 'u1', members: [] });
+    const calls = mockApi({
+      '/api/a/me/profile': () => json(200, { profile, states: ['NSW'], heardFrom: [] }),
+      '/api/a/w/w1/members': members,
+      '/api/a/w/w1/settings/delete': () => json(404, { error: { code: 'not_found', message: 'Wedding not found.' } }),
+    });
+    renderAt('/admin/w1/account/settings');
+    const section = await screen.findByRole('region', { name: 'Delete your wedding' });
+    await userEvent.click(within(section).getByRole('button', { name: 'Delete wedding…' }));
+    await userEvent.type(screen.getByLabelText('Type DELETE to confirm'), 'DELETE');
+    await userEvent.click(screen.getByRole('button', { name: 'Delete wedding for good' }));
+    await waitFor(() => expect(calls.some((c) => c.path === '/api/a/w/w1/settings/delete')).toBe(true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText('Wedding not found.')).toBeNull();
+  });
+
+  it('an account with no wedding (after deleting it): says so, with a button to start one', async () => {
+    localStorage.clear();
+    mockApi({ '/api/a/me': () => json(200, { ...ME, weddings: [] }) });
+    renderAt('/admin');
+    expect(await screen.findByText(/Nothing on this account yet/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Start a wedding' })).toHaveAttribute('href', '/start');
+  });
+
   it('Delete your wedding: not shown to someone who isn’t an owner', async () => {
     mockApi({ '/api/a/me/profile': () => json(200, { profile, states: ['NSW'], heardFrom: [] }), '/api/a/w/w1/members': () => json(200, { you: { id: 'u1', role: 'editor' }, main: 'u2', members: [] }) });
     renderAt('/admin/w1/account/settings');

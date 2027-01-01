@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { accountApi, settingsApi } from '../../lib/api';
+import { accountApi, ApiError, settingsApi } from '../../lib/api';
 import { DEMO_WID } from '../../try/demoMode';
 import { useAdmin } from '../Shell';
 import { inputCls, Pill } from '../ui';
@@ -49,6 +49,8 @@ export function DeleteWedding() {
       await settingsApi.deleteWedding(wid);
       window.location.assign('/admin');
     } catch (e) {
+      // Already gone (deleted in another tab, or by the other owner a moment ago): that's what was asked for.
+      if (e instanceof ApiError && e.status === 404) return window.location.assign('/admin');
       setError((e as Error).message);
       setBusy(false);
     }

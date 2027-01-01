@@ -3,7 +3,7 @@ import seedJson from '../../../seed/sophie-nicholas.json';
 import type { Env } from '../src/env';
 import { createApp, scheduled } from '../src/index';
 import { hashPasscode } from '../src/lib/auth';
-import { BACKUP_DAYS, dueBefore, dueVendors, dueWeddings, eraseWedding, LIVE_DAYS, PROMISE_DAYS, runRetention } from '../src/lib/retention';
+import { BACKUP_DAYS, dueBefore, dueVendors, dueWeddings, eraseWedding, LIVE_DAYS, ownedRows, PROMISE_DAYS, runRetention } from '../src/lib/retention';
 import { suppress } from '../src/lib/venues';
 import { buildSeed } from '../src/seed/build';
 import { testD1 } from './support/d1';
@@ -196,6 +196,94 @@ describe('retention: a wedding deleted 60 days after access ends (backups 30 mor
     await t.db.prepare(`INSERT INTO "${table}" (${Object.keys(all).map((k) => `"${k}"`).join(', ')}) VALUES (${Object.keys(all).map(() => '?').join(', ')})`).bind(...Object.values(all)).run();
   };
   const count = async (sql: string, ...args: string[]) => (await t.db.prepare(sql).bind(...args).first<{ n: number }>())!.n;
+
+  it('rows with no link declared in the database go too: hearts on the board, copies of photos, the forecast (1 Jan: they were left behind)', async () => {
+    const at = NOW.toISOString();
+    for (const [k, wid] of Object.entries(ids)) {
+      const inv = (await t.db.prepare(`SELECT id FROM invitation WHERE wedding_id = ? LIMIT 1`).bind(wid).first<{ id: string }>())!.id;
+      const ev = (await t.db.prepare(`SELECT id FROM event WHERE wedding_id = ? LIMIT 1`).bind(wid).first<{ id: string }>())!.id;
+      await put('board_post', { id: `${k}-post`, wedding_id: wid, author: 'Robin', body: 'So happy for you', status: 'shown', created_at: at });
+      await put('board_like', { post_id: `${k}-post`, invitation_id: inv, created_at: at });
+      await put('photo_copy', { media_id: `${k}-m`, link_id: `${k}-link`, status: 'done', remote_id: 'folder/a.jpg', updated_at: at });
+      await put('weather_cache', { event_id: ev, json: '{}', fetched_at: at });
+    }
+    await eraseWedding(env, ids.old, 'asked', NOW);
+    for (const tb of ['board_post', 'board_like', 'photo_copy', 'weather_cache']) expect(await count(`SELECT COUNT(*) AS n FROM ${tb}`), tb).toBe(1); // the other wedding's
+    expect(await count(`SELECT COUNT(*) AS n FROM board_like WHERE post_id = 'live-post'`)).toBe(1);
+  });
+
+  it('every table is either a wedding’s or a vendor’s (and deleted with it), or listed here as neither: a new table can’t be missed', async () => {
+    const NEITHER = new Set([
+      'wedding', 'user', 'session', 'passcode_reset', 'consent_log', 'staff', 'staff_invite', 'bot_key', // people's own sign-ins, which stay
+      'opt_out', 'email_suppression', // never to be texted or emailed again: kept, as the policy says
+      'idempotency', 'rate_limit', 'error_log', 'platform_setting', 'site_day', 'site_visitor', 'help_audio', 'company_task', // the platform's own
+      'trial_booking', 'vendor_waitlist', 'vendor_listing', 'vendor_directory', 'vendor_special_audit', 'vendor_area_search', 'expos',
+    ]);
+    const owned = new Set((await ownedRows(t.db)).map((s) => s.table));
+    const tables = (await t.db.prepare(`SELECT m.name AS t, EXISTS (SELECT 1 FROM pragma_table_info(m.name) p WHERE p.name = 'listing_id') AS v FROM sqlite_master m WHERE m.type = 'table'`).all<{ t: string; v: number }>()).results;
+    const missed = tables.filter((x) => !/^(_cf_|sqlite_|d1_)/.test(x.t) && !x.v && x.t !== 'audit' && !owned.has(x.t) && !NEITHER.has(x.t)).map((x) => x.t);
+    expect(missed).toEqual([]);
+  });
+
+  /** The database, but the first batch of `min` statements or more goes through `first` instead. */
+  const meddled = (min: number, first: (stmts: D1PreparedStatement[]) => Promise<D1Result[]>): D1Database => {
+    let done = false;
+    return new Proxy(t.db, {
+      get(o, k) {
+        if (k === 'batch')
+          return (stmts: D1PreparedStatement[]) => {
+            if (done || stmts.length < min) return o.batch(stmts);
+            done = true;
+            return first(stmts);
+          };
+        const v = Reflect.get(o, k) as unknown;
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(o) : v;
+      },
+    });
+  };
+  const ownerCookie = async () =>
+    ((await app.request('/api/a/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'live@example.com', passcode: 'valley-2027' }) }, env, ctx)).headers.get('set-cookie') ?? '').split(';')[0]!;
+
+  it('a busy database just after the deletion landed: still done, noted once (the retry was told “not found”)', async () => {
+    const cookie = await ownerCookie();
+    const busy = meddled(10, async (stmts) => {
+      await t.db.batch(stmts);
+      throw new Error('D1_ERROR: database is locked: SQLITE_BUSY');
+    });
+    const r = await app.request(`/api/a/w/${ids.live}/settings/delete`, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ confirm: 'DELETE' }) }, { ...env, DB: busy }, ctx);
+    expect(r.status).toBe(200);
+    expect(await count(`SELECT COUNT(*) AS n FROM audit WHERE action = 'wedding.erased' AND target = ?`, ids.live)).toBe(1);
+    expect(await count(`SELECT COUNT(*) AS n FROM invitation WHERE wedding_id = ?`, ids.live)).toBe(0);
+  });
+
+  it('a guest replying at the very moment of the deletion is told it’s gone, not a server error; nothing of theirs is kept', async () => {
+    const g = (await t.db
+      .prepare(`SELECT i.token, e.key FROM invitation i JOIN invite_event ie ON ie.invitation_id = i.id JOIN event e ON e.id = ie.event_id WHERE i.wedding_id = ? AND i.token IS NOT NULL LIMIT 1`)
+      .bind(ids.live)
+      .first<{ token: string; key: string }>())!;
+    const racing = meddled(5, async (stmts) => {
+      await eraseWedding(env, ids.live, 'asked', NOW);
+      return t.db.batch(stmts);
+    });
+    const r = await app.request('/api/p/cy-and-di/rsvp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: g.token, events: { [g.key]: { attending: true } } }) }, { ...env, DB: racing }, ctx);
+    expect(r.status).toBe(404);
+    expect(((await r.json()) as { error: { message: string } }).error.message).toBe('This wedding has been deleted.');
+    expect(await underneath(ids.live)).toEqual({ person: 0, rsvp: 0, inviteEvent: 0, slots: 0 });
+  });
+
+  it('something saved just after the deletion is cleared by the next scheduled run; files the storage wouldn’t delete are tried again', async () => {
+    const real = bucket.delete.bind(bucket);
+    bucket.delete = () => Promise.reject(new Error('storage is down'));
+    await eraseWedding(env, ids.old, 'asked', NOW); // not an error for the couple: their wedding has gone
+    expect([...bucket.files.keys()].filter((k) => k.includes(ids.old))).toHaveLength(3);
+    await put('board_post', { id: 'late', wedding_id: ids.old, author: 'Robin', body: 'Congratulations', status: 'shown', created_at: NOW.toISOString() });
+    bucket.delete = real;
+    expect(await runRetention(env, new Date(NOW.getTime() + 15 * 60_000))).toEqual({ erased: 0, vendors: 0, failed: [] });
+    expect([...bucket.files.keys()].filter((k) => k.includes(ids.old))).toEqual([]);
+    expect(await count(`SELECT COUNT(*) AS n FROM board_post WHERE id = 'late'`)).toBe(0);
+    expect(await count(`SELECT COUNT(*) AS n FROM platform_setting WHERE key LIKE 'erase-files:%'`)).toBe(0);
+    expect([...bucket.files.keys()].filter((k) => k.includes(ids.live))).toHaveLength(3);
+  });
 
   it('a vendor who asked to be removed: 60 days on, the listing and everything of theirs goes; a claimed venue stays, unclaimed; couples keep their planner', async () => {
     const at = NOW.toISOString();
