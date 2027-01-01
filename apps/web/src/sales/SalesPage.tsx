@@ -276,11 +276,10 @@ function Journey() {
               {s.desk && s.phone && s.alt && (
                 <div className="min-w-0">
                   {/* A phone sees the phone's screen, a computer the computer's: each loads only when it's shown. */}
-                  <div className="sm:hidden flex justify-center">
+                  {/* As wide as the phone, centred: the enlarge badge sits on the phone, not the page's edge. */}
+                  <div className="sm:hidden mx-auto" style={{ width: 'min(260px, 68vw)' }}>
                     <Enlarge label={s.title} big={`/marketing/${s.phone}-780.webp`} alt={s.alt} wide={false}>
-                      <span className="flex justify-center">
-                        <Phone src={s.phone} alt={s.alt} w="min(260px, 68vw)" sizes="(max-width: 639px) 68vw, 260px" />
-                      </span>
+                      <Phone src={s.phone} alt={s.alt} w="min(260px, 68vw)" sizes="(max-width: 639px) 68vw, 260px" />
                     </Enlarge>
                   </div>
                   <div className="hidden sm:block">
