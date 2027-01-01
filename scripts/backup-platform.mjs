@@ -234,17 +234,29 @@ function eraseIn(db, wid, kind = 'wedding') {
   for (const [t, col, parent, ref] of CHILDREN) if (cols[t]?.includes(col) && cols[parent]?.includes(ref) && !fks[t].some((f) => f.col === col)) fks[t].push({ parent, col, ref });
   const owned = new Map();
   for (const t of tables) if (!root.skip.includes(t) && cols[t].includes(root.col)) owned.set(t, { where: `${root.col} = ${lit}`, depth: 1 });
+  // A table under more than one of them (a guest: an invitation and, once seated, a table): rows under any go.
+  const under = new Map();
   for (let grew = true; grew; ) {
     grew = false;
     for (const t of tables) {
       if (owned.has(t) || root.skip.includes(t)) continue;
-      const f = fks[t].find((k) => owned.has(k.parent));
-      if (!f) continue;
-      const p = owned.get(f.parent);
-      owned.set(t, { where: `${q(f.col)} IN (SELECT ${q(f.ref ?? 'id')} FROM ${q(f.parent)} WHERE ${p.where})`, depth: p.depth + 1 });
-      grew = true;
+      const via = fks[t].filter((k) => owned.has(k.parent) || under.has(k.parent));
+      if (via.length > (under.get(t)?.length ?? 0)) {
+        under.set(t, via);
+        grew = true;
+      }
     }
   }
+  const build = (t, seen) => {
+    if (owned.has(t)) return owned.get(t);
+    if (seen.has(t)) return null;
+    const parts = under.get(t).map((f) => ({ f, p: build(f.parent, new Set([...seen, t])) })).filter((x) => x.p);
+    if (!parts.length) return null;
+    const where = parts.map(({ f, p }) => `${q(f.col)} IN (SELECT ${q(f.ref ?? 'id')} FROM ${q(f.parent)} WHERE ${p.where})`).join(' OR ');
+    return { where: parts.length > 1 ? `(${where})` : where, depth: 1 + Math.max(...parts.map((x) => x.p.depth)) };
+  };
+  const built = [...under.keys()].map((t) => [t, build(t, new Set())]);
+  for (const [t, s] of built) if (s) owned.set(t, s);
   const order = [...owned.entries()].sort((a, b) => b[1].depth - a[1].depth);
   const has = (t) => tables.includes(t);
   const extra =

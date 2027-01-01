@@ -89,18 +89,35 @@ async function ownedRows(db: D1Database, root: Root = WEDDING): Promise<Step[]> 
   const owned = new Map<string, Step>();
   // The wedding's own tables (audit is handled on its own: its payment rows stay; the wedding row is emptied).
   for (const t of tables) if (!root.skip.includes(t) && cols.get(t)!.has(root.col)) owned.set(t, { table: t, where: `${root.col} = ?1`, depth: 1 });
-  // Then whatever points at those, however deep (a row under a row under the wedding).
+  // Then whatever points at those, however deep (a row under a row under the wedding). A table can sit under
+  // more than one of them (a guest is under an invitation and, once seated, a table): its rows under any of them
+  // go, or a guest who isn't seated would be left pointing at a deleted invitation.
+  type Fk = { parent: string; col: string; ref: string | null };
+  const under = new Map<string, Fk[]>();
   for (let grew = true; grew; ) {
     grew = false;
     for (const t of tables) {
       if (owned.has(t) || root.skip.includes(t)) continue;
-      const f = fks.get(t)!.find((k) => owned.has(k.parent));
-      if (!f) continue;
-      const p = owned.get(f.parent)!;
-      owned.set(t, { table: t, where: `"${f.col}" IN (SELECT "${f.ref ?? 'id'}" FROM "${f.parent}" WHERE ${p.where})`, depth: p.depth + 1 });
-      grew = true;
+      const via = fks.get(t)!.filter((k) => owned.has(k.parent) || under.has(k.parent));
+      if (via.length > (under.get(t)?.length ?? 0)) {
+        under.set(t, via);
+        grew = true;
+      }
     }
   }
+  const build = (t: string, seen: Set<string>): Step | null => {
+    if (owned.has(t)) return owned.get(t)!;
+    if (seen.has(t)) return null; // a loop: that way round is covered by another path
+    const parts = under
+      .get(t)!
+      .map((f) => ({ f, p: build(f.parent, new Set([...seen, t])) }))
+      .filter((x): x is { f: Fk; p: Step } => !!x.p);
+    if (!parts.length) return null;
+    const where = parts.map(({ f, p }) => `"${f.col}" IN (SELECT "${f.ref ?? 'id'}" FROM "${f.parent}" WHERE ${p.where})`).join(' OR ');
+    return { table: t, where: parts.length > 1 ? `(${where})` : where, depth: 1 + Math.max(...parts.map((x) => x.p.depth)) };
+  };
+  const built = [...under.keys()].map((t) => [t, build(t, new Set())] as const);
+  for (const [t, s] of built) if (s) owned.set(t, s);
   // A table's rows go before those of any table they point at (texts before invitations, a seat before its table):
   // the database checks each delete. A loop (none today) falls back to deepest first.
   const left = new Map(owned);
