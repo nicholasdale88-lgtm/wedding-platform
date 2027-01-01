@@ -45,13 +45,15 @@ describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () =>
     expect(container.textContent).not.toMatch(/Emma/);
   });
 
-  it('one price, the app’s own: A$87 once, access for 12 months, texts at cost; no was-price, countdown or urgency', () => {
+  it('one price, the app’s own: A$87 once, access for 12 months, texting coming soon (no bought texts promised yet); no was-price, countdown or urgency', () => {
     const { container } = page();
     expect(PLAN_PRICE_AUD).toBe('A$87');
     const card = container.querySelector('#pricing')!;
     expect(within(card as HTMLElement).getByRole('heading', { name: 'A$87 once' })).toBeInTheDocument();
     expect(card.textContent).toContain('Invitations, guest list and seating, in one payment.');
-    expect(card.textContent).toContain('Texts to guests are charged at cost; you see the rate before you buy.');
+    // Nick, 1 Jan: no bought texts promised until text credits are live.
+    expect(card.textContent).toContain('Texting your guests is coming soon. Until then, send invitations from your own phone or by email, free.');
+    expect(container.textContent).not.toMatch(/charged at cost|texts at cost|rate before you buy/i);
     expect(card.textContent).toContain('Access for 12 months after your wedding.');
     expect(card.textContent).toContain('Australian dollars, no GST charged.');
     const text = container.textContent ?? '';
@@ -139,9 +141,10 @@ describe('front page (send-22: sales-concept-v4 with v5’s vendor band)', () =>
     const inc = container.querySelector('#included') as HTMLElement;
     expect(within(inc).getByRole('columnheader', { name: 'The sample' })).toBeInTheDocument();
     expect(inc.textContent).toContain('For 12 months after your wedding');
-    expect(inc.textContent).not.toMatch(/Yours to keep|everything in it/);
-    // Texts cost extra, said right under the heading (Sentinel, 1 Jan).
-    expect(within(inc).getByRole('heading', { level: 2 }).nextElementSibling!.textContent).toMatch(/^Texts to guests aren’t included: they’re charged at cost\./);
+    expect(inc.textContent).not.toMatch(/Yours to keep/);
+    // "Everything in it", with texting coming soon said right under it (Sentinel and Nick, 1 Jan).
+    expect(within(inc).getByRole('heading', { level: 2 }).textContent).toBe('One payment, everything in it.');
+    expect(within(inc).getByRole('heading', { level: 2 }).nextElementSibling!.textContent).toMatch(/^Texting your guests is coming soon\. Until then, send invitations from your own phone or by email, free\./);
     // Sentinel, 1 Jan: vendors pay nothing; their couples get the 10% off.
     expect(document.body.textContent).toContain('Your couples get 10% off with your partner code. You pay nothing.');
     expect(document.body.textContent).not.toMatch(/(vendors|you) get 10% off/i);
