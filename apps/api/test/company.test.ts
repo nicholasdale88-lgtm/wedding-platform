@@ -84,7 +84,12 @@ describe('company portal', () => {
 
   it('settings: social links and the banner show on the public site settings; bad links are refused', async () => {
     const boss = await signup('Boss', 'boss@example.com');
-    expect(await (await call('/site')).json()).toEqual({ social: { instagram: '', tiktok: '', facebook: '', pinterest: '', youtube: '' }, supportEmail: '', banner: null, madeWith: true, gst: false, partnersPage: true, partnerCodes: false, payments: false });
+    expect(await (await call('/site')).json()).toEqual({ social: { instagram: '', tiktok: '', facebook: '', pinterest: '', youtube: '' }, supportEmail: '', banner: null, madeWith: true, gst: false, partnersPage: true, partnerCodes: false, payments: true }); // payments: this test's env has both Stripe secrets
+    // Without them, the front page is told payments are off (sales-03).
+    const withStripe = env;
+    env = { ...env, STRIPE_SECRET_KEY: undefined, STRIPE_WEBHOOK_SECRET: undefined } as Env;
+    expect(((await (await call('/site')).json()) as { payments: boolean }).payments).toBe(false);
+    env = withStripe;
     expect((await call('/a/company/settings', { method: 'PUT', body: JSON.stringify({ social: { instagram: 'instagram.com/x' } }) }, boss.cookie)).status).toBe(400);
     const put = await call('/a/company/settings', { method: 'PUT', body: JSON.stringify({ social: { instagram: 'https://instagram.com/theyeslist' }, banner: { on: true, text: 'Launch week: 20% off with YES20', link: '/#pricing' }, madeWith: false }) }, boss.cookie);
     expect(put.status).toBe(200);
