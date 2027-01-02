@@ -11,19 +11,9 @@ import { DEMO_PAGES_KEY, DEMO_WID, readDemoPages, type DemoPagesDoc } from './de
 export { DEMO_WID, isDemo, DEMO_PAGES_KEY, readDemoPages, type DemoPagesDoc } from './demoMode';
 export type DemoPlan = 'free' | 'essentials' | 'complete';
 
-const PLAN_KEY = 'yl-try-plan';
 /** One plan now: the sample shows it (everything included). */
 export function demoPlan(): DemoPlan {
-  void PLAN_KEY;
   return 'complete';
-}
-export function setDemoPlan(p: DemoPlan) {
-  try {
-    sessionStorage.setItem(PLAN_KEY, p);
-  } catch {
-    /* a private window: it still works for this page */
-  }
-  plan = p;
 }
 let plan: DemoPlan = 'complete';
 

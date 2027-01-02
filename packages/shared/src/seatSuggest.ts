@@ -1,4 +1,4 @@
-import { isFamily, isWork, KNOWS_NO_ONE } from './guestTies';
+import { isFamily, isWork } from './guestTies';
 import type { SeatRules } from './planner';
 import { circlesOf, DEFAULT_PRESETS, headTableRole, isHeadTable, tableLabel, tableNeighbours, type RulePerson, type RuleTable } from './seatRules';
 
@@ -369,6 +369,3 @@ export function suggestName(date: Date, timeZone = 'Australia/Sydney'): string {
   }
   return `Who knows who — ${day}`;
 }
-
-/** Someone who knows nobody else at the wedding isn't counted as a circle of their own. */
-export const knowsNoOne = (p: Pick<RulePerson, 'circles'>) => (p.circles ?? []).includes(KNOWS_NO_ONE);

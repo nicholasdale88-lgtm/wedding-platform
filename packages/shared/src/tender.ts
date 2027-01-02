@@ -101,10 +101,6 @@ export const QuoteIn = z
   .strict();
 export type QuoteIn = z.infer<typeof QuoteIn>;
 
-/** "3 of 4 included": Yes only (Job 33). */
-export function includedCount(asked: string[], answers: Record<string, InclusionAnswer>) {
-  return { yes: asked.filter((id) => answers[id]?.a === 'yes').length, of: asked.length };
-}
 /** One ticked item's answer in plain words. */
 export function inclusionWord(a: InclusionAnswer | undefined) {
   if (!a) return 'Not answered';
