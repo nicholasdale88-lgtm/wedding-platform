@@ -226,11 +226,12 @@ export function rfqRoutes() {
     const link = await db.prepare(`SELECT status FROM vendor_couple WHERE listing_id = ? AND wedding_id = ?`).bind(listing.id, found.w.id).first<{ status: string }>();
     if (link?.status !== 'active') return c.json({ error: { code: 'ended', message: 'The couple ended the link with your account.' } }, 403);
     // The couple's entry for this vendor now points at their listing (their quotes and day pass reach the portal).
+    // (A busy database is an error here, not a silent miss: saving again is safe.)
     await changeDoc(db, found.w.id, 'vendors', '', (d) => {
       const v = d.list.find((x) => x.id === found.vendor.id);
       if (!v || v.dirId) return false;
       v.dirId = `v:${listing.id}`;
-    }).catch(() => false);
+    });
     return c.json({ ok: true });
   });
 

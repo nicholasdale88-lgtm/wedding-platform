@@ -7,7 +7,7 @@ import { hashPasscode, passcodeProblem, verifyPasscode } from '../lib/auth';
 import { cellOf, kmBetween } from '../lib/directory';
 import { buttonEmail, sendEmail } from '../lib/email';
 import { allow } from '../lib/rateLimit';
-import { readJson } from '../lib/security';
+import { afterCommit, isBusy, readJson } from '../lib/security';
 import { jsonWritesOnly, requireMember, requireUser, signIn, type AdminEnv } from './auth';
 import { changeDoc } from './planner';
 import { tellCouple, weddingFacts } from '../lib/quoteRequests';
@@ -353,22 +353,22 @@ export function coupleRequestRoutes() {
     }>();
     if (!l) return err(c, 404, 'not_found', 'That vendor isn’t listed any more.');
     const t = b.data;
+    const f = await weddingFacts(db, wid(c));
+    if (!f) return err(c, 404, 'not_found', 'Wedding not found.');
+    const message = t.message || `${REQUEST_KIND_LABEL[t.kind]} request from ${f.couple}.`;
     // A second tap on the same request (the same vendor, kind and words within ten minutes) is the first one.
     const dup = await db
       .prepare(`SELECT id FROM vendor_enquiry WHERE wedding_id = ? AND listing_id = ? AND kind = ? AND message = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1`)
-      .bind(wid(c), l.id, t.kind, t.message, new Date(Date.now() - 600_000).toISOString())
+      .bind(wid(c), l.id, t.kind, message, new Date(Date.now() - 600_000).toISOString())
       .first<{ id: string }>();
     if (dup) return c.json({ ok: true, id: dup.id });
     // Three to the same vendor a day, and twenty in all a day, per wedding.
     if (!(await allow(db, `req-l:${wid(c)}:${l.id}`, 3, 86_400_000))) return err(c, 429, 'slow_down', `You’ve sent ${l.name} three requests today. They’ll reply in the app; try again tomorrow if you need to.`);
     if (!(await allow(db, `req-w:${wid(c)}`, 20, 86_400_000))) return err(c, 429, 'slow_down', 'That’s twenty requests today. Try again tomorrow.');
-    const f = await weddingFacts(db, wid(c));
-    if (!f) return err(c, 404, 'not_found', 'Wedding not found.');
-    const message = t.message || `${REQUEST_KIND_LABEL[t.kind]} request from ${f.couple}.`;
     const id = await fileEnquiry(c.env, l, { name: f.couple, email: c.get('user').email, phone: '', date: t.date, guests: t.guests, message, kind: t.kind, venue: t.venue, includes: t.includes, weddingId: wid(c), specialId: t.specialId ?? null });
     // On their plan: added if they weren't, "Pricing" (asked) if they were only an idea.
     const today = new Date().toISOString().slice(0, 10);
-    await changeDoc(db, wid(c), 'vendors', '', (d) => {
+    await afterCommit(() => changeDoc(db, wid(c), 'vendors', '', (d) => {
       const v = d.list.find((x) => x.dirId === `v:${l.id}`);
       if (v) {
         if (v.status === 'idea' || v.status === 'contacted') Object.assign(v, { status: 'requested', askedOn: v.askedOn || today });
@@ -384,7 +384,7 @@ export function coupleRequestRoutes() {
         dirId: `v:${l.id}`,
         askedOn: today,
       });
-    }).catch(() => false);
+    })).catch(() => false);
     return c.json({ ok: true, id });
   });
 
@@ -556,40 +556,56 @@ export function directoryRoutes() {
     const { results: taken } = await db.prepare(`SELECT slug FROM vendor_listing WHERE slug = ? OR slug LIKE ?`).bind(base, `${base}-%`).all<{ slug: string }>();
     const used = new Set(taken.map((r) => r.slug));
     let slug = base;
-    for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
     const now = new Date().toISOString();
     const userId = existing?.id ?? crypto.randomUUID();
     const id = crypto.randomUUID();
     const regions = venue ? [] : [...new Set(f.regions.filter((r) => r !== f.region))];
-    try {
-      await db.batch([
-        ...(existing
-          ? []
-          : [
-              db.prepare(`INSERT INTO user (id, email, name, pass_hash, first_name, marketing_opt_in, marketing_opt_in_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`).bind(
-                userId, f.email, f.contactName || f.name, await hashPasscode(f.passcode), f.contactName.split(' ')[0] ?? '', now, now, now,
-              ),
-            ]),
-        db.prepare(
-          `INSERT INTO vendor_listing (id, user_id, slug, name, category, region, regions, contact_name, email, phone, website, instagram, about, price_from, photos, packages, hidden, approved_at, created_at, updated_at,
-             abn, address, suburb, capacity_ceremony, capacity_reception)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?, ?, ?, ?)`,
-        ).bind(id, userId, slug, f.name, f.category, f.region, JSON.stringify(regions), f.contactName, f.email, f.phone, f.website, f.instagram.replace(/^@/, ''), f.about, f.priceFrom, JSON.stringify(f.photos), JSON.stringify(f.packages), now, now,
-          f.abn, venue ? f.address : '', venue ? f.suburb : '', venue ? f.capacityCeremony : 0, venue ? f.capacityReception : 0),
-        // Waiting for approval: not in the planner's finder yet either.
-        mirror(db, id, f, true, now),
-        ...(claim ? [claimStatement(db, claim.venue.id, id, claim.by, now, { abn: f.abn, phone: f.phone, email_hash: await emailHashOf(f.email) })] : []),
-      ]);
-    } catch {
-      return err(c, 409, 'exists', 'There is already an account with that email. Sign in instead.');
+    const passHash = existing ? '' : await hashPasscode(f.passcode);
+    const emailHash = claim ? await emailHashOf(f.email) : '';
+    const made = async () => !!(await db.prepare(`SELECT 1 FROM vendor_listing WHERE id = ?`).bind(id).first());
+    for (let attempt = 0; ; attempt++) {
+      for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
+      try {
+        await db.batch([
+          ...(existing
+            ? []
+            : [
+                db.prepare(`INSERT INTO user (id, email, name, pass_hash, first_name, marketing_opt_in, marketing_opt_in_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`).bind(
+                  userId, f.email, f.contactName || f.name, passHash, f.contactName.split(' ')[0] ?? '', now, now, now,
+                ),
+              ]),
+          db.prepare(
+            `INSERT INTO vendor_listing (id, user_id, slug, name, category, region, regions, contact_name, email, phone, website, instagram, about, price_from, photos, packages, hidden, approved_at, created_at, updated_at,
+               abn, address, suburb, capacity_ceremony, capacity_reception)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+          ).bind(id, userId, slug, f.name, f.category, f.region, JSON.stringify(regions), f.contactName, f.email, f.phone, f.website, f.instagram.replace(/^@/, ''), f.about, f.priceFrom, JSON.stringify(f.photos), JSON.stringify(f.packages), now, now,
+            f.abn, venue ? f.address : '', venue ? f.suburb : '', venue ? f.capacityCeremony : 0, venue ? f.capacityReception : 0),
+          // Waiting for approval: not in the planner's finder yet either.
+          mirror(db, id, f, true, now),
+          ...(claim ? [claimStatement(db, claim.venue.id, id, claim.by, now, { abn: f.abn, phone: f.phone, email_hash: emailHash })] : []),
+        ]);
+        break;
+      } catch (e) {
+        // It saved, and only the answer was lost: they've joined.
+        if (await afterCommit(made)) break;
+        // The same email at the same moment: that one sign-up stands. Otherwise another business took the address
+        // (the same name, just then) or the database was busy: the next free address, a few times. Never "there is
+        // already an account" to someone who hasn't one.
+        const theirs = await afterCommit(() => db.prepare(`SELECT (SELECT COUNT(*) FROM user WHERE email = ?1) AS account, (SELECT COUNT(*) FROM vendor_listing l JOIN user u ON u.id = l.user_id WHERE u.email = ?1) AS listing`).bind(f.email).first<{ account: number; listing: number }>());
+        if (theirs && (existing ? theirs.listing : theirs.account)) return err(c, 409, 'exists', 'There is already an account with that email. Sign in instead.');
+        if (/UNIQUE/i.test(String(e))) used.add(slug);
+        else if (isBusy(e)) await new Promise((ok) => setTimeout(ok, 60 * (attempt + 1)));
+        else throw e;
+        if (attempt >= 4) return err(c, 503, 'busy', 'We couldn’t finish your listing just then. Please try again.');
+      }
     }
     // Their business email, as they gave it to list themselves (send-20: the only kind ever emailed a request).
-    await recordEmailSource(db, id, f.email, 'vendor_join', userId).catch(() => undefined);
+    await afterCommit(() => recordEmailSource(db, id, f.email, 'vendor_join', userId)).catch(() => undefined);
     // Their partner code for their couples (10% off), made straight away.
-    await ensureVendorCode(db, id, f.name).catch(() => '');
+    await afterCommit(() => ensureVendorCode(db, id, f.name)).catch(() => '');
     // Couples who already have them in their planner (by this email: invited them, or asked for a quote) are
     // their couples from the start, with those quote requests waiting.
-    await linkByEmail(db, id, f.email).catch(() => undefined);
+    await afterCommit(() => linkByEmail(db, id, f.email)).catch(() => undefined);
     await signIn(c, { id: userId, email: f.email });
     // A venue: which row it now owns, and how it was matched (the company sees this when approving).
     return c.json({ slug, ...(claim ? { venue: { id: claim.venue.id, name: claim.venue.name, matched: claim.by } } : {}) });
@@ -608,9 +624,11 @@ const stageOf = (s: string): Stage => (s === 'replied' ? 'followup' : (ENQUIRY_S
  * (an earlier stage, or Lost): no longer booked there (quoted if there's a quote, else asked), and the prompt can
  * come back. Either way a short note goes in the request's thread, and an email when the site's email is on.
  * Nothing is charged: the amounts are a record.
+ *
+ * The couple's plan is changed first, and a busy database stops there: tried again, it's all done. (It used to be
+ * the last step, so a busy moment left the lead Booked and the couple's plan never told.)
  */
-export async function syncBooking(env: Env, l: { id: string; name: string; category: string; phone: string; website: string }, e: { id: string; wedding_id: string; quote_amount: number; deposit_amount: number }, booked: boolean) {
-  const db = env.DB;
+async function bookOnPlan(db: D1Database, l: { id: string; name: string; category: string; phone: string; website: string }, e: { wedding_id: string; quote_amount: number; deposit_amount: number }, booked: boolean) {
   const dir = `v:${l.id}`;
   await changeDoc(db, e.wedding_id, 'vendors', '', (d) => {
     const v = d.list.find((x) => x.dirId === dir);
@@ -636,13 +654,7 @@ export async function syncBooking(env: Env, l: { id: string; name: string; categ
     }
     if (!v || v.status !== 'booked') return false;
     v.status = v.quotes.length || v.quote ? 'quoted' : 'requested';
-  }).catch(() => false);
-  // Job 24: a couple's recommend only stands while they're booked.
-  if (!booked) await db.prepare(`DELETE FROM vendor_recommends WHERE listing_id = ? AND wedding_id = ?`).bind(l.id, e.wedding_id).run().catch(() => undefined);
-  const note = booked ? `${l.name} has you down as booked. It's marked booked on your plan.` : `${l.name} no longer has you down as booked. It's back to quoted on your plan.`;
-  await db.prepare(`INSERT INTO vendor_enquiry_messages (id, enquiry_id, sender, body, created_at) VALUES (?, ?, 'vendor', ?, ?)`).bind(crypto.randomUUID(), e.id, note, new Date().toISOString()).run();
-  const f = await weddingFacts(db, e.wedding_id);
-  if (f) await tellCouple(env, f, booked ? `${l.name}: you're booked` : `${l.name}: no longer booked`, [note]);
+  });
 }
 const BusyDates = z
   .object({
@@ -767,11 +779,27 @@ export function vendorAccountRoutes() {
     put('quote_amount', b.data.quoteAmount);
     put('deposit_amount', b.data.depositAmount);
     put('follow_up_on', b.data.followUpOn === undefined ? undefined : b.data.followUpOn || null);
-    await c.env.DB.prepare(`UPDATE vendor_enquiry SET ${sets.join(', ')} WHERE id = ? AND listing_id = ?`).bind(...args, before.id, r.id).run();
+    const db = c.env.DB;
+    const save = db.prepare(`UPDATE vendor_enquiry SET ${sets.join(', ')} WHERE id = ? AND listing_id = ?`).bind(...args, before.id, r.id);
     // Onto or off Booked, with a couple's wedding: their plan follows (Job 19).
-    if (b.data.stage !== undefined && before.wedding_id && isBookedStage(stageOf(before.stage)) !== isBookedStage(b.data.stage)) {
-      const e = await c.env.DB.prepare(`SELECT id, wedding_id, quote_amount, deposit_amount FROM vendor_enquiry WHERE id = ?`).bind(before.id).first<{ id: string; wedding_id: string; quote_amount: number; deposit_amount: number }>();
-      if (e) await syncBooking(c.env, r, e, isBookedStage(b.data.stage));
+    if (b.data.stage === undefined || !before.wedding_id || isBookedStage(stageOf(before.stage)) === isBookedStage(b.data.stage)) {
+      await save.run();
+      return c.json({ ok: true });
+    }
+    const booked = isBookedStage(b.data.stage);
+    const wedding = before.wedding_id;
+    await bookOnPlan(db, r, { wedding_id: wedding, quote_amount: quote, deposit_amount: deposit }, booked);
+    const note = booked ? `${r.name} has you down as booked. It's marked booked on your plan.` : `${r.name} no longer has you down as booked. It's back to quoted on your plan.`;
+    const res = await db.batch([
+      // The note goes in once: only while the lead is still where it was (two taps at the same moment are one move).
+      db.prepare(`INSERT INTO vendor_enquiry_messages (id, enquiry_id, sender, body, created_at) SELECT ?, id, 'vendor', ?, ? FROM vendor_enquiry WHERE id = ? AND stage = ?`).bind(crypto.randomUUID(), note, new Date().toISOString(), before.id, before.stage),
+      save,
+      // Job 24: a couple's recommend only stands while they're booked.
+      ...(booked ? [] : [db.prepare(`DELETE FROM vendor_recommends WHERE listing_id = ? AND wedding_id = ?`).bind(r.id, wedding)]),
+    ]);
+    if (res[0]!.meta.changes) {
+      const f = await afterCommit(() => weddingFacts(db, wedding));
+      if (f) await tellCouple(c.env, f, booked ? `${r.name}: you're booked` : `${r.name}: no longer booked`, [note]);
     }
     return c.json({ ok: true });
   });

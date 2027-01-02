@@ -1,5 +1,5 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { readJson } from '../lib/security';
+import { afterCommit, readJson } from '../lib/security';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import type { Env } from '../env';
@@ -134,17 +134,27 @@ export async function me(env: Env, user: SessionUser) {
   return { user: { id: user.id, email: user.email, superAdmin: user.superAdmin, staff: user.staff, perms: user.perms, staffName }, weddings: results, vendor: vendor ?? null };
 }
 
-/** Start a session for this user (a cookie with a random token; only its HMAC is stored) and note the sign-in. */
+/** SQL that stops a person's waiting "set a new passcode" links working (bind the time, then their id). */
+export const END_RESETS = `UPDATE passcode_reset SET used_at = ? WHERE user_id = ? AND used_at IS NULL`;
+
+/**
+ * Start a session for this user (a cookie with a random token; only its HMAC is stored) and note the sign-in.
+ * What came before it (a new account, a new passcode, a join) has already saved, so a busy moment is waited out
+ * here: a "try again" would send the person round to "there is already an account with that email".
+ */
 export async function signIn(c: Context<AdminEnv>, user: { id: string; email: string }) {
   const token = newSessionToken();
   const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-  await c.env.DB.batch([
-    c.env.DB.prepare(`INSERT INTO session (id, user_id, expires_at) VALUES (?, ?, ?)`).bind(await sessionId(token, c.env.SESSION_SECRET!), user.id, expires.toISOString()),
-    c.env.DB.prepare(`UPDATE user SET last_login_at = ? WHERE id = ?`).bind(new Date().toISOString(), user.id),
-  ]);
+  const id = await sessionId(token, c.env.SESSION_SECRET!);
+  await afterCommit(() =>
+    c.env.DB.batch([
+      c.env.DB.prepare(`INSERT OR IGNORE INTO session (id, user_id, expires_at) VALUES (?, ?, ?)`).bind(id, user.id, expires.toISOString()),
+      c.env.DB.prepare(`UPDATE user SET last_login_at = ? WHERE id = ?`).bind(new Date().toISOString(), user.id),
+    ]),
+  );
   setCookie(c, SESSION_COOKIE, token, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/', expires });
-  const role = await c.env.DB.prepare(`SELECT role FROM staff WHERE user_id = ?`).bind(user.id).first<{ role: string }>().catch(() => null);
-  return me(c.env, await asUser(c.env, { id: user.id, email: user.email, staff_role: role?.role ?? null }));
+  const role = await afterCommit(() => c.env.DB.prepare(`SELECT role FROM staff WHERE user_id = ?`).bind(user.id).first<{ role: string }>()).catch(() => null);
+  return afterCommit(async () => me(c.env, await asUser(c.env, { id: user.id, email: user.email, staff_role: role?.role ?? null })));
 }
 
 export function authRoutes() {
@@ -256,20 +266,29 @@ export function authRoutes() {
     if (problem) return err(c, 400, 'weak', problem);
     const hash = await sessionId(`reset:${body.data.token}`, c.env.SESSION_SECRET);
     const now = new Date().toISOString();
-    // Used up as it's checked, so the same link can't set the passcode twice.
-    const used = await c.env.DB.prepare(`UPDATE passcode_reset SET used_at = ? WHERE hash = ? AND used_at IS NULL AND expires_at > ?`).bind(now, hash, now).run();
-    if (!used.meta.changes) return err(c, 400, 'expired', 'This link has expired or was already used. Ask for a new one.');
-    const row = await c.env.DB.prepare(`SELECT u.id, u.email FROM passcode_reset r JOIN user u ON u.id = r.user_id WHERE r.hash = ?`).bind(hash).first<{ id: string; email: string }>();
-    if (!row) return err(c, 400, 'expired', 'This link has expired or was already used. Ask for a new one.');
-    await c.env.DB.batch([
-      c.env.DB.prepare(`UPDATE user SET pass_hash = ? WHERE id = ?`).bind(await hashPasscode(body.data.passcode), row.id),
-      c.env.DB.prepare(`DELETE FROM session WHERE user_id = ?`).bind(row.id),
-      c.env.DB.prepare(`UPDATE passcode_reset SET used_at = ? WHERE user_id = ? AND used_at IS NULL`).bind(now, row.id),
+    const expired = () => err(c, 400, 'expired', 'This link has expired or was already used. Ask for a new one.');
+    const row = await c.env.DB.prepare(`SELECT u.id, u.email, u.pass_hash, r.used_at FROM passcode_reset r JOIN user u ON u.id = r.user_id WHERE r.hash = ? AND r.expires_at > ?`)
+      .bind(hash, now)
+      .first<{ id: string; email: string; pass_hash: string | null; used_at: string | null }>();
+    if (!row) return expired();
+    if (row.used_at) {
+      // Sent again after it saved (the answer was lost, or came back "busy"): this very passcode is already set.
+      if (!(await verifyPasscode(body.data.passcode, row.pass_hash))) return expired();
+      return c.json(await signIn(c, row));
+    }
+    // The link is used up in the same transaction that sets the passcode: never spent by a save that failed (the
+    // database busy), and never able to set the passcode twice.
+    const live = `(SELECT user_id FROM passcode_reset WHERE hash = ? AND used_at IS NULL AND expires_at > ?)`;
+    const res = await c.env.DB.batch([
+      c.env.DB.prepare(`UPDATE user SET pass_hash = ? WHERE id = ${live}`).bind(await hashPasscode(body.data.passcode), hash, now),
+      c.env.DB.prepare(`DELETE FROM session WHERE user_id = ${live}`).bind(hash, now),
+      c.env.DB.prepare(`UPDATE passcode_reset SET used_at = ? WHERE used_at IS NULL AND user_id = ${live}`).bind(now, hash, now),
     ]);
+    if (!res[0]!.meta.changes) return expired();
     return c.json(await signIn(c, row));
   });
 
-  /** Change your passcode: needs the current one; every other signed-in device is signed out. */
+  /** Change your passcode: needs the current one; every other signed-in device is signed out, and any emailed "set a new passcode" link stops working. */
   app.post('/auth/passcode', requireUser, async (c) => {
     const body = z.object({ current: z.string().min(1).max(200), next: z.string().max(200) }).strict().safeParse(await readJson(c.req.raw));
     if (!body.success) return err(c, 400, 'invalid', 'Enter your current and new passcode.');
@@ -283,6 +302,7 @@ export function authRoutes() {
     await c.env.DB.batch([
       c.env.DB.prepare(`UPDATE user SET pass_hash = ? WHERE id = ?`).bind(await hashPasscode(body.data.next), user.id),
       c.env.DB.prepare(`DELETE FROM session WHERE user_id = ? AND id != ?`).bind(user.id, keep),
+      c.env.DB.prepare(END_RESETS).bind(new Date().toISOString(), user.id),
     ]);
     return c.json({ ok: true });
   });

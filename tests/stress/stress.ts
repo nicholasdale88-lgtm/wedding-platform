@@ -440,7 +440,7 @@ class Batch {
   }
 }
 
-type Mail = { to: string[]; subject: string; reply_to?: string[] };
+type Mail = { to: string[]; subject: string; reply_to?: string[]; text?: string };
 /** Every email sent through the fake Resend (who to, the subject, Reply-To), for step 12q. */
 const MAILS: Mail[] = [];
 
@@ -455,7 +455,7 @@ function fakeFetch(outbound: string[]) {
     if (url.startsWith('https://api.resend.com')) {
       try {
         const m = JSON.parse(String(init?.body ?? '{}')) as Mail;
-        MAILS.push({ to: ([] as string[]).concat(m.to ?? []), subject: m.subject ?? '', reply_to: m.reply_to });
+        MAILS.push({ to: ([] as string[]).concat(m.to ?? []), subject: m.subject ?? '', reply_to: m.reply_to, text: m.text });
       } catch {
         /* not an email */
       }
@@ -2445,6 +2445,91 @@ async function runWedding(b: Batch, w: Wed, check: Check) {
       check((await put(false)).status === 200, 'the quick menu switches off');
       const p2 = await page();
       check(JSON.stringify(p2.content) === JSON.stringify(p0.content) && JSON.stringify(p2.texts) === JSON.stringify(p0.texts), 'switched off, the invitation is exactly as it was');
+    }
+  }
+
+  // 12u. The couple's own account and a listed vendor (nightly 2 Jan 2027; Settings → Your details; Wedding planner →
+  //      Vendors). Their details read back; a bad postcode is refused. A "set a new passcode" link works once (two
+  //      taps at the same moment: one), signs out everywhere else, and an older one dies with it. A wrong passcode
+  //      changes nothing; a new sign-in email works and the old one doesn't. Another couple's email is refused.
+  if (rng.chance(0.3)) {
+    const me = (method: string, path: string, body?: unknown, cookie = w.cookie) => call(`${method} /a${path}`, method, `/a${path}`, { cookie, ip: b.ip(), ...(body !== undefined ? { body } : {}) });
+    const mine = { firstName: first(w.name1).slice(0, 60), lastName: rng.pick(LAST), mobile: '0400 555 666', state: rng.pick(['NSW', 'WA', 'Overseas', '']), postcode: rng.pick(['2000', '0800', '']), marketingOptIn: rng.chance(0.5) };
+    check((await me('PUT', '/me/profile', mine)).status === 200, 'their details save');
+    check((await me('PUT', '/me/profile', { postcode: '20' })).status === 400, 'a bad postcode is refused');
+    const got = (await must(me('GET', '/me/profile'), 200, 'profile')).json<{ profile: { firstName: string; lastName: string; mobile: string; state: string; postcode: string; marketing: { optIn: boolean } } }>().profile;
+    check(got.firstName === mine.firstName && got.lastName === mine.lastName && got.mobile === '+61400555666' && got.state === mine.state && got.postcode === mine.postcode && got.marketing.optIn === mine.marketingOptIn, 'their details read back', () => JSON.stringify(got));
+
+    const login = (email: string, passcode: string) => call('POST /a/auth/login', 'POST', '/a/auth/login', { ip: b.ip(), body: { email, passcode } });
+    const cookieOf = (r: Res) => (r.headers.get('set-cookie') ?? '').split(';')[0]!;
+    const links = () => MAILS.filter((m) => m.to.includes(w.email)).flatMap((m) => /\/admin\/reset\?t=([\w-]+)/.exec(m.text ?? '')?.[1] ?? []);
+    for (let k = 0; k < 2; k++) check((await call('POST /a/auth/forgot', 'POST', '/a/auth/forgot', { ip: b.ip(), body: { email: w.email } })).status === 200, 'a new passcode link is asked for');
+    const [older, newer] = links().slice(-2);
+    check(!!older && !!newer, 'the new passcode links are emailed', () => `${links().length}`);
+    const next = `new-passcode-${w.i}`;
+    const set = (token: string, passcode: string) => call('POST /a/auth/reset', 'POST', '/a/auth/reset', { ip: b.ip(), body: { token, passcode } });
+    const taps = await Promise.all([set(newer!, next), set(newer!, `${next}-other`)]);
+    const won = taps.findIndex((r) => r.status === 200);
+    check(taps.map((r) => r.status).sort().join() === '200,400', 'two taps on one link set one passcode', () => taps.map((r) => `${r.status} ${r.text.slice(0, 80)}`).join(' | '));
+    if (won >= 0) {
+      const pass = won === 0 ? next : `${next}-other`;
+      check((await me('GET', '/me')).status === 401, 'a new passcode signs out everywhere else');
+      check((await set(older!, 'someone-else-1')).status === 400, 'an older link stops working too');
+      check((await login(w.email, PASSCODE)).status === 401, 'the old passcode no longer signs in');
+      w.cookie = cookieOf(taps[won]!);
+      const second = await login(w.email, pass);
+      check(second.status === 200, 'the new passcode signs in', () => `${second.status} ${second.text.slice(0, 120)}`);
+      const email = `moved${w.i}@example.com`;
+      check((await me('POST', '/me/email', { email, passcode: 'not-it-at-all' })).status === 400, 'a wrong passcode changes no email');
+      check((await me('POST', '/me/email', { email: b.vendors[0]!.email, passcode: pass })).status === 409, 'someone else’s email is refused');
+      const moved = await me('POST', '/me/email', { email, passcode: pass });
+      check(moved.status === 200, 'the sign-in email changes', () => `${moved.status} ${moved.text.slice(0, 120)}`);
+      if (moved.status === 200) {
+        check((await login(w.email, pass)).status === 401 && (await login(email, pass)).status === 200, 'the new email signs in and the old one doesn’t');
+        check((await me('GET', '/me', undefined, cookieOf(second))).status === 401, 'changing the email signs out their other devices');
+        w.email = email;
+      }
+      check((await me('GET', '/me')).status === 200, 'this device stays signed in');
+      const out = cookieOf(await login(w.email, pass));
+      check((await me('POST', '/auth/logout', {}, out)).status === 200 && (await me('GET', '/me', undefined, out)).status === 401, 'signing out ends that sign-in');
+    }
+
+    // Two businesses with one name joining at the same moment: each gets its own page. One email joins once.
+    if (rng.chance(0.3)) {
+      const join = (email: string) => call('POST /directory/join', 'POST', '/directory/join', { ip: b.ip(), body: { name: `Banksia Events ${w.i}`, category: 'music', region: 'sydney', regions: [], contactName: 'Pat Vendor', phone: '', email, passcode: PASSCODE, about: '', priceFrom: 0 } });
+      const pair = await Promise.all([join(`twin-a${w.i}@example.com`), join(`twin-b${w.i}@example.com`)]);
+      const slugs = pair.map((r) => (r.status === 200 ? r.json<{ slug: string }>().slug : `!${r.status} ${r.text.slice(0, 80)}`));
+      check(pair.every((r) => r.status === 200) && slugs[0] !== slugs[1], 'two businesses with one name join at the same moment', () => slugs.join(' | '));
+      const same = await Promise.all([1, 2].map(() => join(`twin-c${w.i}@example.com`)));
+      check(same.map((r) => r.status).sort().join() === '200,409', 'one email joining twice at the same moment joins once', () => same.map((r) => `${r.status} ${r.text.slice(0, 80)}`).join(' | '));
+    }
+
+    // A request to a listed vendor from the plan (tapped twice, no words: one), booked by the vendor (two taps: one
+    // note), recommended by the couple, then lost: the plan, the thread and the recommend follow each time.
+    if (w.plan !== 'basic') {
+      const ks = b.vendors.map((_, k) => k).filter((k) => k !== w.vendor?.k);
+      const v = b.vendors[rng.pick(ks)]!;
+      const ask = () => admin('/requests', 'POST', '/requests', { slug: v.slug, kind: 'callback' });
+      const r1 = await ask();
+      const r2 = await ask();
+      check(r1.status === 200 && r2.status === 200 && r1.json<{ id: string }>().id === r2.json<{ id: string }>().id, 'a request tapped twice is one', () => `${r1.status} ${r1.text.slice(0, 80)} | ${r2.status} ${r2.text.slice(0, 80)}`);
+      if (r1.status === 200) {
+        const id = r1.json<{ id: string }>().id;
+        const lead = (stage: string) => call('PUT /a/vendor/enquiries/:id', 'PUT', `/a/vendor/enquiries/${id}`, { cookie: v.cookie, body: { stage, quoteAmount: 3000, depositAmount: 500 } });
+        const status = async () => (await must(admin('/planner/doc/:kind', 'GET', '/planner/doc/vendors'), 200, 'vendors doc')).json<{ data: { list: { name: string; dirId: string; status: string }[] } }>().data.list.filter((x) => x.name === v.name).map((x) => x.status).join();
+        const notes = async () => (await must(admin('/requests', 'GET', '/requests'), 200, 'requests')).json<{ requests: { id: string; thread: { body: string }[] }[] }>().requests.find((x) => x.id === id)?.thread.length ?? -1;
+        const recommend = () => admin('/vendor-recs/recommends', 'POST', '/vendor-recs/recommends', { slug: v.slug });
+        check((await recommend()).status === 403, 'a vendor they haven’t booked can’t be recommended');
+        const bk = await Promise.all([lead('booked'), lead('booked')]);
+        check(bk.every((r) => r.status === 200), 'the vendor marks the lead booked', () => bk.map((r) => `${r.status} ${r.text.slice(0, 80)}`).join(' | '));
+        check((await status()).split(',').includes('booked'), 'booked by the vendor is booked on the couple’s plan', await status().then((x) => () => x));
+        const n = await notes();
+        check(n === 1, 'two taps on Booked leave one note', () => `${n}`);
+        check((await recommend()).status === 200, 'a booked vendor can be recommended');
+        check((await lead('lost')).status === 200 && (await notes()) === 2, 'lost leaves its own note');
+        const recs = (await must(admin('/vendor-recs/recommends', 'GET', '/vendor-recs/recommends'), 200, 'recommends')).json<{ recommended: string[]; booked: { slug: string }[] }>();
+        check(!recs.recommended.length && !recs.booked.some((x) => x.slug === v.slug), 'no longer booked, their recommend goes', () => JSON.stringify(recs));
+      }
     }
   }
 

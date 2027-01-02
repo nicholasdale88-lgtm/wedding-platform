@@ -1439,14 +1439,24 @@ async function roleExists(env: Env, role: string): Promise<boolean> {
 
 /** A vendor's partner code (10% off for their couples), made once and kept in the promo codes. */
 export async function ensureVendorCode(db: D1Database, listingId: string, name: string): Promise<string> {
-  const all = await readSetting(db, 'promos', Promos);
-  const had = all.codes.find((p) => p.note === `vendor:${listingId}`);
-  if (had) return had.code;
-  let code = vendorCode(name);
-  for (let n = 2; all.codes.some((p) => p.code === code); n++) code = `${vendorCode(name).replace(/10$/, '')}${n}10`.slice(0, 24);
-  if (all.codes.length >= 200) return '';
-  await writeSetting(db, 'promos', { codes: [...all.codes, Promo.parse({ code, percentOff: 10, note: `vendor:${listingId}`, on: true })] });
-  return code;
+  // All the codes are one saved list: it's only written over the list just read, so two vendors joining at the same
+  // moment both keep their code.
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const row = await db.prepare(`SELECT value FROM platform_setting WHERE key = 'promos'`).first<{ value: string }>();
+    const all = await readSetting(db, 'promos', Promos);
+    const had = all.codes.find((p) => p.note === `vendor:${listingId}`);
+    if (had) return had.code;
+    let code = vendorCode(name);
+    for (let n = 2; all.codes.some((p) => p.code === code); n++) code = `${vendorCode(name).replace(/10$/, '')}${n}10`.slice(0, 24);
+    if (all.codes.length >= 200) return '';
+    const value = JSON.stringify({ codes: [...all.codes, Promo.parse({ code, percentOff: 10, note: `vendor:${listingId}`, on: true })] });
+    const now = new Date().toISOString();
+    const r = row
+      ? await db.prepare(`UPDATE platform_setting SET value = ?, updated_at = ? WHERE key = 'promos' AND value = ?`).bind(value, now, row.value).run()
+      : await db.prepare(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('promos', ?, ?) ON CONFLICT (key) DO NOTHING`).bind(value, now).run();
+    if (r.meta.changes) return code;
+  }
+  return '';
 }
 
 /** Vendor invitations' "don't email me again" link (public, signed). */

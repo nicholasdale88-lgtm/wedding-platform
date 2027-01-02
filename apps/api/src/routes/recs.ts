@@ -44,7 +44,7 @@ export function coupleRecRoutes() {
     if (s.company) return c.json({ ok: true }); // a bot
     const db = c.env.DB;
     const name_key = keyOf(s.name);
-    const web_key = webKeyOf(s.website) || (s.email.includes('@') ? '' : '');
+    const web_key = webKeyOf(s.website);
     // Already listed: offer it instead.
     const { results: live } = await db.prepare(`SELECT slug, name, category, website FROM vendor_listing WHERE hidden = 0 AND approved_at IS NOT NULL`).all<{ slug: string; name: string; category: string; website: string }>();
     const listed = live.find((l) => keyOf(l.name) === name_key || (web_key && webKeyOf(l.website) === web_key));

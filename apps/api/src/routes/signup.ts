@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { hashPasscode, passcodeProblem, verifyPasscode } from '../lib/auth';
 import { allow } from '../lib/rateLimit';
-import { readJson } from '../lib/security';
+import { afterCommit, readJson } from '../lib/security';
 import { addressFree, inboxDomain } from '../lib/weddingMail';
 import { starterStatements } from '../sms/starter';
 import { mainAccountOf } from './accounts';
@@ -44,6 +44,9 @@ export const slugPart = (s: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 30) || 'us';
+
+/** Whether this wedding is there: a save the database reported as failed may in fact have landed. */
+const madeIt = async (db: D1Database, weddingId: string) => !!(await db.prepare(`SELECT 1 FROM wedding WHERE id = ?`).bind(weddingId).first());
 
 export function signupRoutes() {
   const app = new Hono<AdminEnv>();
@@ -92,8 +95,11 @@ export function signupRoutes() {
           ...starterStatements(db, weddingId, { key, name: eventName }, { startsAt, tz, rsvpClose: '', dateSet: !!b.data.date }, new Date(now)),
         ]);
       } catch {
-        used.add(slug);
-        continue;
+        // It may have saved and only the answer was lost: then it's made, never made twice.
+        if (!(await afterCommit(() => madeIt(db, weddingId)))) {
+          used.add(slug);
+          continue;
+        }
       }
       return c.json({ weddingId, slug });
     }
@@ -172,11 +178,14 @@ export function signupRoutes() {
       } catch {
         // Two sign-ups with the same email at once: the second is told to sign in. Otherwise the address was
         // taken in the meantime (or the database was busy): the next free address, a few times.
-        const nowExists = await db.prepare(`SELECT 1 FROM user WHERE email = ?`).bind(b.email).first();
-        if (nowExists && !existing) return err(409, 'exists', 'There is already an account with that email. Sign in instead.');
-        used.add(slug);
-        if (attempt < 4) continue;
-        return c.json({ error: { code: 'busy', message: 'We couldn’t finish setting up your wedding just then. Please try again.' } }, 503);
+        // Or it saved and only the answer was lost: then it's theirs, and they're signed in.
+        if (!(await afterCommit(() => madeIt(db, weddingId)))) {
+          const nowExists = await afterCommit(() => db.prepare(`SELECT 1 FROM user WHERE email = ?`).bind(b.email).first());
+          if (nowExists && !existing) return err(409, 'exists', 'There is already an account with that email. Sign in instead.');
+          used.add(slug);
+          if (attempt < 4) continue;
+          return c.json({ error: { code: 'busy', message: 'We couldn’t finish setting up your wedding just then. Please try again.' } }, 503);
+        }
       }
       const me = await signIn(c, { id: userId, email: b.email });
       return c.json({ ...me, weddingId });

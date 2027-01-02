@@ -6,7 +6,7 @@ import { hashPasscode, newSessionToken, passcodeProblem, SESSION_COOKIE, session
 import { buttonEmail, sendEmail } from '../lib/email';
 import { allow } from '../lib/rateLimit';
 import { readJson } from '../lib/security';
-import { jsonWritesOnly, requireMember, requireUser, signIn, superAdmins, type AdminEnv, type Role } from './auth';
+import { END_RESETS, jsonWritesOnly, requireMember, requireUser, signIn, superAdmins, type AdminEnv, type Role } from './auth';
 
 /**
  * Customer accounts (Settings → Your details, People). The signed-in person's own details, kept the way a
@@ -151,11 +151,19 @@ export function accountRoutes() {
     if (superAdmins(c.env).has(user.email.toLowerCase())) return err(c, 403, 'company_account', 'The company account’s email is fixed. Change SUPER_ADMINS first.');
     const taken = superAdmins(c.env).has(body.data.email) || (await c.env.DB.prepare(`SELECT 1 FROM user WHERE email = ? AND id != ?`).bind(body.data.email, user.id).first());
     if (taken) return err(c, 409, 'taken', 'That email already has an account.');
-    // M3: a new sign-in email signs out every other device (as a passcode change does).
-    await c.env.DB.batch([
-      c.env.DB.prepare(`UPDATE user SET email = ?, updated_at = ? WHERE id = ?`).bind(body.data.email, now(), user.id),
-      c.env.DB.prepare(`DELETE FROM session WHERE user_id = ? AND id != ?`).bind(user.id, await sessionId(getCookie(c, SESSION_COOKIE) ?? '', c.env.SESSION_SECRET!)),
-    ]);
+    // M3: a new sign-in email signs out every other device (as a passcode change does). A "set a new passcode" link
+    // already sent to the old address stops working too.
+    try {
+      await c.env.DB.batch([
+        c.env.DB.prepare(`UPDATE user SET email = ?, updated_at = ? WHERE id = ?`).bind(body.data.email, now(), user.id),
+        c.env.DB.prepare(`DELETE FROM session WHERE user_id = ? AND id != ?`).bind(user.id, await sessionId(getCookie(c, SESSION_COOKIE) ?? '', c.env.SESSION_SECRET!)),
+        c.env.DB.prepare(END_RESETS).bind(now(), user.id),
+      ]);
+    } catch (e) {
+      // Two people taking the same address at the same moment: the second is told, as if it had been taken before.
+      if (/UNIQUE/i.test(String(e))) return err(c, 409, 'taken', 'That email already has an account.');
+      throw e;
+    }
     return c.json({ ok: true, email: body.data.email });
   });
 
@@ -214,6 +222,8 @@ export function accountRoutes() {
     } catch (e) {
       // Not joined after all (the database was busy, say): the link works again for the retry.
       await c.env.DB.prepare(`UPDATE member_invite SET accepted_at = NULL WHERE id = ? AND accepted_at = ?`).bind(inv.id, stamp).run().catch(() => undefined);
+      // Their account was made a moment ago (joining two weddings at once): tried again, this one is added to it.
+      if (/UNIQUE/i.test(String(e))) return c.json({ error: { code: 'busy', message: 'Busy for a moment. Please try again.' } }, 503, { 'Retry-After': '1' });
       throw e;
     }
     return c.json(await signIn(c, user));
