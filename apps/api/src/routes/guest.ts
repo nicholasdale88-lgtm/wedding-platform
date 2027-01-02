@@ -542,26 +542,34 @@ export function guestRoutes(deps: (env: Env) => EngineDeps = engineDeps) {
     )
       .bind(w.id)
       .all<{ invitation_id: string; name: string }>();
-    const hit = results.find((p) => norm(p.name) === q);
-    if (!hit) return err(c, 404, 'no_match', 'We could not find that name. Please enter it as it appears on your invitation.');
+    // Two guests can share a name (a Grace Nguyen on each side): each of them gets their own link, up to three. It
+    // used to go to the first one only, and the other was told it was on its way.
+    const hits = [...new Set(results.filter((p) => norm(p.name) === q).map((p) => p.invitation_id))].slice(0, 3);
+    if (!hits.length) return err(c, 404, 'no_match', 'We could not find that name. Please enter it as it appears on your invitation.');
     // A name is not a secret (names show on the message board), so finding one never hands over the
     // guest's link. The link is texted to the mobile on that invitation instead (at most 3 a day).
-    const inv = await c.env.DB.prepare(
-      `SELECT i.id, i.token, i.phone, i.sms_optout, EXISTS (SELECT 1 FROM opt_out o WHERE o.phone = i.phone) AS opted_out FROM invitation i WHERE i.id = ?`,
+    const { results: found } = await c.env.DB.prepare(
+      `SELECT i.id, i.token, i.phone FROM invitation i
+        WHERE i.id IN (SELECT value FROM json_each(?)) AND i.phone IS NOT NULL AND i.phone <> '' AND i.sms_optout = 0 AND NOT EXISTS (SELECT 1 FROM opt_out o WHERE o.phone = i.phone) ORDER BY i.id`,
     )
-      .bind(hit.invitation_id)
-      .first<{ id: string; token: string; phone: string | null; sms_optout: number; opted_out: number }>();
+      .bind(JSON.stringify(hits))
+      .all<{ id: string; token: string; phone: string }>();
     const ws = await c.env.DB.prepare(`SELECT sms_sender, sms_paused FROM wedding WHERE id = ?`).bind(w.id).first<{ sms_sender: string | null; sms_paused: number }>();
-    if (!inv?.phone || inv.sms_optout || inv.opted_out || !ws?.sms_sender || ws.sms_paused) return c.json({ found: true, texted: false });
-    if (!(await allow(c.env.DB, `findtext:${inv.id}`, 3, 86_400_000))) return c.json({ found: true, texted: true, again: true });
-    const link = `${c.env.PUBLIC_BASE_URL.replace(/\/$/, '')}/w/${w.slug}?g=${inv.token}`;
-    try {
-      const r = await sendReply(deps(c.env), w.id, inv.id, inv.phone, `Here is your invitation from ${w.name1.split(' ')[0]} & ${w.name2.split(' ')[0]}: ${link}`, `find:${inv.id}:${Date.now()}`);
-      if (r.stopped) return c.json({ found: true, texted: false });
-    } catch {
-      return c.json({ found: true, texted: false });
+    if (!found.length || !ws?.sms_sender || ws.sms_paused) return c.json({ found: true, texted: false });
+    let sent = 0;
+    for (const inv of found) {
+      if (!(await allow(c.env.DB, `findtext:${inv.id}`, 3, 86_400_000))) continue;
+      const link = `${c.env.PUBLIC_BASE_URL.replace(/\/$/, '')}/w/${w.slug}?g=${inv.token}`;
+      try {
+        const r = await sendReply(deps(c.env), w.id, inv.id, inv.phone, `Here is your invitation from ${w.name1.split(' ')[0]} & ${w.name2.split(' ')[0]}: ${link}`, `find:${inv.id}:${Date.now()}`);
+        if (r.stopped) return c.json({ found: true, texted: sent > 0 });
+        sent++;
+      } catch {
+        return c.json({ found: true, texted: sent > 0 });
+      }
     }
-    return c.json({ found: true, texted: true });
+    // Nothing new sent: they've each had it three times today already.
+    return c.json({ found: true, texted: true, ...(sent ? {} : { again: true }) });
   });
 
   app.post('/rsvp', async (c) => {

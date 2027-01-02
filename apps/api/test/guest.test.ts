@@ -7,7 +7,9 @@ import type { Env } from '../src/env';
 import { createApp } from '../src/index';
 import { sessionId } from '../src/lib/auth';
 import { buildSeed } from '../src/seed/build';
+import { D1SmsStore } from '../src/db/smsStore';
 import { publishSeating, testD1 } from './support/d1';
+import { FakeProvider } from './support/fakes';
 
 /** M2: the guest pages' API on the real seed. */
 describe('guest API', () => {
@@ -125,6 +127,32 @@ describe('guest API', () => {
     expect(body).not.toMatch(/token|invitation|people/);
     expect(JSON.parse(body)).toMatchObject({ found: true });
     expect((await post('/find', { name: 'Nobody Here' })).status).toBe(404);
+  });
+
+  it('two guests with one name: each is texted their own link, never the other’s (nightly 2 January 2027)', async () => {
+    const provider = new FakeProvider();
+    const texting = createApp((e) => ({ store: new D1SmsStore(e.DB, e.PUBLIC_BASE_URL), provider, now: () => new Date(), uuid: () => crypto.randomUUID() }));
+    const find = (name: string, ip: string) =>
+      texting.request('/api/p/sophie-and-nicholas/find', { method: 'POST', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify({ name }) }, env, ctx);
+    await t.db.prepare(`UPDATE wedding SET sms_sender = '+61400000999', sms_paused = 0`).run();
+    const ella = await tokenOf('Ella Thompson');
+    const other = await tokenOf('Margaret Bloor');
+    await t.db.batch([
+      t.db.prepare(`UPDATE invitation SET phone = '+61400000001', sms_optout = 0 WHERE token = ?`).bind(ella),
+      t.db.prepare(`UPDATE invitation SET phone = '+61400000002', sms_optout = 0 WHERE token = ?`).bind(other),
+      t.db.prepare(`UPDATE person SET name = 'Ella Thompson' WHERE idx = 0 AND invitation_id = (SELECT id FROM invitation WHERE token = ?)`).bind(other),
+    ]);
+    const res = await find('ella thompson', '9.9.1.1');
+    expect(await res.json()).toEqual({ found: true, texted: true });
+    const got = Object.fromEntries(provider.delivered.map((m) => [m.to, m.message]));
+    expect(Object.keys(got).sort()).toEqual(['+61400000001', '+61400000002']);
+    expect(got['+61400000001']).toContain(ella);
+    expect(got['+61400000002']).toContain(other);
+    // One of them replied STOP: only the other is texted.
+    provider.delivered.length = 0;
+    await t.db.prepare(`UPDATE invitation SET sms_optout = 1 WHERE token = ?`).bind(other).run();
+    expect(await (await find('Ella Thompson', '9.9.1.2')).json()).toEqual({ found: true, texted: true });
+    expect(provider.delivered.map((m) => m.to)).toEqual(['+61400000001']);
   });
 
   it('name lookups are rate limited', async () => {
