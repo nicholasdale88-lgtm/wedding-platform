@@ -50,7 +50,7 @@ export function ManualSend({ guests, links, onClose, mode = 'unreachable' }: { g
 
   const text = g ? fallbackMessage(g.people[0]?.name.split(' ')[0] ?? 'there', couple, links[g.id]!) : '';
   return (
-    <section className="flex flex-col gap-3 p-5 rounded-[14px] border border-[var(--adm-line,#c6b794)] bg-[#fbf8f2]">
+    <section className="ph-tap flex flex-col gap-3 p-5 rounded-[14px] border border-[var(--adm-line,#c6b794)] bg-[#fbf8f2]">
       <div className="flex justify-between items-baseline gap-3 flex-wrap">
         <h2 className="m-0 font-display font-medium text-[26px]">{own ? 'Text from my own phone' : 'Share invitation links yourself'}</h2>
         <button type="button" onClick={onClose} className="p-0 border-0 bg-transparent text-[14px] underline cursor-pointer text-[var(--adm-ink,#33402f)]">
@@ -68,12 +68,12 @@ export function ManualSend({ guests, links, onClose, mode = 'unreachable' }: { g
           <span className="text-[13px] text-[var(--adm-muted,#5b6a52)] whitespace-pre-wrap break-words">{text}</span>
           <div className="flex gap-2 flex-wrap">
             {own && g.phone && (
-              <a href={smsHref(g.phone, text)} className="py-[9px] px-5 rounded-full no-underline text-[15px] font-medium bg-[#33402f] !text-[#fbf8f2]">
+              <a href={smsHref(g.phone, text)} className="py-[9px] px-5 inline-flex items-center min-h-[44px] sm:min-h-0 rounded-full no-underline text-[15px] font-medium bg-[#33402f] !text-[#fbf8f2]">
                 {g.phone2 ? `Text ${g.people[0]?.name.split(' ')[0] ?? 'them'}` : 'Text from my phone'}
               </a>
             )}
             {own && g.phone2 && (
-              <a href={smsHref(g.phone2, text)} className="py-[9px] px-5 rounded-full no-underline text-[15px] font-medium bg-[#33402f] !text-[#fbf8f2]">
+              <a href={smsHref(g.phone2, text)} className="py-[9px] px-5 inline-flex items-center min-h-[44px] sm:min-h-0 rounded-full no-underline text-[15px] font-medium bg-[#33402f] !text-[#fbf8f2]">
                 Text {g.people[1]?.name.split(' ')[0] ?? 'the other mobile'}
               </a>
             )}

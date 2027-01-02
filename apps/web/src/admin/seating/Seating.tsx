@@ -798,7 +798,7 @@ function SeatingPlan() {
   const metres = roomMetres(aspect);
   const roomM = roomSizeM(aspect);
   const focusTable = focus ? tables.find((t) => t.id === focus) : undefined;
-  const toolRow = 'flex gap-2 flex-wrap items-center p-3 rounded-[12px] border border-[var(--adm-line,#e2d7bc)] bg-[#fbf8f2]';
+  const toolRow = 'ph-tap flex gap-2 flex-wrap items-center p-3 rounded-[12px] border border-[var(--adm-line,#e2d7bc)] bg-[#fbf8f2]';
   /** A table's usual size in metres, shown greyed in its size box. */
   const usualSize = (t: SeatTable) => {
     const m = tableMetres({ ...t, size: null }, aspect);
@@ -866,7 +866,7 @@ function SeatingPlan() {
                       const row = tab.parentElement;
                       if (row && (tab.offsetLeft < row.scrollLeft || tab.offsetLeft + tab.offsetWidth > row.scrollLeft + row.clientWidth)) row.scrollLeft = tab.offsetLeft - 8;
                     }}
-                    className={`${mob ? 'min-h-[40px]' : ''} flex-none whitespace-nowrap py-[6px] px-3 rounded-full border-0 text-[13px] font-semibold cursor-pointer ${tool === k ? 'bg-[#33402f] text-[#f3ecd6]' : 'bg-transparent text-[var(--adm-ink,#33402f)]'}`}
+                    className={`${mob ? 'min-h-[44px]' : ''} flex-none whitespace-nowrap py-[6px] px-3 rounded-full border-0 text-[13px] font-semibold cursor-pointer ${tool === k ? 'bg-[#33402f] text-[#f3ecd6]' : 'bg-transparent text-[var(--adm-ink,#33402f)]'}`}
                   >
                     {label}
                   </button>

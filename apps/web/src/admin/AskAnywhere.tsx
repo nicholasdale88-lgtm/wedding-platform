@@ -141,14 +141,14 @@ export function AskAnywhere({ lift = false, bottom, chip = true, open: asked, on
           role="dialog"
           aria-modal="false"
           aria-label="Ask: your assistant"
-          className="fixed z-[41] right-0 sm:right-4 bottom-0 sm:bottom-[calc(124px+env(safe-area-inset-bottom))] w-full sm:w-[400px] max-h-[min(640px,88vh)] flex flex-col rounded-t-[20px] sm:rounded-[20px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)] shadow-[0_24px_60px_rgba(30,20,10,.3)] print:hidden"
+          className="ph-tap fixed z-[41] right-0 sm:right-4 bottom-0 sm:bottom-[calc(124px+env(safe-area-inset-bottom))] w-full sm:w-[400px] max-h-[min(640px,88vh)] flex flex-col rounded-t-[20px] sm:rounded-[20px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)] shadow-[0_24px_60px_rgba(30,20,10,.3)] print:hidden"
         >
           <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">
             <div className="min-w-0">
               <strong className="block font-display text-[24px] leading-tight font-medium">Ask</strong>
               <span className="block text-[12px] text-[var(--adm-muted,#5b6a52)]">Your assistant. It knows your wedding; check anything important.</span>
             </div>
-            <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="flex-none w-10 h-10 rounded-full border border-[var(--adm-line,#c6b794)] bg-white text-[20px] leading-none cursor-pointer">
+            <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="flex-none w-11 h-11 sm:w-10 sm:h-10 rounded-full border border-[var(--adm-line,#c6b794)] bg-white text-[20px] leading-none cursor-pointer">
               ×
             </button>
           </div>

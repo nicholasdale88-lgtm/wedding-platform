@@ -377,10 +377,10 @@ export function Guests() {
           {gapsOpen && (
           <div className="flex flex-col gap-2 px-3 pb-3">
             <span className="text-[13px]">Tap a guest to add what’s missing, or change how their invitation goes (Select, then Invitation by or Messages by).</span>
-            <ul className="m-0 p-0 list-none flex flex-col max-h-[40vh] overflow-y-auto border-t border-[#e6cdbf]">
+            <ul className="ph-tap m-0 p-0 list-none flex flex-col max-h-[40vh] overflow-y-auto border-t border-[#e6cdbf]">
               {gapped.map(({ g, gaps }) => (
                 <li key={g.id} className="border-b border-[#e6cdbf]">
-                  <button type="button" onClick={() => openGuest(g.id)} className="w-full flex justify-between gap-3 py-2 px-1 border-0 bg-transparent text-left cursor-pointer text-[14px] text-[var(--adm-ink,#33402f)]">
+                  <button type="button" onClick={() => openGuest(g.id)} className="w-full flex justify-between items-center gap-3 py-2 px-1 border-0 bg-transparent text-left cursor-pointer text-[14px] text-[var(--adm-ink,#33402f)]">
                     <span className="font-medium">{g.people[0]?.name || 'New guest'}</span>
                     <span className="text-[13px] text-[#7a4a37]">{gaps.map((k) => GAP_LABEL[k]).join(' · ')}</span>
                   </button>
@@ -482,7 +482,7 @@ export function Guests() {
         )}
       </div>
       {filtersOpen && (
-        <div id="guest-filters" role="group" aria-label="Filters" className="flex gap-x-4 gap-y-2 flex-wrap items-center p-3 -mt-[4px] rounded-[14px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f2)]">
+        <div id="guest-filters" role="group" aria-label="Filters" className="ph-tap flex gap-x-4 gap-y-2 flex-wrap items-center p-3 -mt-[4px] rounded-[14px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f2)]">
           {drops.map((d) => (
             <label key={d.key} className="flex items-center gap-[6px] text-[12px] text-[var(--adm-muted,#5b6a52)]">
               {d.label}

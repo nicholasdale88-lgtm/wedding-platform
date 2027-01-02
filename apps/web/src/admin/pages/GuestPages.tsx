@@ -271,7 +271,7 @@ export function GuestPages() {
       {/* While editing in place the card isn't reloaded after saves: it's sent each change instead. */}
       <DevicePreview device={device} src={previewUrl} url={shareUrl.replace(/^https?:\/\//, '')} title="Guest page preview" frameKey={editingCard ? previewUrl : `${previewUrl}#${previewKey}`} stay={!editingCard && previewKey > 0} />
       <div className="flex gap-2 flex-wrap justify-center">
-        <a href={previewUrl} target="_blank" rel="noopener" className="py-[7px] px-[14px] rounded-full border border-[var(--adm-line,#c6b794)] text-[13px] no-underline !text-[var(--adm-ink,#33402f)] hover:bg-[var(--adm-tint,#efe7d3)]">
+        <a href={previewUrl} target="_blank" rel="noopener" className="inline-flex items-center min-h-[44px] sm:min-h-0 py-[7px] px-[14px] rounded-full border border-[var(--adm-line,#c6b794)] text-[13px] no-underline !text-[var(--adm-ink,#33402f)] hover:bg-[var(--adm-tint,#efe7d3)]">
           Open full screen
         </a>
         <Pill kind="dashed" onClick={() => void navigator.clipboard?.writeText(shareUrl).then(() => toast('Link copied'))} disabled={!sample && page !== 'invitation'}>
@@ -391,10 +391,10 @@ export function GuestPages() {
             </button>
           )}
           {previewOpen && (
-            <div role="dialog" aria-modal="true" aria-label="Preview" className="fixed inset-0 z-[40] flex flex-col bg-[var(--adm-bg,#f6f0e2)] pt-[max(12px,env(safe-area-inset-top))] pb-[env(safe-area-inset-bottom)]">
+            <div role="dialog" aria-modal="true" aria-label="Preview" className="ph-tap fixed inset-0 z-[40] flex flex-col bg-[var(--adm-bg,#f6f0e2)] pt-[max(12px,env(safe-area-inset-top))] pb-[env(safe-area-inset-bottom)]">
               <div className="flex items-center justify-between gap-3 px-4 pb-2 border-b border-[var(--adm-line,#e2d7bc)]">
                 <span className="font-display text-[22px]">Preview</span>
-                <button type="button" aria-label="Close preview" onClick={() => setPreviewOpen(false)} className="w-10 h-10 rounded-full border border-[var(--adm-line,#c6b794)] bg-[#fbf8f2] text-[20px] cursor-pointer">
+                <button type="button" aria-label="Close preview" onClick={() => setPreviewOpen(false)} className="w-11 h-11 sm:w-10 sm:h-10 rounded-full border border-[var(--adm-line,#c6b794)] bg-[#fbf8f2] text-[20px] cursor-pointer">
                   ×
                 </button>
               </div>

@@ -131,6 +131,37 @@
   }
 }
 
+/* Phones: inside a panel marked ph-tap (the guest card, Ask, Filters, Select, the seating rules and room tools…),
+   every button, menu, box and tick row is at least 44px tall. Words you tap (underlined) and fold-outs look as they
+   did, with an unseen 44px edge. Left alone: switches, and anything with its own set height. On a computer nothing
+   changes. */
+@media (max-width: 639px) {
+  .ph-tap button:not(.underline):not([role='switch']):not([class*=' h-']),
+  .ph-tap select,
+  .ph-tap input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']) {
+    min-height: 44px;
+  }
+  .ph-tap label:has(> input[type='checkbox']),
+  .ph-tap label:has(> input[type='radio']) {
+    min-height: 44px;
+  }
+  .ph-tap button.underline:not(.absolute),
+  .ph-tap summary {
+    position: relative;
+  }
+  .ph-tap button.underline::before,
+  .ph-tap summary::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    bottom: auto;
+    left: 0;
+    right: 0;
+    height: max(100%, 44px);
+    transform: translateY(-50%);
+  }
+}
+
 /* Vendor portal → a couple → Print a day sheet: only that sheet prints. */
 @media print {
   body.printing-sheet * { visibility: hidden; }

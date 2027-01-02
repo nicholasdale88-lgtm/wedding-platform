@@ -91,7 +91,7 @@ export function ThemeGallery({ theme, custom, onTheme, onCustom }: { theme: stri
         })}
       </div>
       {!own ? (
-        <button type="button" onClick={() => setOwn(true)} className="self-start p-0 border-0 bg-transparent underline cursor-pointer text-[13px] text-[var(--adm-ink,#33402f)]">
+        <button type="button" onClick={() => setOwn(true)} className="relative before:content-[''] before:absolute before:inset-x-0 before:-inset-y-[12.5px] self-start p-0 border-0 bg-transparent underline cursor-pointer text-[13px] text-[var(--adm-ink,#33402f)]">
           Make it yours: your own colours and names style
         </button>
       ) : (

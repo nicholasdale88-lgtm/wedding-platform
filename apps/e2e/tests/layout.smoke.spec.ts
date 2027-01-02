@@ -1535,3 +1535,47 @@ test('Iris’s Job 54: the public sample has no quick menu, and adds nothing for
   await page.evaluate(() => (document.getElementById('inv-scroll')!.scrollTop = 4000));
   expect(await page.locator('[data-invite-extra]').count()).toBe(0);
 });
+
+/** Everything to tap inside a panel that's under 44px tall, counting an unseen ::before edge and a tick's own row. */
+const smallTaps = (panel: import('@playwright/test').Locator) =>
+  panel.evaluate((root) =>
+    [...root.querySelectorAll<HTMLElement>('button, select, summary, a[href], input:not([type=hidden]):not([type=file])')]
+      // (Not a link inside a sentence.)
+      .filter((el) => el.checkVisibility() && el.getBoundingClientRect().width > 1 && !(el.matches('a') && getComputedStyle(el).display === 'inline'))
+      .map((el) => {
+        const row = el.matches('input') ? (el.closest('label') ?? el) : el;
+        return { name: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 40), h: Math.max(el.getBoundingClientRect().height, row.getBoundingClientRect().height, parseFloat(getComputedStyle(el, '::before').height) || 0) };
+      })
+      .filter((x) => x.h < 43.5)
+      .map((x) => `${x.name} ${Math.round(x.h)}px`),
+  );
+
+test('the sample app on a phone: inside the guest card, Ask, Filters, Select, the seating rules and the tour, every tap is 44px (nightly 2 January 2027)', async ({ page }, info) => {
+  test.skip(!phone(info.project.name), 'phone only');
+  await page.addInitScript(() => localStorage.setItem('yl.trial', '1'));
+  await page.goto('/admin/demo/wedding/guests');
+  await page.getByRole('button', { name: 'Ask', exact: true }).first().click();
+  const ask = page.getByRole('dialog', { name: 'Ask: your assistant' });
+  await expect(ask).toBeVisible({ timeout: 20_000 });
+  expect(await smallTaps(ask), 'Ask').toEqual([]);
+  await ask.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: /^Filters/ }).first().click();
+  expect(await smallTaps(page.getByRole('group', { name: 'Filters' })), 'Filters').toEqual([]);
+  await page.getByRole('button', { name: /^Filters/ }).first().click();
+  // A couple's card: two people, a child tick, the party fold-out and Remove guest.
+  await page.getByRole('button', { name: /^Charlotte Singh/ }).first().click();
+  const card = page.getByRole('dialog', { name: /^Guest:/ });
+  await expect(card.getByRole('button', { name: 'Remove guest' })).toBeAttached({ timeout: 20_000 });
+  expect(await smallTaps(card), 'the guest card').toEqual([]);
+  expect(await sideways(page), 'scrolls sideways').toBeLessThanOrEqual(1);
+  await page.goto('/admin/demo/wedding/seating');
+  await page.getByRole('button', { name: /^The rules/ }).click();
+  const rules = page.locator('.ph-tap', { hasText: 'Rules and checks' });
+  await expect(rules.getByText('Your own rules')).toBeVisible();
+  expect(await smallTaps(rules), 'the seating rules').toEqual([]);
+  await page.goto('/admin/demo/account/help');
+  await page.getByRole('button', { name: /^Watch:/ }).first().click();
+  const tour = page.getByRole('dialog', { name: /^Walkthrough/ });
+  await expect(tour).toBeVisible({ timeout: 20_000 });
+  expect(await smallTaps(tour), 'the walkthrough').toEqual([]);
+});

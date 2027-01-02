@@ -103,7 +103,7 @@ export function Wording({ n, prefix, texts, filled = {}, onChange }: { n: number
                   ›
                 </span>
               </summary>
-              <div className="flex flex-col px-4 pb-2">
+              <div className="ph-tap flex flex-col px-4 pb-2">
                 {shown.map((s) => (
                   <SentenceRow key={keysOf(s).join('|')} s={s} val={val} changed={changed} onChange={onChange} section={name} />
                 ))}

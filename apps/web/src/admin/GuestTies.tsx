@@ -158,7 +158,7 @@ export function BulkTies({ count, options, busy, onApply, onAll, onDone }: { cou
   };
   const any = Object.keys(change).length > 0;
   return (
-    <section aria-label="Set for the ticked guests" className="flex flex-col gap-2 p-3 rounded-[14px] border border-[var(--adm-ink,#33402f)] bg-[var(--adm-card,#fbf8f2)]">
+    <section aria-label="Set for the ticked guests" className="ph-tap flex flex-col gap-2 p-3 rounded-[14px] border border-[var(--adm-ink,#33402f)] bg-[var(--adm-card,#fbf8f2)]">
       <div className="flex gap-2 items-center flex-wrap text-[14px]">
         <strong className="font-semibold">{count ? `${count} ticked` : 'Tap guests to tick them'}</strong>
         <button type="button" onClick={onAll} className="p-0 border-0 bg-transparent underline cursor-pointer text-[13px] text-[var(--adm-ink,#33402f)]">

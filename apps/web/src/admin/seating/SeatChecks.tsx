@@ -90,7 +90,7 @@ export function SeatChecks({
   const problems = useMemo(() => seatProblems(data.people, tables, seats, rules), [data.people, tables, seats, rules]);
 
   return (
-    <div className="flex flex-col gap-2 p-3 rounded-[12px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)]">
+    <div className="ph-tap flex flex-col gap-2 p-3 rounded-[12px] border border-[var(--adm-line,#e2d7bc)] bg-[var(--adm-card,#fbf8f0)]">
       <div className="flex justify-between items-baseline gap-2">
         <h2 className="m-0 font-display font-medium text-[22px]">Rules and checks</h2>
         <span className={`text-[13px] ${problems.length ? 'text-[#7a4a37] font-semibold' : 'text-[#3d4a2f]'}`}>{problems.length ? `${problems.length} to look at` : 'All good ✓'}</span>
@@ -165,7 +165,7 @@ export function SeatChecks({
                 <span>
                   {nameOf(r.a)} {r.kind === 'apart' ? '≠' : '='} {nameOf(r.b)} <span className="text-[#7a7466]">({r.kind === 'apart' ? 'keep apart' : 'keep together'})</span>
                 </span>
-                <button type="button" aria-label="Remove rule" onClick={() => void save({ ...rules, pairs: rules.pairs.filter((_, j) => j !== i) })} className="p-0 border-0 bg-transparent cursor-pointer text-[#7a4a37]">
+                <button type="button" aria-label="Remove rule" onClick={() => void save({ ...rules, pairs: rules.pairs.filter((_, j) => j !== i) })} className="p-0 min-w-[44px] sm:min-w-0 border-0 bg-transparent cursor-pointer text-[#7a4a37]">
                   ×
                 </button>
               </div>

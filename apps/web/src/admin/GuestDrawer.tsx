@@ -422,16 +422,16 @@ export function GuestDrawer({
           {/* Kept in place (unseen) until there's a name, so saving the first name never pushes the sheet down (send-18). */}
           {d.link &&
             (g.people.some((p) => p.name.trim()) ? (
-              <a href={previewUrl(d.link)} target="_blank" rel="noopener" className="mt-2 inline-flex items-center gap-[6px] py-[6px] px-3 rounded-full border border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f2)] text-[13px] font-semibold no-underline !text-[var(--adm-ink,#33402f)] hover:bg-[var(--adm-tint,#efe7d3)]">
+              <a href={previewUrl(d.link)} target="_blank" rel="noopener" className="mt-2 inline-flex items-center gap-[6px] min-h-[44px] sm:min-h-0 py-[6px] px-3 rounded-full border border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f2)] text-[13px] font-semibold no-underline !text-[var(--adm-ink,#33402f)] hover:bg-[var(--adm-tint,#efe7d3)]">
                 <span aria-hidden>👁</span> Preview their invitation
               </a>
             ) : (
-              <span aria-hidden className="mt-2 invisible inline-flex items-center gap-[6px] py-[6px] px-3 rounded-full border text-[13px] font-semibold">
+              <span aria-hidden className="mt-2 invisible inline-flex items-center gap-[6px] min-h-[44px] sm:min-h-0 py-[6px] px-3 rounded-full border text-[13px] font-semibold">
                 <span>👁</span> Preview their invitation
               </span>
             ))}
         </div>
-        <button onClick={close} aria-label="Close" className="flex-none w-10 h-10 rounded-full border border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f2)] text-[20px] leading-none cursor-pointer">×</button>
+        <button onClick={close} aria-label="Close" className="flex-none w-11 h-11 sm:w-10 sm:h-10 rounded-full border border-[var(--adm-line,#c6b794)] bg-[var(--adm-card,#fbf8f2)] text-[20px] leading-none cursor-pointer">×</button>
       </div>
 
       <section className="flex flex-col gap-3">
@@ -495,7 +495,7 @@ export function GuestDrawer({
               className={`flex-1 min-w-0 ${inputCls}`}
             />
             {g.people[i + 1] && <ChildTick compact on={!!g.people[i + 1]!.child} name={n || 'this guest'} onChange={(v) => setChild(i + 1, v)} />}
-            <button onClick={() => savePeople(names.filter((_, j) => j !== i + 1))} aria-label="Remove person" className="w-[38px] h-[38px] flex-none rounded-full border border-[var(--adm-line,#c6b794)] bg-transparent text-[16px] cursor-pointer hover:bg-[var(--adm-tint,#efe7d3)]">×</button>
+            <button onClick={() => savePeople(names.filter((_, j) => j !== i + 1))} aria-label="Remove person" className="w-[44px] h-[44px] sm:w-[38px] sm:h-[38px] flex-none rounded-full border border-[var(--adm-line,#c6b794)] bg-transparent text-[16px] cursor-pointer hover:bg-[var(--adm-tint,#efe7d3)]">×</button>
           </div>
         ))}
         <Pill kind="dashed" className="self-start" onClick={() => setNames([...names, ''])}>+ Add person</Pill>
@@ -880,7 +880,7 @@ export function GuestDrawer({
   );
 }
 
-const previewCls = 'py-[7px] px-[14px] rounded-full border border-dashed border-[#8a9670] text-[13px] no-underline !text-[var(--adm-text,#33402f)] hover:bg-[var(--adm-tint,#efe7d3)]';
+const previewCls = 'inline-flex items-center min-h-[44px] sm:min-h-0 py-[7px] px-[14px] rounded-full border border-dashed border-[#8a9670] text-[13px] no-underline !text-[var(--adm-text,#33402f)] hover:bg-[var(--adm-tint,#efe7d3)]';
 
 /**
  * One of the guest's own pages (invitation, a night-before guide, photos), opened in preview mode:

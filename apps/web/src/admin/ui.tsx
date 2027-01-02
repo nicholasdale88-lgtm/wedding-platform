@@ -322,7 +322,7 @@ export function Drawer({ onClose, label, children }: { onClose: () => void; labe
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="yl-drawer relative w-[min(480px,100%)] h-full overflow-y-auto overscroll-contain bg-[var(--adm-card,#f6f0e2)] shadow-[-12px_0_40px_rgba(51,64,47,.18)] pt-[max(20px,env(safe-area-inset-top))] sm:pt-[26px] px-[18px] sm:px-[26px] pb-[calc(40px+env(safe-area-inset-bottom))] flex flex-col gap-6"
+        className="ph-tap yl-drawer relative w-[min(480px,100%)] h-full overflow-y-auto overscroll-contain bg-[var(--adm-card,#f6f0e2)] shadow-[-12px_0_40px_rgba(51,64,47,.18)] pt-[max(20px,env(safe-area-inset-top))] sm:pt-[26px] px-[18px] sm:px-[26px] pb-[calc(40px+env(safe-area-inset-bottom))] flex flex-col gap-6"
       >
         {children}
       </aside>

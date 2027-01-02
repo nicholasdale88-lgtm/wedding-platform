@@ -270,7 +270,7 @@ export function Walkthrough({ guides, where, onClose, pack = COUPLES }: { guides
       <div className="relative w-full max-w-[860px] flex flex-col overflow-hidden rounded-[18px] max-[560px]:rounded-none max-[560px]:h-full bg-[#1d211b] text-[#fbf8f2] shadow-[0_30px_80px_rgba(0,0,0,.45)]">
         <div className="flex justify-between items-center gap-3 px-4 py-3">
           <span className="text-[12px] tracking-[.16em] uppercase text-[#c8b98f] truncate">{guides.length > 1 ? `The tour · ${scene.a.title}` : 'Walkthrough'}</span>
-          <button ref={closeRef} type="button" onClick={onClose} aria-label="Close the walkthrough" className="w-9 h-9 rounded-full border-0 bg-[rgba(255,255,255,.1)] text-[#fbf8f2] text-[18px] cursor-pointer">
+          <button ref={closeRef} type="button" onClick={onClose} aria-label="Close the walkthrough" className="w-11 h-11 sm:w-9 sm:h-9 rounded-full border-0 bg-[rgba(255,255,255,.1)] text-[#fbf8f2] text-[18px] cursor-pointer">
             ×
           </button>
         </div>
@@ -342,7 +342,7 @@ export function Walkthrough({ guides, where, onClose, pack = COUPLES }: { guides
               <span className="flex items-center gap-2 flex-wrap">
                 {/* The device's voices, only when it's reading (no natural voice). */}
                 {mode === 'device' && voices.length > 1 && (
-                  <select aria-label="Voice" value={chosen?.name ?? ''} onChange={(e) => setVoiceName(e.target.value)} className="max-w-[160px] py-[7px] px-2 rounded-full bg-[#2a2f27] text-[#fbf8f2] border border-[rgba(255,255,255,.25)] text-[13px]">
+                  <select aria-label="Voice" value={chosen?.name ?? ''} onChange={(e) => setVoiceName(e.target.value)} className="max-w-[160px] min-h-[44px] sm:min-h-0 py-[7px] px-2 rounded-full bg-[#2a2f27] text-[#fbf8f2] border border-[rgba(255,255,255,.25)] text-[13px]">
                     {voices.slice(0, 8).map((v) => (
                       <option key={v.name} value={v.name}>
                         {v.name.replace(/^(Microsoft|Google)\s+/, '').replace(/\s*-\s*English.*$/, '')}
@@ -350,13 +350,13 @@ export function Walkthrough({ guides, where, onClose, pack = COUPLES }: { guides
                     ))}
                   </select>
                 )}
-                <button type="button" aria-label={`Speed: ${speed}×`} onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed as (typeof SPEEDS)[number]) + 1) % SPEEDS.length]!)} className="min-w-[56px] py-[8px] px-3 rounded-full border border-[rgba(255,255,255,.3)] bg-transparent text-[#fbf8f2] text-[14px] cursor-pointer">
+                <button type="button" aria-label={`Speed: ${speed}×`} onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed as (typeof SPEEDS)[number]) + 1) % SPEEDS.length]!)} className="min-w-[56px] min-h-[44px] sm:min-h-0 py-[8px] px-3 rounded-full border border-[rgba(255,255,255,.3)] bg-transparent text-[#fbf8f2] text-[14px] cursor-pointer">
                   {speed}×
                 </button>
-                <button type="button" aria-pressed={captions} aria-label="Captions" onClick={() => setCaptions(!captions)} className={`py-[8px] px-3 rounded-full border text-[13px] font-semibold cursor-pointer ${captions ? 'bg-[#fbf8f2] text-[#1d211b] border-[#fbf8f2]' : 'bg-transparent text-[#fbf8f2] border-[rgba(255,255,255,.3)]'}`}>
+                <button type="button" aria-pressed={captions} aria-label="Captions" onClick={() => setCaptions(!captions)} className={`min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 py-[8px] px-3 rounded-full border text-[13px] font-semibold cursor-pointer ${captions ? 'bg-[#fbf8f2] text-[#1d211b] border-[#fbf8f2]' : 'bg-transparent text-[#fbf8f2] border-[rgba(255,255,255,.3)]'}`}>
                   CC
                 </button>
-                <button type="button" aria-pressed={voice} onClick={() => setVoice(!voice)} className={`py-[8px] px-4 rounded-full border text-[14px] cursor-pointer ${voice ? 'bg-[#e9c97c] text-[#1d211b] border-[#e9c97c]' : 'bg-transparent text-[#fbf8f2] border-[rgba(255,255,255,.3)]'}`}>
+                <button type="button" aria-pressed={voice} onClick={() => setVoice(!voice)} className={`min-h-[44px] sm:min-h-0 py-[8px] px-4 rounded-full border text-[14px] cursor-pointer ${voice ? 'bg-[#e9c97c] text-[#1d211b] border-[#e9c97c]' : 'bg-transparent text-[#fbf8f2] border-[rgba(255,255,255,.3)]'}`}>
                   {voice ? '🔊 Reading aloud' : '🔈 Read it aloud'}
                 </button>
               </span>
@@ -364,7 +364,7 @@ export function Walkthrough({ guides, where, onClose, pack = COUPLES }: { guides
           </>
         )}
         <div className="flex justify-end gap-2 px-4 pb-4">
-          <Link to={where(done || recorded ? last : scene.a)} onClick={onClose} className="py-[10px] px-5 rounded-full bg-[#e9c97c] !text-[#1d211b] text-[15px] font-semibold no-underline">
+          <Link to={where(done || recorded ? last : scene.a)} onClick={onClose} className="inline-flex items-center min-h-[44px] sm:min-h-0 py-[10px] px-5 rounded-full bg-[#e9c97c] !text-[#1d211b] text-[15px] font-semibold no-underline">
             Take me there
           </Link>
         </div>
