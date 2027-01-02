@@ -145,14 +145,14 @@ describe('guest API', () => {
     const res = await find('ella thompson', '9.9.1.1');
     expect(await res.json()).toEqual({ found: true, texted: true });
     const got = Object.fromEntries(provider.delivered.map((m) => [m.to, m.message]));
-    expect(Object.keys(got).sort()).toEqual(['+61400000001', '+61400000002']);
-    expect(got['+61400000001']).toContain(ella);
-    expect(got['+61400000002']).toContain(other);
+    expect(Object.keys(got).sort()).toEqual(['0400000001', '0400000002']);
+    expect(got['0400000001']).toContain(ella);
+    expect(got['0400000002']).toContain(other);
     // One of them replied STOP: only the other is texted.
     provider.delivered.length = 0;
     await t.db.prepare(`UPDATE invitation SET sms_optout = 1 WHERE token = ?`).bind(other).run();
     expect(await (await find('Ella Thompson', '9.9.1.2')).json()).toEqual({ found: true, texted: true });
-    expect(provider.delivered.map((m) => m.to)).toEqual(['+61400000001']);
+    expect(provider.delivered.map((m) => m.to)).toEqual(['0400000001']);
   });
 
   it('name lookups are rate limited', async () => {

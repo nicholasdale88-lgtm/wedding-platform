@@ -1558,7 +1558,7 @@ test('the sample app on a phone: inside the guest card, Ask, Filters, Select, th
   const ask = page.getByRole('dialog', { name: 'Ask: your assistant' });
   await expect(ask).toBeVisible({ timeout: 20_000 });
   expect(await smallTaps(ask), 'Ask').toEqual([]);
-  await ask.getByRole('button', { name: 'Close' }).click();
+  await ask.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: /^Filters/ }).first().click();
   expect(await smallTaps(page.getByRole('group', { name: 'Filters' })), 'Filters').toEqual([]);
   await page.getByRole('button', { name: /^Filters/ }).first().click();

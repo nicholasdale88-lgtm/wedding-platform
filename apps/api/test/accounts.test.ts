@@ -148,6 +148,20 @@ describe('customer accounts', () => {
     expect((await db.prepare(`SELECT COUNT(*) AS n FROM membership WHERE wedding_id = 'w1' AND role = 'owner'`).first<{ n: number }>())!.n).toBe(1);
   });
 
+  it('the main account steps down and the partner makes them an owner again (stress run seed 20270102, wedding 159); no one else can take it from them', async () => {
+    await t.db.prepare(`UPDATE wedding SET content = json_object('mainAccount', 'u1') WHERE id = 'w1'`).run(); // as sign-up sets it
+    const owner = await login('owner@example.com', 'valley-2027');
+    const { link } = (await (await call('/api/a/w/w1/members/invite', json('POST', { email: 'partner@example.com', role: 'owner' }), owner)).json()) as { link: string };
+    const partner = cookieOf(await call(`/api/a/invite/${new URL(link).searchParams.get('t')!}`, json('POST', { passcode: 'partner-pass-1', firstName: 'Sam' })));
+    const { main } = (await (await call('/api/a/w/w1/members', {}, partner)).json()) as { main: string };
+    const set = (role: string, cookie: string) => call(`/api/a/w/w1/members/${main}`, json('PATCH', { role }), cookie);
+    expect((await set('editor', partner)).status).toBe(403);
+    expect((await set('editor', owner)).status).toBe(200);
+    expect((await set('owner', partner)).status).toBe(200);
+    const list = (await (await call('/api/a/w/w1/members', {}, owner)).json()) as { you: { role: string; main: boolean } };
+    expect(list.you).toMatchObject({ role: 'owner', main: true });
+  });
+
   it('a join that fails part-way (the database busy) leaves the link working for the retry', async () => {
     const owner = await login('owner@example.com', 'valley-2027');
     const { link } = (await (await call('/api/a/w/w1/members/invite', json('POST', { email: 'planner@example.com', role: 'editor', relation: 'planner' }), owner)).json()) as { link: string };
