@@ -1578,4 +1578,13 @@ test('the sample app on a phone: inside the guest card, Ask, Filters, Select, th
   const tour = page.getByRole('dialog', { name: /^Walkthrough/ });
   await expect(tour).toBeVisible({ timeout: 20_000 });
   expect(await smallTaps(tour), 'the walkthrough').toEqual([]);
+  // The vendor's side: a couple open (their details, the files, who to ring), and a fee proposal.
+  await page.goto('/vendors/me?sample=1&tab=couples');
+  await page.getByRole('button', { name: /^Priya & Sam/ }).first().click();
+  await expect(page.getByRole('link', { name: 'Download the spreadsheet' })).toBeVisible({ timeout: 20_000 });
+  expect(await smallTaps(page.locator('main')), 'a vendor’s couple').toEqual([]);
+  await page.getByRole('button', { name: 'Send a fee proposal' }).click();
+  await expect(page.getByLabel('Line 1', { exact: true })).toBeVisible();
+  expect(await smallTaps(page.locator('main')), 'a fee proposal').toEqual([]);
+  expect(await sideways(page), 'scrolls sideways').toBeLessThanOrEqual(1);
 });

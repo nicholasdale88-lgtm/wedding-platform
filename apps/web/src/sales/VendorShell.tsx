@@ -320,7 +320,7 @@ export function VendorShell({
 
         {/* On a phone the page ends clear of the tab bar: its height (56px) plus the safe area, and room to
             breathe; anything scrolled into view stops above it too (the scroll padding, above; send-10b, send-11). */}
-        <main className="w-full max-w-[1120px] mx-auto px-4 min-[760px]:px-10 pt-5 min-[760px]:pt-9 pb-[max(calc(var(--yl-bottom-bars,0px)+24px),calc(96px+env(safe-area-inset-bottom)))] min-[760px]:pb-16 min-w-0">
+        <main className="ph-tap w-full max-w-[1120px] mx-auto px-4 min-[760px]:px-10 pt-5 min-[760px]:pt-9 pb-[max(calc(var(--yl-bottom-bars,0px)+24px),calc(96px+env(safe-area-inset-bottom)))] min-[760px]:pb-16 min-w-0">
           <div className="flex flex-col gap-1 pb-4">
             <span className="text-[12px] tracking-[.16em] uppercase font-semibold" style={{ color: c.accent }}>
               {here.label}

@@ -143,7 +143,7 @@ export function VendorCouples({ onUnread, packages = [] }: { onUnread?: (n: numb
                 <div className="flex justify-between items-end gap-2 flex-wrap">
                   <h3 className="m-0 text-[24px] font-normal" style={{ fontFamily: serif, color: INK }}>{chosen.couple}</h3>
                   {chosen.details && (
-                    <a href={chosen.details} target="_blank" rel="noreferrer" className="text-[14px]" style={{ color: INK }}>
+                    <a href={chosen.details} target="_blank" rel="noreferrer" className="inline-flex items-center min-h-[44px] sm:min-h-0 text-[14px]" style={{ color: INK }}>
                       Their wedding details for you
                     </a>
                   )}

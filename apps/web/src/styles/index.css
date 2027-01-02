@@ -131,7 +131,7 @@
   }
 }
 
-/* Phones: inside a panel marked ph-tap (the guest card, Ask, Filters, Select, the seating rules and room tools…),
+/* Phones: inside a panel marked ph-tap (the guest card, Ask, Filters, Select, the seating rules and room tools, the vendor’s account…),
    every button, menu, box and tick row is at least 44px tall. Words you tap (underlined) and fold-outs look as they
    did, with an unseen 44px edge. Left alone: switches, and anything with its own set height. On a computer nothing
    changes. */

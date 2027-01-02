@@ -87,7 +87,7 @@ export function CoupleDetails({ wid, couple }: { wid: string; couple: string }) 
       <div className={card}>
         <div className="flex justify-between items-center gap-2 flex-wrap">
           <h4 className={h} style={{ color: SOFT }}>Dietary needs</h4>
-          <a href={x.files.dietary} className="text-[13px] font-semibold" style={{ color: INK }}>Download the spreadsheet</a>
+          <a href={x.files.dietary} className="inline-flex items-center min-h-[44px] sm:min-h-0 text-[13px] font-semibold" style={{ color: INK }}>Download the spreadsheet</a>
         </div>
         {!x.dietary.length && <span className="text-[14px]" style={{ color: SOFT }}>None yet. They appear as guests reply.</span>}
         {serious.length > 0 && (
@@ -136,7 +136,7 @@ export function CoupleDetails({ wid, couple }: { wid: string; couple: string }) 
         <div className={card}>
           <div className="flex justify-between items-center gap-2 flex-wrap">
             <h4 className={h} style={{ color: SOFT }}>Timeline{mine.length ? ` · your ${mine.length} ${mine.length === 1 ? 'moment' : 'moments'} marked` : ''}</h4>
-            <a href={x.files.day} className="text-[13px] font-semibold" style={{ color: INK }}>Add to your calendar</a>
+            <a href={x.files.day} className="inline-flex items-center min-h-[44px] sm:min-h-0 text-[13px] font-semibold" style={{ color: INK }}>Add to your calendar</a>
           </div>
           <ol className="m-0 p-0 list-none flex flex-col">
             {x.timeline.map((r, i) => (
@@ -160,7 +160,7 @@ export function CoupleDetails({ wid, couple }: { wid: string; couple: string }) 
               <span>
                 {p.name} <span style={{ color: SOFT }}>· {p.role}</span>
               </span>
-              {p.phone && <a href={`tel:${p.phone.replace(/\s+/g, '')}`} style={{ color: INK }}>{p.phone}</a>}
+              {p.phone && <a href={`tel:${p.phone.replace(/\s+/g, '')}`} className="inline-flex items-center min-h-[44px] sm:min-h-0" style={{ color: INK }}>{p.phone}</a>}
             </span>
           ))}
           {x.team.length > 0 && <span className="text-[12px] pt-1" style={{ color: SOFT }}>The other suppliers on the day</span>}
@@ -171,8 +171,8 @@ export function CoupleDetails({ wid, couple }: { wid: string; couple: string }) 
               </span>
               {(p.phone || p.email) && (
                 <span className="flex gap-x-4 flex-wrap">
-                  {p.phone && <a href={`tel:${p.phone.replace(/\s+/g, '')}`} className="inline-flex items-center min-h-[36px]" style={{ color: INK }}>Call {p.phone}</a>}
-                  {p.email && <a href={`mailto:${p.email}`} className="inline-flex items-center min-h-[36px] break-all" style={{ color: INK }}>{p.email}</a>}
+                  {p.phone && <a href={`tel:${p.phone.replace(/\s+/g, '')}`} className="inline-flex items-center min-h-[44px] sm:min-h-[36px]" style={{ color: INK }}>Call {p.phone}</a>}
+                  {p.email && <a href={`mailto:${p.email}`} className="inline-flex items-center min-h-[44px] sm:min-h-[36px] break-all" style={{ color: INK }}>{p.email}</a>}
                 </span>
               )}
             </span>
